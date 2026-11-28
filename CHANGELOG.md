@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased — converter: metro decision, grouping, real-id tests (PR1)
+
+### Changed (owner decisions)
+- `MODE_MAP`: `light_rail` → `metro` (TGM/Tunis light rail matches the legacy
+  seed); genuine `tram` stays `tram`. `MODE_FLAGS` gains `light_rail=yes`.
+- Station modes follow the routes that reference them (preferring metro/train
+  at interchanges). No service changes were needed: Rust already models metro
+  at 30 km/h with a 420 s wait cap (tram is 22 km/h, bus-family), WP4 defaults
+  give metro 300 s headway, and golden-route hints already say `metro`.
+- Master-less relations are grouped by (mode, ref or normalised name,
+  normalised operator) into one line with direction variants from `from`/`to`
+  tags; exact duplicates (same ref/from/to/stops) are merged; a line's stops
+  cover all directions. Relations with no name/ref/operator are counted in
+  `drop_counts.low_quality`, not emitted.
+- Operators normalised: Transtu/TRANSTU/شركة النقل بتونس/نقل تونس → Transtu,
+  RFR, SNCFT. `tags["ref"]` is kept as the line number.
+- Real-export result: 4,103 stations, 19 lines (8 bus/7 metro/3 train/1 ferry),
+  1 duplicate merged. Drops: unnamed 290, short 5, out-of-bounds 3, merged 0.
+- New `tests/test_osm_converter_real_ids.py` uses the 12 real relation ids.
+
 ## Unreleased — preserve OSM route mode on generated lines
 
 ### Fixed
