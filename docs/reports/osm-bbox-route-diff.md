@@ -4,7 +4,7 @@ Read-only comparison of two OSM route-relation sources. No data was changed.
 
 - bbox file: `<Downloads>/67.geojson`
 - export: `data\osm_overpass\tunisia_pt.json`
-- Tunisia box (same as `verify_open_seed.py`): (30.23, 37.56, 7.5, 11.65)
+- Tunisia geography: polygon from `scripts/geo_config.py` (the old rectangle included eastern Algeria)
 
 ## Counts
 
@@ -12,8 +12,8 @@ Read-only comparison of two OSM route-relation sources. No data was changed.
 - Relations in export: **35**
 - In both: **35**
 - Only in bbox file: **32**
-  - centre inside Tunisia box: 29
-  - centre outside Tunisia box: 3
+  - centre inside Tunisia box: 17
+  - centre outside Tunisia box: 15
 - Only in export: **0**
 
 ## Counts by route type
@@ -21,7 +21,7 @@ Read-only comparison of two OSM route-relation sources. No data was changed.
 - bbox: {'bus': 30, 'ferry': 3, 'light_rail': 14, 'train': 20}
 - export: {'bus': 14, 'ferry': 2, 'light_rail': 14, 'train': 5}
 - only_in_bbox: {'bus': 16, 'ferry': 1, 'train': 15}
-- only_in_bbox_inside_tunisia: {'bus': 15, 'train': 14}
+- only_in_bbox_inside_tunisia: {'bus': 9, 'train': 8}
 
 ## Ids in both
 
@@ -71,7 +71,7 @@ Read-only comparison of two OSM route-relation sources. No data was changed.
 | 5288756 | Salerno - Palermo - تونس | Salerne - Palerme - Tunis |  | Grimaldi Lines, Grandi Navi Veloci | ferry | 38.7318319, 12.5245488 | NO |
 | 5308946 | بنزرت-تونس | Bizerte-Tunis | الخطوط الكبيرة | الشركة الوطنية للسكك الحديدية التونسية | train | 37.0260373, 9.9324623 | yes |
 | 5926679 | 19 ت | 19 C | 19 ت | شركة النقل بتونس | bus | 36.7677177, 10.2141662 | yes |
-| 6780746 | عنابة - تبسة | Annaba - Tébessa |  | الشركة الوطنية للنقل بالسكك الحديدية | train | 36.1513575, 7.91244 | yes |
+| 6780746 | عنابة - تبسة | Annaba - Tébessa |  | الشركة الوطنية للنقل بالسكك الحديدية | train | 36.1513575, 7.91244 | NO |
 | 6783500 | قسنطينة - عنابة | Constantine - Annaba |  | الشركة الوطنية للنقل بالسكك الحديدية | train | 36.632089, 7.1778436 | NO |
 | 7510849 |  |  |  |  | bus | 33.8659389, 10.7939005 | yes |
 | 7510852 |  |  |  |  | bus | 33.8749098, 10.8505888 | yes |
@@ -82,21 +82,21 @@ Read-only comparison of two OSM route-relation sources. No data was changed.
 | 8676960 | تونس - المهدية | Tunis - Mahdia |  | الشركة الوطنية للسكك الحديدية التونسية | train | 36.1455329, 10.6224232 | yes |
 | 8676961 | سوسة باب الجديد - المهدية | Sousse Bab Jedid - Mahdia |  | الشركة الوطنية للسكك الحديدية التونسية | train | 35.6595582, 10.8528851 | yes |
 | 8676962 | الكاف - السرس - تونس | Le Kef - Sers - Tunis |  | الشركة الوطنية للسكك الحديدية التونسية | train | 36.4351769, 9.4681206 | yes |
-| 8688078 | عنابة ← سيدي عمار | Annaba → Sidi Amar |  | الشركة الوطنية للنقل بالسكك الحديدية | train | 36.8521602, 7.7350421 | yes |
-| 16003005 | سيدي عمار ← عنابة | Sidi Amar → Annaba |  | الشركة الوطنية للنقل بالسكك الحديدية | train | 36.8521602, 7.7350421 | yes |
-| 16003176 | عنابة - برحال | Annaba - Berrahal |  | الشركة الوطنية للنقل بالسكك الحديدية | train | 36.8604267, 7.6047219 | yes |
-| 16006851 | شيحاني ← عنابة | Chihani → Annaba |  | الشركة الوطنية للنقل بالسكك الحديدية | train | 36.7722676, 7.7571911 | yes |
-| 16006855 | عنابة ← شيحاني | Annaba → Chihani |  | الشركة الوطنية للنقل بالسكك الحديدية | train | 36.7722676, 7.7571911 | yes |
+| 8688078 | عنابة ← سيدي عمار | Annaba → Sidi Amar |  | الشركة الوطنية للنقل بالسكك الحديدية | train | 36.8521602, 7.7350421 | NO |
+| 16003005 | سيدي عمار ← عنابة | Sidi Amar → Annaba |  | الشركة الوطنية للنقل بالسكك الحديدية | train | 36.8521602, 7.7350421 | NO |
+| 16003176 | عنابة - برحال | Annaba - Berrahal |  | الشركة الوطنية للنقل بالسكك الحديدية | train | 36.8604267, 7.6047219 | NO |
+| 16006851 | شيحاني ← عنابة | Chihani → Annaba |  | الشركة الوطنية للنقل بالسكك الحديدية | train | 36.7722676, 7.7571911 | NO |
+| 16006855 | عنابة ← شيحاني | Annaba → Chihani |  | الشركة الوطنية للنقل بالسكك الحديدية | train | 36.7722676, 7.7571911 | NO |
 | 16694211 |  | RFR Ligne D : Tunis - Gobaâ | D |  | train | 36.8026392, 10.1276041 | yes |
 | 16694212 |  | RFR Ligne D : Gobaâ - Tunis | D |  | train | 36.802604, 10.1276222 | yes |
 | 17889536 | Ligne du Cap Bon |  |  |  | train | 36.4281863, 10.6535827 | yes |
-| 18468277 |  |  |  |  | bus | 36.8397685, 7.6739641 | yes |
-| 18468278 |  |  |  |  | bus | 36.8406138, 7.6734193 | yes |
-| 18468572 |  |  |  |  | bus | 36.8418295, 7.6810202 | yes |
-| 18468573 |  |  |  |  | bus | 36.8426748, 7.6804754 | yes |
+| 18468277 |  |  |  |  | bus | 36.8397685, 7.6739641 | NO |
+| 18468278 |  |  |  |  | bus | 36.8406138, 7.6734193 | NO |
+| 18468572 |  |  |  |  | bus | 36.8418295, 7.6810202 | NO |
+| 18468573 |  |  |  |  | bus | 36.8426748, 7.6804754 | NO |
 | 18472594 |  |  |  |  | bus | 36.7962445, 7.4095296 | NO |
-| 18559186 |  |  |  |  | bus | 36.8538987, 7.5917603 | yes |
-| 18559187 |  |  |  |  | bus | 36.8548484, 7.5912155 | yes |
+| 18559186 |  |  |  |  | bus | 36.8538987, 7.5917603 | NO |
+| 18559187 |  |  |  |  | bus | 36.8548484, 7.5912155 | NO |
 
 ## Ids only in export
 

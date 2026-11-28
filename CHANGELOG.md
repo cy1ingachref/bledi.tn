@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased — matcher upgrades, pilot region, polygon geography (PR2)
+
+### Changed
+- `scripts/geo_config.py`: shared polygon-based Tunisia test and the owner's
+  Greater Tunis pilot box (36.60, 9.95, 36.95, 10.45). Polygon excludes eastern
+  Algeria/Italy/Libya; verified against all export stations and 12 known points.
+  Pilot box excludes Sfax and Cap Bon (36.45 < south 36.60) — reported, not changed.
+- `scripts/open_coverage_report.py`: stations match on any of name/name_fr/
+  name_ar/name_en with accent/case/generic-word insensitivity and a configurable
+  mode-equivalence map (metro~tram, train~rail, louage~louaj); lines match on
+  (mode, ref) or >=50% stop overlap with same/equivalent mode. Governorate table
+  (and its "unknown" bucket) replaced by a pilot-region breakdown. Name-indexed
+  matcher is O(n) instead of O(n²).
+- `scripts/diff_bbox_route_relations.py` and `scripts/verify_open_seed.py` now
+  use the polygon test instead of the rectangle.
+- Reports regenerated from the real export: stations 23.9% matched, lines 3.7%;
+  bbox diff unchanged (35 shared, 32 bbox-only).
+- New `tests/test_osm_matcher_upgrade.py`.
+
 ## Unreleased — converter: metro decision, grouping, real-id tests (PR1)
 
 ### Changed (owner decisions)

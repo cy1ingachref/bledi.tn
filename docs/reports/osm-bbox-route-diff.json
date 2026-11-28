@@ -2,12 +2,7 @@
   "inputs": {
     "bbox_file": "<Downloads>/67.geojson",
     "export_file": "data\\osm_overpass\\tunisia_pt.json",
-    "tunisia_box": [
-      30.23,
-      37.56,
-      7.5,
-      11.65
-    ]
+    "tunisia_geography": "polygon from scripts/geo_config.py (replaces the rectangle)"
   },
   "counts": {
     "bbox_relations": 67,
@@ -15,8 +10,8 @@
     "in_both": 35,
     "only_in_bbox": 32,
     "only_in_export": 0,
-    "only_in_bbox_inside_tunisia_box": 29,
-    "only_in_bbox_outside_tunisia_box": 3
+    "only_in_bbox_inside_tunisia_box": 17,
+    "only_in_bbox_outside_tunisia_box": 15
   },
   "by_route_type": {
     "bbox": {
@@ -37,8 +32,8 @@
       "train": 15
     },
     "only_in_bbox_inside_tunisia": {
-      "bus": 15,
-      "train": 14
+      "bus": 9,
+      "train": 8
     }
   },
   "ids_in_both": [
@@ -504,7 +499,7 @@
       "route": "train",
       "center_lat": 36.1513575,
       "center_lon": 7.91244,
-      "center_in_tunisia_box": true
+      "center_in_tunisia_box": false
     },
     {
       "id": 6783500,
@@ -625,7 +620,7 @@
       "route": "train",
       "center_lat": 36.8521602,
       "center_lon": 7.7350421,
-      "center_in_tunisia_box": true
+      "center_in_tunisia_box": false
     },
     {
       "id": 16003005,
@@ -636,7 +631,7 @@
       "route": "train",
       "center_lat": 36.8521602,
       "center_lon": 7.7350421,
-      "center_in_tunisia_box": true
+      "center_in_tunisia_box": false
     },
     {
       "id": 16003176,
@@ -647,7 +642,7 @@
       "route": "train",
       "center_lat": 36.8604267,
       "center_lon": 7.6047219,
-      "center_in_tunisia_box": true
+      "center_in_tunisia_box": false
     },
     {
       "id": 16006851,
@@ -658,7 +653,7 @@
       "route": "train",
       "center_lat": 36.7722676,
       "center_lon": 7.7571911,
-      "center_in_tunisia_box": true
+      "center_in_tunisia_box": false
     },
     {
       "id": 16006855,
@@ -669,7 +664,7 @@
       "route": "train",
       "center_lat": 36.7722676,
       "center_lon": 7.7571911,
-      "center_in_tunisia_box": true
+      "center_in_tunisia_box": false
     },
     {
       "id": 16694211,
@@ -713,7 +708,7 @@
       "route": "bus",
       "center_lat": 36.8397685,
       "center_lon": 7.6739641,
-      "center_in_tunisia_box": true
+      "center_in_tunisia_box": false
     },
     {
       "id": 18468278,
@@ -724,7 +719,7 @@
       "route": "bus",
       "center_lat": 36.8406138,
       "center_lon": 7.6734193,
-      "center_in_tunisia_box": true
+      "center_in_tunisia_box": false
     },
     {
       "id": 18468572,
@@ -735,7 +730,7 @@
       "route": "bus",
       "center_lat": 36.8418295,
       "center_lon": 7.6810202,
-      "center_in_tunisia_box": true
+      "center_in_tunisia_box": false
     },
     {
       "id": 18468573,
@@ -746,7 +741,7 @@
       "route": "bus",
       "center_lat": 36.8426748,
       "center_lon": 7.6804754,
-      "center_in_tunisia_box": true
+      "center_in_tunisia_box": false
     },
     {
       "id": 18472594,
@@ -768,7 +763,7 @@
       "route": "bus",
       "center_lat": 36.8538987,
       "center_lon": 7.5917603,
-      "center_in_tunisia_box": true
+      "center_in_tunisia_box": false
     },
     {
       "id": 18559187,
@@ -779,7 +774,7 @@
       "route": "bus",
       "center_lat": 36.8548484,
       "center_lon": 7.5912155,
-      "center_in_tunisia_box": true
+      "center_in_tunisia_box": false
     }
   ],
   "ids_only_in_export": []
