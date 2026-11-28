@@ -15,9 +15,9 @@ import json
 from collections import Counter
 from pathlib import Path
 
+import geo_config
+
 REPO = Path(__file__).resolve().parents[1]
-# Same padded Tunisia box as scripts/verify_open_seed.py.
-BOX = (30.23, 37.56, 7.50, 11.65)  # min_lat, max_lat, min_lon, max_lon
 DEFAULT_BBOX = Path.home() / "Downloads" / "67.geojson"
 DEFAULT_EXPORT = REPO / "data" / "osm_overpass" / "tunisia_pt.json"
 DEFAULT_OUT_JSON = REPO / "docs" / "reports" / "osm-bbox-route-diff.json"
@@ -35,8 +35,8 @@ def _rel_id(value) -> int | None:
 
 
 def in_box(lat, lon) -> bool:
-    return (isinstance(lat, (int, float)) and isinstance(lon, (int, float))
-            and BOX[0] <= lat <= BOX[1] and BOX[2] <= lon <= BOX[3])
+    """Area/polygon test (was a rectangle that included eastern Algeria)."""
+    return geo_config.in_tunisia(lat, lon)
 
 
 def _load_geojson_routes(path: Path) -> dict[int, dict]:
@@ -102,7 +102,7 @@ def build_report(bbox_path: Path, export_path: Path) -> dict:
         "inputs": {
             "bbox_file": str(bbox_path) if not bbox_path.is_relative_to(Path.home()) else "<Downloads>/" + bbox_path.name,
             "export_file": str(export_path.relative_to(REPO)) if export_path.is_relative_to(REPO) else str(export_path),
-            "tunisia_box": list(BOX),
+            "tunisia_geography": "polygon from scripts/geo_config.py (replaces the rectangle)",
         },
         "counts": {
             "bbox_relations": len(bbox), "export_relations": len(exported),
@@ -134,7 +134,7 @@ def _md(report: dict) -> str:
         "",
         f"- bbox file: `{report['inputs']['bbox_file']}`",
         f"- export: `{report['inputs']['export_file']}`",
-        f"- Tunisia box (same as `verify_open_seed.py`): {BOX}",
+        f"- Tunisia geography: polygon from `scripts/geo_config.py` (the old rectangle included eastern Algeria)",
         "",
         "## Counts",
         "",

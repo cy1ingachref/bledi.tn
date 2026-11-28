@@ -11,27 +11,31 @@ legacy seed, the open seed and the fetch manifest. No network access.
 
 ## Stations
 
-- Legacy: 7,452; open: 4,206
-- Matched (same mode, ≤150 m, normalised name): 525
-- Unmatched legacy: 6,927; open-only: 3,684
-- Match rate: 7.0%
+- Legacy: 7,452; open: 4,103
+- Matched (any name field, same/equivalent mode, ≤150 m): 1782
+- Unmatched legacy: 5670; open-only: 2345
+- Match rate: 23.9%
+
+### Pilot region breakdown
+
+- Bounds (south, west, north, east): [36.6, 9.95, 36.95, 10.45]
+- pilot_greater_tunis: 911/1857 = 49.1%
+- outside_pilot: 871/5595 = 15.6%
 
 By mode (legacy): bus 6987, louage 29, metro 85, rail 24, rural 18, taxi 13, train 220, unknown 76
 
-By governorate (legacy): Ain 1, Ariana 1, Bardo 1, Beni khalled 1, Bizerte 26, Bouargoub 1, Boumhel el bassatine 2, Gaafour 1, Ghardimaou 1, Grombalia 1, Hammamet 1, Haouaria 2, Hey hbib 2, Kairaouen 1, Kalaat al andalous 1, Kef 1, Kelibia 1, Khazanet 1, Korba 2, Mateur 2, Menzel temime 1, Metlaoui 1, Mjez el beb 1, Monastir 1, Nabeul 1, Oued ellil 2, Oueslatia 1, Radès 1, Sakeit zit 3, Sakeyet ezzit 1, Sejnene 1, Sidi amor 1, Sidi thabet 1, Tabarka 1, Tina 2, Tinja 1, Tunis 2, Zaghouan 2, Zaghouen 1, unknown 7377
-
 ## Lines
 
-- Legacy: 379; open: 30
-- Matched: 0; missing: 379; open-only: 30
-- Match rate: 0.0%
+- Legacy: 379; open: 19
+- Matched ((mode, ref) or ≥50% stop overlap): 14
+- Missing: 365; open-only: 5
+- Match rate: 3.7%
 
 ### 30 largest missing legacy lines (estimated ridership proxy = stop count)
 
 | Line | Name | Mode | Stops |
 |---|---|---|---|
 | bus_836_31b | Ligne 31B: Ali Balahouan - Lycée Kalaate Al Andalouss | bus | 63 |
-| bus_779_3710 | Ligne 3710: Marché De Gros - Terminus Borj Cedria | bus | 55 |
 | bus_773_116 | Ligne 116: Bab Alioua - Steg Tebourba | bus | 50 |
 | bus_852_410b | Ligne 410B: Marché De Gros - Boudria  | bus | 50 |
 | bus_752_77 | Ligne 77: Terminus Tunis Marine Bus - Terminus 44/44A/77 | bus | 49 |
@@ -60,9 +64,6 @@ By governorate (legacy): Ain 1, Ariana 1, Bardo 1, Beni khalled 1, Bizerte 26, B
 | bus_775_460 | Ligne 460: Les Abattoirs - Boudria  | bus | 37 |
 | bus_801_19g | Ligne 19G: Hopital Des Enfants - Lycée Ibn Mandhour | bus | 37 |
 | bus_721_33 | Ligne 33: Jardin Thameur - Terminus Mghira | bus | 36 |
+| bus_815_23f | Ligne 23F: Rabattement Slimen Kahia - Frinech | bus | 36 |
 
-## Caveat
-
-If the open seed was built from a synthetic fixture (no real export on
-disk), these numbers are NOT a coverage assessment — refetch the export
-and regenerate before any cutover decision.
+The governorate breakdown was removed in favour of the pilot region above.

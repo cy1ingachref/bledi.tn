@@ -48,8 +48,8 @@ def test_line_match_by_number_operator_name():
 
 def test_line_missing_and_top30_uses_stop_proxy():
     legacy = [
-        {"id": f"L{i}", "number": f"X{i}", "operator": "Op", "name": f"Line {i}",
-         "stations": ["a"] * (i + 1)}
+        {"id": f"L{i}", "mode": f"mode{i}", "number": f"X{i}", "name": f"Line {i}",
+         "stations": [f"stop{i}"] * (i + 1)}
         for i in range(35)
     ]
     r = cov.match_lines(legacy, [])
@@ -58,8 +58,10 @@ def test_line_missing_and_top30_uses_stop_proxy():
     assert r["top30_missing_by_stop_proxy"][0]["stops"] == 35
 
 
-def test_report_marks_synthetic_from_manifest(tmp_path):
-    manifest = {"fetched_at_utc": None, "osm3s_timestamp_osm_base": None, "export_sha256": None}
+def test_report_records_real_manifest_provenance(tmp_path):
+    manifest = {"fetched_at_utc": "2026-11-28T00:00:00+00:00",
+                "osm3s_timestamp_osm_base": "2026-11-28T00:00:48Z",
+                "export_sha256": "abc123"}
     mf = tmp_path / "manifest.json"; mf.write_text(json.dumps(manifest))
     leg = tmp_path / "legacy.json"; leg.write_text(json.dumps({"stations": [], "lines": []}))
     opn = tmp_path / "open.json"; opn.write_text(json.dumps({"stations": [], "lines": []}))
@@ -73,6 +75,7 @@ def test_report_marks_synthetic_from_manifest(tmp_path):
     )
     assert res.returncode == 0, res.stderr
     data = json.loads(out_json.read_text())
-    assert data["synthetic_fixture"] is True
+    assert data["synthetic_fixture"] is False
+    assert data["manifest"]["export_sha256"] == "abc123"
     assert data["stations"]["distance_m"] == 200.0
-    assert "synthetic fixture" in out_md.read_text().lower()
+    assert "synthetic fixture" not in out_md.read_text().lower()

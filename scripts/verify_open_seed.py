@@ -13,17 +13,16 @@ import json
 import sys
 from pathlib import Path
 
+import geo_config
+
 REPO = Path(__file__).resolve().parents[1]
 DEFAULT_SEED = REPO / "data" / "seed_open_source.json"
-BOX = (30.23, 37.56, 7.50, 11.65)
 ALLOWED_LICENSES = {"odbl", "official-public"}
 
 
 def in_bounds(lat, lon) -> bool:
-    return (
-        isinstance(lat, (int, float)) and isinstance(lon, (int, float))
-        and BOX[0] <= lat <= BOX[1] and BOX[2] <= lon <= BOX[3]
-    )
+    """Area/polygon test (the old rectangle included eastern Algeria)."""
+    return geo_config.in_tunisia(lat, lon)
 
 
 def validate(data: dict) -> list[str]:
