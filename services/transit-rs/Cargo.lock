@@ -172,6 +172,7 @@ name = "bledi-transit-application"
 version = "0.1.0"
 dependencies = [
  "bledi-transit-domain",
+ "bledi-transit-graph",
  "serde",
  "serde_json",
  "thiserror",

@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased — R3b Dijkstra core with dense state ids
+
+- `bledi-transit-application::router::Search`: dense `(station, line)` state
+  ids, explicit `(cost, station_id, line_id)` heap tie-break and Python's
+  `cost >= best_cost` early termination. Boarding wait paid only when boarding
+  or changing lines; transfer penalty only on a line change.
+- Router parity test loads the 486 Python fixtures and reports identical/diff
+  counts per strategy. Current core-search parity is partial (9-33 of 54 per
+  strategy); all differences are recorded in decision 0004 and require owner
+  approval. R3c must close the gap before cutover.
+
 ## Unreleased — R3a graph port with exact Python parity
 
 - `bledi-transit-graph`: JSON seed loader with `Loader` trait (legacy/open +
