@@ -1,0 +1,184 @@
+//! bledi-transit-server: composition root for the Rust transit service (R1).
+//!
+//! Env config, JSON tracing with request ids, graceful shutdown, and a
+//! `--healthcheck` subcommand so the image needs no curl. `tokio-uring` is an
+//! optional feature, off by default (Linux-only; CPU-bound routing).
+
+use std::net::SocketAddr;
+
+use axum::Router;
+use bledi_transit_application::service_info;
+use bledi_transit_http::{router, AppState};
+use clap::{Parser, Subcommand};
+use serde::Deserialize;
+use tracing_subscriber::EnvFilter;
+
+#[derive(Parser)]
+#[command(name = "bledi-transit-server", version)]
+struct Args {
+    #[command(subcommand)]
+    command: Option<Commands>,
+}
+
+#[derive(Subcommand)]
+enum Commands {
+    /// Exit 0 if the service at --health-url answers, non-zero otherwise.
+    Healthcheck {
+        #[arg(long, default_value = "http://127.0.0.1:8000/api/v1/health")]
+        health_url: String,
+    },
+}
+
+#[derive(Debug, Deserialize)]
+struct Config {
+    #[serde(default = "default_port")]
+    port: u16,
+    #[serde(default = "default_profile")]
+    data_profile: String,
+    #[serde(default = "default_concurrency")]
+    concurrency: usize,
+}
+
+fn default_port() -> u16 {
+    8000
+}
+fn default_profile() -> String {
+    "legacy".into()
+}
+fn default_concurrency() -> usize {
+    128
+}
+
+impl Config {
+    fn from_env() -> Result<Self, String> {
+        dotenvy_like();
+        Ok(Self {
+            port: std::env::var("PORT")
+                .ok()
+                .map(|s| s.parse().map_err(|_| "invalid PORT"))
+                .transpose()?
+                .unwrap_or_else(default_port),
+            data_profile: std::env::var("DATA_PROFILE").unwrap_or_else(|_| default_profile()),
+            concurrency: std::env::var("CONCURRENCY_LIMIT")
+                .ok()
+                .map(|s| s.parse().map_err(|_| "invalid CONCURRENCY_LIMIT"))
+                .transpose()?
+                .unwrap_or_else(default_concurrency),
+        })
+    }
+}
+
+/// Best-effort .env loading without adding a dependency in the scaffold.
+fn dotenvy_like() {
+    if let Ok(text) = std::fs::read_to_string(".env") {
+        for line in text.lines() {
+            let line = line.trim();
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            if let Some((k, v)) = line.split_once('=') {
+                if std::env::var(k.trim()).is_err() {
+                    std::env::set_var(k.trim(), v.trim().trim_matches('"'));
+                }
+            }
+        }
+    }
+}
+
+async fn health_ok(url: &str) -> bool {
+    // No curl in the image: a tiny std TCP GET, checking the status line.
+    use std::io::{Read, Write};
+    use std::net::TcpStream;
+    let rest = url.strip_prefix("http://").unwrap_or(url);
+    let (hostport, path) = match rest.split_once('/') {
+        Some((h, p)) => (h, format!("/{p}")),
+        None => (rest, "/".into()),
+    };
+    let mut stream = match TcpStream::connect(hostport) {
+        Ok(s) => s,
+        Err(_) => return false,
+    };
+    let req = format!("GET {path} HTTP/1.1\r\nHost: {hostport}\r\nConnection: close\r\n\r\n");
+    if stream.write_all(req.as_bytes()).is_err() {
+        return false;
+    }
+    let mut buf = String::new();
+    if stream.read_to_string(&mut buf).is_err() {
+        return false;
+    }
+    buf.starts_with("HTTP/1.1 200") || buf.starts_with("HTTP/1.0 200")
+}
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    tracing_subscriber::fmt()
+        .json()
+        .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
+        .with_current_span(true)
+        .init();
+
+    let args = Args::parse();
+    if let Some(Commands::Healthcheck { health_url }) = args.command {
+        return if health_ok(&health_url).await {
+            Ok(())
+        } else {
+            eprintln!("healthcheck failed: {health_url}");
+            std::process::exit(1);
+        };
+    }
+
+    let config = Config::from_env().map_err(|e| format!("invalid config: {e}"))?;
+    let state = AppState {
+        info: service_info(&config.data_profile),
+        ready: true,
+    };
+    let app: Router = router(state, config.concurrency);
+    let addr = SocketAddr::from(([0, 0, 0, 0], config.port));
+    let listener = tokio::net::TcpListener::bind(addr).await?;
+    tracing::info!(%addr, "transit-rs listening");
+
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_signal())
+    .await?;
+    Ok(())
+}
+
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        if tokio::signal::ctrl_c().await.is_err() {
+            tracing::warn!("failed to install ctrl-c handler");
+        }
+    };
+    #[cfg(unix)]
+    let terminate = async {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut sig) => {
+                sig.recv().await;
+            }
+            Err(_) => std::future::pending().await,
+        }
+    };
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+
+    tokio::select! {
+        _ = ctrl_c => {},
+        _ = terminate => {},
+    }
+    tracing::info!("shutdown signal received");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn config_defaults_are_explicit() {
+        assert_eq!(default_port(), 8000);
+        assert_eq!(default_profile(), "legacy");
+        assert_eq!(default_concurrency(), 128);
+    }
+}

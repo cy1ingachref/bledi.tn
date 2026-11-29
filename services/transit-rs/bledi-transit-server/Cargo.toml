@@ -1,0 +1,26 @@
+[package]
+name = "bledi-transit-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+bledi-transit-domain = { path = "../bledi-transit-domain" }
+bledi-transit-application = { path = "../bledi-transit-application" }
+bledi-transit-graph = { path = "../bledi-transit-graph" }
+bledi-transit-http = { path = "../bledi-transit-http" }
+tokio = { workspace = true }
+axum = { workspace = true }
+tower-http = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+clap = { workspace = true }
+serde = { workspace = true }
+# Linux-only; gated to unix so Windows `cargo check --all-features` stays clean.
+[target.'cfg(unix)'.dependencies]
+tokio-uring = { workspace = true, optional = true }
+
+[features]
+default = []
+# Linux-only; off by default. Routing is CPU-bound and startup reads are one-off.
+io_uring = ["dep:tokio-uring"]

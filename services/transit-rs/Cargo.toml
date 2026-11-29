@@ -1,0 +1,28 @@
+[workspace]
+resolver = "2"
+members = [
+    "bledi-transit-domain",
+    "bledi-transit-application",
+    "bledi-transit-graph",
+    "bledi-transit-http",
+    "bledi-transit-server",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+tokio = { version = "1", features = ["full"] }
+axum = { version = "0.7", features = ["macros"] }
+tower = { version = "0.5", features = ["limit"] }
+tower-http = { version = "0.5", features = ["trace", "timeout", "limit"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+thiserror = "2"
+clap = { version = "4", features = ["derive"] }
+memmap2 = "0.9"
+tokio-uring = "0.5"

@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased — R1a transit-rs workspace scaffold
+
+- New `services/transit-rs` workspace with five crates: `bledi-transit-domain`,
+  `-application`, `-graph`, `-http`, `-server` (mirrors `services/accounts`).
+- Env config (`PORT`, `DATA_PROFILE`, `CONCURRENCY_LIMIT`), JSON tracing with
+  request ids, graceful shutdown, `TimeoutLayer`, `ConcurrencyLimitLayer`, body
+  limit, `/health` and `/ready`, and a `--healthcheck` subcommand (no curl).
+- `tokio-uring` is an optional feature, off by default and gated to `cfg(unix)`
+  so Windows `--all-features` stays clean. Graph files use `memmap2`.
+- 4 unit tests; fmt/clippy -D warnings clean.
+
 ## Unreleased — parity fingerprint comparison by parsed shape
 
 - `scripts/compare_parity.py`: fingerprinted large payloads (`/map/roads`,
