@@ -48,6 +48,23 @@ def test_float_tolerance_explicit():
     assert not cmp.close(1.0, 1.01, 1e-6)
 
 
+def test_fingerprint_compares_shape_not_bytes():
+    fp_a = {"_fingerprint": True, "bytes": 100, "sha256": "aaa",
+            "shape": {"keys": ["features", "metadata"],
+                      "counts": {"features": 10, "metadata": 1}}}
+    fp_b = {"_fingerprint": True, "bytes": 101, "sha256": "bbb",
+            "shape": {"keys": ["metadata", "features"],
+                      "counts": {"metadata": 1, "features": 10}}}
+    r, acc = cmp.compare(fp_a, fp_b, 1e-6)
+    assert r == []  # same parsed shape, different serialisation/hash
+    assert any("sha256 hint" in x for x in acc)
+
+    fp_c = dict(fp_b, shape={"keys": ["metadata", "features"],
+                             "counts": {"metadata": 1, "features": 9}})
+    r2, _ = cmp.compare(fp_a, fp_c, 1e-6)
+    assert any("features" in x for x in r2)  # count drift is a regression
+
+
 def test_compare_detects_regression():
     r, _ = cmp.compare({"a": 1, "b": [1, 2]}, {"a": 2, "b": [1, 3]}, 1e-6)
     assert len(r) == 2

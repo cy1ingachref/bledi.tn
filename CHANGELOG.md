@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — parity fingerprint comparison by parsed shape
+
+- `scripts/compare_parity.py`: fingerprinted large payloads (`/map/roads`,
+  `/map/overlays`, `/map/rail`, `/network`) now compare parsed shape/counts
+  (key order ignored); SHA-256 is a hint only, since serialisation of equal
+  data may differ byte-for-byte. Count/key drift remains a regression.
+- 1 new test in `test_parity_tools.py` covering equal shape + different hash
+  and a count regression.
+
 ## Unreleased — accept performance targets
 
 - Owner confirmed the section-2 targets in
