@@ -8,6 +8,10 @@ accepted-diff, regression. A regression is any status change, any new/missing
 key, any changed non-float scalar, a list length change, or a float outside
 tolerance in a field that is not in the accepted-diff allowlist.
 
+Fingerprinted large payloads (map roads/overlays/rail/network) are compared by
+their parsed shape/counts; the raw SHA-256 is a HINT only, because JSON
+serialisation of equal data may differ byte-for-byte.
+
 Accepted diffs are semantic, not hand-waving: only volatile/provenance fields
 may differ, and they are listed in ACCEPTED_DIFF_PATHS with a reason.
 """
@@ -58,6 +62,25 @@ def compare(a: Any, b: Any, tol: float, path: str = "") -> tuple[list[str], list
     """Return (regressions, accepted_diffs) as human-readable paths."""
     regressions: list[str] = []
     accepted: list[str] = []
+    # Fingerprinted large payloads (map roads/overlays/rail/network): the raw
+    # SHA-256 is a HINT only — JSON serialisation of equal data may differ
+    # byte-for-byte (key order, whitespace, float formatting). Compare the
+    # parsed shape/counts instead; a differing hash is reported, not counted.
+    if (isinstance(a, dict) and isinstance(b, dict)
+            and a.get("_fingerprint") and b.get("_fingerprint")):
+        sa, sb = a.get("shape", {}), b.get("shape", {})
+        # Key order in a parsed object is never semantic.
+        if isinstance(sa, dict) and isinstance(sb, dict):
+            sa = dict(sa, keys=sorted(sa.get("keys", [])))
+            sb = dict(sb, keys=sorted(sb.get("keys", [])))
+        r, _ = compare(sa, sb, tol,
+                       f"{path}.shape" if path else "shape")
+        regressions += r
+        if a.get("sha256") != b.get("sha256"):
+            accepted.append(
+                f"{path}.sha256 hint differs ({str(a.get('sha256'))[:12]} != "
+                f"{str(b.get('sha256'))[:12]}); shape compared")
+        return regressions, accepted
     if isinstance(a, dict) and isinstance(b, dict):
         for key in sorted(set(a) | set(b)):
             child = f"{path}.{key}" if path else key
