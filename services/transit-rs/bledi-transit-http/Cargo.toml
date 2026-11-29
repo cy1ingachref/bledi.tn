@@ -1,0 +1,18 @@
+[package]
+name = "bledi-transit-http"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+bledi-transit-domain = { path = "../bledi-transit-domain" }
+bledi-transit-application = { path = "../bledi-transit-application" }
+axum = { workspace = true }
+tower = { workspace = true }
+tower-http = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true }
