@@ -85,13 +85,20 @@ upgrading the affected crates is a separate owner decision under D10. Cargo
 audit runs informationally in the same job and currently reports real findings
 (recorded below, not hidden). The ignore list must be re-reviewed before cutover.
 
-Advisories observed 2026-11-29 (cargo-deny / cargo-audit):
-`RUSTSEC-2024-0363`, `RUSTSEC-2024-0436` (paste, unmaintained),
-`RUSTSEC-2026-0386` (tokio AsyncFd, patched in >=1.53.3),
-`RUSTSEC-2026-0486` (rustix xattr, patched in >=1.1.6),
-`RUSTSEC-2026-0543` (no fixed upgrade available), `RUSTSEC-2026-0592`.
-Owner decision needed before cutover: approve dependency upgrades, or accept
-the remaining unfixable advisory explicitly.
+Resolved by the supply-chain upgrades (accounts only, 2026-11-29):
+tokio 1.53.3 (`RUSTSEC-2026-0386`), url 2.5.9 (`RUSTSEC-2026-0592`),
+sqlx 0.8.6 (`RUSTSEC-2024-0363`), plus transitive rustix/paste advisories
+that disappeared with those upgrades.
+
+Only `RUSTSEC-2026-0543` remains ignored: chrono is unmaintained with no
+patched release and only affects accounts. The ignore carries crate, reason
+and a 2027-02-28 review date.
+
+Cargo-audit additionally reports two advisories in lockfile entries that are
+not in the accounts target build (`RUSTSEC-2026-0459` libsqlite3-sys,
+`RUSTSEC-2023-0071` rsa). They are recorded here, not suppressed: owner
+decision needed before cutover on whether to exclude unused lockfile targets
+or upgrade/remove the dependents.
 
 ## Accepted diffs
 

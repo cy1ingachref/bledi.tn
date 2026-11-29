@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased — accounts supply-chain upgrades
+
+- `tokio` 1.53.3, `url` 2.5.9 and `sqlx` 0.8.6 (>= 0.8.1) in the accounts
+  workspace; no application code changes were needed and all non-DB tests stay
+  green (CI supplies DATABASE_URL for the DB store tests).
+- `deny.toml` keeps only `RUSTSEC-2026-0543` as an ignore, now with crate,
+  reason and a 2027-02-28 review date; it affects accounts only.
+- Decision 0004 records the resolved advisories and the two remaining
+  cargo-audit findings (libsqlite3-sys / rsa in optional sqlx lock entries).
+
 ## Unreleased — R1c Rust CI
 
 - New `.github/workflows/rust.yml`: fmt, `clippy --all-targets --all-features

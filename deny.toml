@@ -4,16 +4,12 @@
 [advisories]
 version = 2
 yanked = "warn"
-# Transitional, documented interim stance pending owner-approved dependency
-# upgrades (D10 supply chain). These four advisories were reported by
-# cargo-deny on the current dependency trees; upgrading the affected crates
-# is a separate, owner-gated decision. Re-review each before removing it.
-# See docs/decisions/0004-rust-migration.md (supply-chain note).
+# Single transitional ignore (owner decision, 2026-11-29): chrono is
+# unmaintained with no patched release, and it only affects the accounts
+# workspace. Review by 2027-02-28, or when a maintained date/time crate is
+# adopted. All other advisories were resolved by dependency upgrades.
 ignore = [
-    "RUSTSEC-2024-0363",
-    "RUSTSEC-2026-0386",
-    "RUSTSEC-2026-0543",
-    "RUSTSEC-2026-0592",
+    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained with no patch; accounts workspace only (date/time types). Review by 2027-02-28 or on a maintained date/time crate." },
 ]
 
 [licenses]
