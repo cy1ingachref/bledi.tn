@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
+bledi-common = { path = "../../common" }
 axum = { workspace = true }
 bledi-application = { path = "../bledi-application" }
 bledi-domain = { path = "../bledi-domain" }

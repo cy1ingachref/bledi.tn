@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased — R1b shared bledi-common crate
+
+- New `services/common` (`bledi-common`): CORS rules (no `*`), fixed-window
+  rate limiter, trust-proxy client-IP logic, error JSON helpers, env helpers.
+  CORS/limiter/trust-proxy code and tests were **moved** from accounts, not
+  rewritten; 10 tests live in the shared crate.
+- `services/accounts` now depends on `bledi-common` and re-exports
+  `bledi_http::cors` / `rate_limit` paths, so handlers and test meaning are
+  unchanged. Config uses the shared trust-proxy predicate; error rendering uses
+  the shared internal/rate-limited bodies. All non-DB accounts tests green;
+  the postgres store tests still require `DATABASE_URL` (environment-only).
+- `services/transit-rs` HTTP layer uses the shared CORS rules too.
+- fmt/clippy -D warnings clean in all three Rust workspaces.
+
 ## Unreleased — R1a transit-rs workspace scaffold
 
 - New `services/transit-rs` workspace with five crates: `bledi-transit-domain`,

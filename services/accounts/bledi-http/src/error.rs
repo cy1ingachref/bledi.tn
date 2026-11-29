@@ -1,5 +1,5 @@
 use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
-use axum::http::{header, HeaderValue, StatusCode};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use bledi_application::AppError;
@@ -62,24 +62,11 @@ impl IntoResponse for ApiError {
         match self {
             Self::App(AppError::Internal(detail)) => {
                 tracing::error!("{detail}");
-                (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    Json(json!({ "error": "internal" })),
-                )
-                    .into_response()
+                bledi_common::error::internal_error()
             }
             Self::App(e) => (status(&e), Json(body(&e))).into_response(),
             Self::RateLimited { retry_after_secs } => {
-                let body = json!({
-                    "error": "Too many requests",
-                    "code": "rate_limited",
-                    "retry_after_secs": retry_after_secs,
-                });
-                let mut response = (StatusCode::TOO_MANY_REQUESTS, Json(body)).into_response();
-                response
-                    .headers_mut()
-                    .insert(header::RETRY_AFTER, HeaderValue::from(retry_after_secs));
-                response
+                bledi_common::error::rate_limited(retry_after_secs)
             }
             Self::BadRequest { status, message } => (
                 status,
