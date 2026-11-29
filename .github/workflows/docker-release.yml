@@ -34,7 +34,9 @@ jobs:
       matrix:
         include:
           - component: accounts
-            context: services/accounts
+            # The shared bledi-common crate lives at services/common, so the
+            # build context must be the repository root.
+            context: .
             dockerfile: services/accounts/Dockerfile
             image: bledi-server
           - component: transit

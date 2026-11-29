@@ -34,7 +34,8 @@ jobs:
       - name: Build
         uses: docker/build-push-action@v7
         with:
-          context: services/accounts
+          context: .
+          file: services/accounts/Dockerfile
           tags: ${{ env.LOCAL_IMAGE }}
           load: true
           cache-from: type=gha,scope=backend

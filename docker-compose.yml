@@ -16,7 +16,9 @@ services:
       retries: 10
 
   accounts:
-    build: services/accounts
+    build:
+      context: .
+      dockerfile: services/accounts/Dockerfile
     environment:
       DATABASE_URL: postgres://accounts:${ACCOUNTS_DB_PASSWORD}@db:5432/accounts
       # At least 32 bytes: openssl rand -hex 32

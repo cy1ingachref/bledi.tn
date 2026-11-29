@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased — fix(docker): accounts build context
+
+- `services/accounts/Dockerfile` now builds from the repository root so the
+  shared `bledi-common` crate (`services/common`, introduced in R1b) is in the
+  build context. `docker-compose.yml`, `.github/workflows/e2e.yml` and
+  `.github/workflows/docker-release.yml` use the root context. Added a
+  path-filtered `accounts-image` job in `rust.yml` that actually builds the
+  image when `services/accounts/**` or `services/common/**` changes.
+- Root cause of the unbuildable image passing CI: #101/#102 only ran `cargo`
+  checks (fmt/clippy/test/deny/audit). No workflow built the Docker image, so
+  the missing `bledi-common` path dependency was invisible until a local
+  `docker compose build accounts`.
+
 ## Unreleased — P0 frontend routing reliability (reported bugs)
 
 - `apps/web-react/src/routing.ts`: removed `fallbackRoutes()` entirely. A
