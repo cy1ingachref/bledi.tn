@@ -1,0 +1,43 @@
+# cargo-deny config shared by all three Rust workspaces (R1c).
+# Run from each workspace with: cargo deny check --config ../../deny.toml
+
+[advisories]
+version = 2
+yanked = "warn"
+# Transitional, documented interim stance pending owner-approved dependency
+# upgrades (D10 supply chain). These four advisories were reported by
+# cargo-deny on the current dependency trees; upgrading the affected crates
+# is a separate, owner-gated decision. Re-review each before removing it.
+# See docs/decisions/0004-rust-migration.md (supply-chain note).
+ignore = [
+    "RUSTSEC-2024-0363",
+    "RUSTSEC-2026-0386",
+    "RUSTSEC-2026-0543",
+    "RUSTSEC-2026-0592",
+]
+
+[licenses]
+version = 2
+# The allowlist is explicit; crates with licenses outside it are denied.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "MPL-2.0",
+    "Unicode-3.0",
+    "Zlib",
+    "CC0-1.0",
+]
+exceptions = []
+
+[bans]
+multiple-versions = "warn"
+wildcards = "allow"
+highlight = "all"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

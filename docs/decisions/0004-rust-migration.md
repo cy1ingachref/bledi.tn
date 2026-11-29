@@ -77,6 +77,22 @@ original proposal wording.
 No Rust code is added here; this PR only lands the R0 scripts, corpus, baseline
 report and this decision update. R1 is a separate PR and is not started.
 
+## Supply-chain note (R1c, owner gate)
+
+`cargo deny check` is a blocking CI gate. Advisories found on the current
+dependency trees are temporarily ignored in `deny.toml` with their RUSTSEC ids;
+upgrading the affected crates is a separate owner decision under D10. Cargo
+audit runs informationally in the same job and currently reports real findings
+(recorded below, not hidden). The ignore list must be re-reviewed before cutover.
+
+Advisories observed 2026-11-29 (cargo-deny / cargo-audit):
+`RUSTSEC-2024-0363`, `RUSTSEC-2024-0436` (paste, unmaintained),
+`RUSTSEC-2026-0386` (tokio AsyncFd, patched in >=1.53.3),
+`RUSTSEC-2026-0486` (rustix xattr, patched in >=1.1.6),
+`RUSTSEC-2026-0543` (no fixed upgrade available), `RUSTSEC-2026-0592`.
+Owner decision needed before cutover: approve dependency upgrades, or accept
+the remaining unfixable advisory explicitly.
+
 ## Accepted diffs
 
 None. Any itinerary difference found during R3 replay must be recorded here

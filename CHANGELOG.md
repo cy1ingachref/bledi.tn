@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased — R1c Rust CI
+
+- New `.github/workflows/rust.yml`: fmt, `clippy --all-targets --all-features
+  -D warnings`, `cargo test` for accounts, common and transit-rs on Linux;
+  cargo-deny + cargo-audit supply-chain job; and the same checks on Windows
+  (io_uring feature stays inert there). rust-cache on every leg.
+- `deny.toml`: explicit permissive license allowlist, no unknown registries;
+  four RUSTSEC advisories temporarily ignored with documented ids, pending an
+  owner-approved dependency upgrade (recorded in decision 0004).
+- All workspace crates now declare `license = "MIT"` (matches the repo LICENSE).
+- Local equivalents all pass (fmt, clippy, tests) in the three workspaces.
+
 ## Unreleased — R1b shared bledi-common crate
 
 - New `services/common` (`bledi-common`): CORS rules (no `*`), fixed-window
