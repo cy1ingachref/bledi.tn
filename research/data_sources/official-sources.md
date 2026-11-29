@@ -15,13 +15,17 @@
 - **Menu structure**: La SNCFT → Voyageurs → Horaires / Tarifs / Gares
 
 ## 2. Transtu — Société de Transport de Tunis
-- **Domain**: transtu.com.tn (OFFLINE from public internet, requires VPN or local ISP)
-- **What exists**: Tunis metro léger (light rail), urban bus routes
-- **Website archive**: Wayback Machine has snapshots from 2023-2024
-- **Lines**: 6 metro léger lines (M1-M6), ~30 bus lines
-- **Scraping feasibility**: LOW — site is down/offline
-- **Alternative**: Manual entry from physical maps at stations, screenshots from Wayback Machine
-- **Status**: The company still operates but web presence is minimal
+- **Domain**: `transtu.tn` (live as of 2026-11-29; the old `transtu.com.tn` domain is obsolete/offline)
+- **What exists**: Tunis metro léger (light rail), TGM and urban bus routes
+- **Official timetables**: `https://www.transtu.tn/fr/0143-marche-horaire-hiver-2026-2027.html`
+  (winter 2026-2027); images under `/uploads/FCK_files/`. Fetched in WP1 of the
+  timetable handoff; see `docs/reports/transtu-timetable-legibility.md`.
+- **Scraping feasibility**: MEDIUM — the page is reachable and robots.txt allows
+  `/`; the timetables are JPG images with first/last trips and headways, not a
+  machine-readable API. Be a polite client (3 s delay, identifying User-Agent).
+- **Status**: operates; public web presence exists at `transtu.tn`.
+- **No reuse terms were visible on the page as of 2026-11-29**; do not publish the
+  source images. Keep them in `data/official/_raw/` (gitignored).
 
 ## 3. SNTRI — Société Nationale de Transport Interurbain
 - **Website**: NONE confirmed (snrti.com.tn didn't resolve)
