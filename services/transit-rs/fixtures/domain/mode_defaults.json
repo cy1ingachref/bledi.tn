@@ -1,0 +1,74 @@
+{
+  "cases": [
+    {
+      "mode": "bus",
+      "expect": {
+        "headway_s": 600.0,
+        "speed_kmh": 22.0,
+        "fare_dinars": 0.5,
+        "source": "estimate: urban Tunisian bus (flat ticket)",
+        "estimated": true
+      }
+    },
+    {
+      "mode": "metro",
+      "expect": {
+        "headway_s": 300.0,
+        "speed_kmh": 30.0,
+        "fare_dinars": 0.6,
+        "source": "estimate: Tunis metro (flat ticket)",
+        "estimated": true
+      }
+    },
+    {
+      "mode": "train",
+      "expect": {
+        "headway_s": 600.0,
+        "speed_kmh": 60.0,
+        "fare_dinars": 4.0,
+        "source": "estimate: SNCFT intercity base + per km",
+        "estimated": true
+      }
+    },
+    {
+      "mode": "rail",
+      "expect": {
+        "headway_s": 600.0,
+        "speed_kmh": 55.0,
+        "fare_dinars": 4.0,
+        "source": "estimate: SNCFT regional base + per km",
+        "estimated": true
+      }
+    },
+    {
+      "mode": "taxi",
+      "expect": {
+        "headway_s": 0.0,
+        "speed_kmh": 45.0,
+        "fare_dinars": 0.6,
+        "source": "estimate: taxi base + per km",
+        "estimated": true
+      }
+    },
+    {
+      "mode": "walk",
+      "expect": {
+        "headway_s": 0.0,
+        "speed_kmh": 4.5,
+        "fare_dinars": 0.0,
+        "source": "walking speed constant",
+        "estimated": true
+      }
+    },
+    {
+      "mode": "unknown",
+      "expect": {
+        "headway_s": 600.0,
+        "speed_kmh": 22.0,
+        "fare_dinars": 0.5,
+        "source": "estimate: unknown mode priced as bus",
+        "estimated": true
+      }
+    }
+  ]
+}

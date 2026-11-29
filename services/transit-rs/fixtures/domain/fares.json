@@ -1,0 +1,248 @@
+{
+  "cases": [
+    {
+      "kind": "leg",
+      "mode": "bus",
+      "distance_m": 0.0,
+      "expect": 0.5
+    },
+    {
+      "kind": "leg",
+      "mode": "bus",
+      "distance_m": 1500.0,
+      "expect": 0.5
+    },
+    {
+      "kind": "leg",
+      "mode": "bus",
+      "distance_m": 25000.0,
+      "expect": 0.5
+    },
+    {
+      "kind": "leg",
+      "mode": "bus",
+      "distance_m": 250000.0,
+      "expect": 0.5
+    },
+    {
+      "kind": "leg",
+      "mode": "metro",
+      "distance_m": 0.0,
+      "expect": 0.6
+    },
+    {
+      "kind": "leg",
+      "mode": "metro",
+      "distance_m": 1500.0,
+      "expect": 0.6
+    },
+    {
+      "kind": "leg",
+      "mode": "metro",
+      "distance_m": 25000.0,
+      "expect": 0.6
+    },
+    {
+      "kind": "leg",
+      "mode": "metro",
+      "distance_m": 250000.0,
+      "expect": 0.6
+    },
+    {
+      "kind": "leg",
+      "mode": "tram",
+      "distance_m": 0.0,
+      "expect": 0.5
+    },
+    {
+      "kind": "leg",
+      "mode": "tram",
+      "distance_m": 1500.0,
+      "expect": 0.5
+    },
+    {
+      "kind": "leg",
+      "mode": "tram",
+      "distance_m": 25000.0,
+      "expect": 0.5
+    },
+    {
+      "kind": "leg",
+      "mode": "tram",
+      "distance_m": 250000.0,
+      "expect": 0.5
+    },
+    {
+      "kind": "leg",
+      "mode": "train",
+      "distance_m": 0.0,
+      "expect": 4.0
+    },
+    {
+      "kind": "leg",
+      "mode": "train",
+      "distance_m": 1500.0,
+      "expect": 4.135
+    },
+    {
+      "kind": "leg",
+      "mode": "train",
+      "distance_m": 25000.0,
+      "expect": 6.25
+    },
+    {
+      "kind": "leg",
+      "mode": "train",
+      "distance_m": 250000.0,
+      "expect": 15.0
+    },
+    {
+      "kind": "leg",
+      "mode": "rail",
+      "distance_m": 0.0,
+      "expect": 4.0
+    },
+    {
+      "kind": "leg",
+      "mode": "rail",
+      "distance_m": 1500.0,
+      "expect": 4.135
+    },
+    {
+      "kind": "leg",
+      "mode": "rail",
+      "distance_m": 25000.0,
+      "expect": 6.25
+    },
+    {
+      "kind": "leg",
+      "mode": "rail",
+      "distance_m": 250000.0,
+      "expect": 15.0
+    },
+    {
+      "kind": "leg",
+      "mode": "louage",
+      "distance_m": 0.0,
+      "expect": 1.0
+    },
+    {
+      "kind": "leg",
+      "mode": "louage",
+      "distance_m": 1500.0,
+      "expect": 1.225
+    },
+    {
+      "kind": "leg",
+      "mode": "louage",
+      "distance_m": 25000.0,
+      "expect": 4.75
+    },
+    {
+      "kind": "leg",
+      "mode": "louage",
+      "distance_m": 250000.0,
+      "expect": 20.0
+    },
+    {
+      "kind": "leg",
+      "mode": "taxi",
+      "distance_m": 0.0,
+      "expect": 0.6
+    },
+    {
+      "kind": "leg",
+      "mode": "taxi",
+      "distance_m": 1500.0,
+      "expect": 1.38
+    },
+    {
+      "kind": "leg",
+      "mode": "taxi",
+      "distance_m": 25000.0,
+      "expect": 13.6
+    },
+    {
+      "kind": "leg",
+      "mode": "taxi",
+      "distance_m": 250000.0,
+      "expect": 130.6
+    },
+    {
+      "kind": "leg",
+      "mode": "walk",
+      "distance_m": 0.0,
+      "expect": 0.0
+    },
+    {
+      "kind": "leg",
+      "mode": "walk",
+      "distance_m": 1500.0,
+      "expect": 0.0
+    },
+    {
+      "kind": "leg",
+      "mode": "walk",
+      "distance_m": 25000.0,
+      "expect": 0.0
+    },
+    {
+      "kind": "leg",
+      "mode": "walk",
+      "distance_m": 250000.0,
+      "expect": 0.0
+    },
+    {
+      "kind": "itinerary",
+      "legs": [],
+      "expect": 0.0
+    },
+    {
+      "kind": "itinerary",
+      "legs": [
+        {
+          "mode": "bus",
+          "line": "29",
+          "distance_m": 5000.0
+        },
+        {
+          "mode": "bus",
+          "line": "29",
+          "distance_m": 5000.0
+        }
+      ],
+      "expect": 0.5
+    },
+    {
+      "kind": "itinerary",
+      "legs": [
+        {
+          "mode": "bus",
+          "line": "29",
+          "distance_m": 5000.0
+        },
+        {
+          "mode": "train",
+          "line": "T1",
+          "distance_m": 100000.0
+        }
+      ],
+      "expect": 13.5
+    },
+    {
+      "kind": "itinerary",
+      "legs": [
+        {
+          "mode": "walk",
+          "distance_m": 500.0
+        },
+        {
+          "mode": "metro",
+          "line": "1",
+          "distance_m": 12000.0
+        }
+      ],
+      "expect": 0.6
+    }
+  ]
+}

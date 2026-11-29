@@ -1,0 +1,194 @@
+{
+  "cases": [
+    {
+      "departures": [],
+      "mode": "bus",
+      "expect": 600.0
+    },
+    {
+      "departures": [],
+      "mode": "metro",
+      "expect": 300.0
+    },
+    {
+      "departures": [],
+      "mode": "train",
+      "expect": 600.0
+    },
+    {
+      "departures": [],
+      "mode": "taxi",
+      "expect": 0.0
+    },
+    {
+      "departures": [],
+      "mode": "unknown",
+      "expect": 600.0
+    },
+    {
+      "departures": [
+        "06:00"
+      ],
+      "mode": "bus",
+      "expect": 600.0
+    },
+    {
+      "departures": [
+        "06:00"
+      ],
+      "mode": "metro",
+      "expect": 300.0
+    },
+    {
+      "departures": [
+        "06:00"
+      ],
+      "mode": "train",
+      "expect": 600.0
+    },
+    {
+      "departures": [
+        "06:00"
+      ],
+      "mode": "taxi",
+      "expect": 0.0
+    },
+    {
+      "departures": [
+        "06:00"
+      ],
+      "mode": "unknown",
+      "expect": 600.0
+    },
+    {
+      "departures": [
+        "06:00",
+        "06:30",
+        "07:00"
+      ],
+      "mode": "bus",
+      "expect": 900.0
+    },
+    {
+      "departures": [
+        "06:00",
+        "06:30",
+        "07:00"
+      ],
+      "mode": "metro",
+      "expect": 900.0
+    },
+    {
+      "departures": [
+        "06:00",
+        "06:30",
+        "07:00"
+      ],
+      "mode": "train",
+      "expect": 900.0
+    },
+    {
+      "departures": [
+        "06:00",
+        "06:30",
+        "07:00"
+      ],
+      "mode": "taxi",
+      "expect": 900.0
+    },
+    {
+      "departures": [
+        "06:00",
+        "06:30",
+        "07:00"
+      ],
+      "mode": "unknown",
+      "expect": 900.0
+    },
+    {
+      "departures": [
+        "05:55",
+        "23:59"
+      ],
+      "mode": "bus",
+      "expect": 10680.0
+    },
+    {
+      "departures": [
+        "05:55",
+        "23:59"
+      ],
+      "mode": "metro",
+      "expect": 10680.0
+    },
+    {
+      "departures": [
+        "05:55",
+        "23:59"
+      ],
+      "mode": "train",
+      "expect": 10680.0
+    },
+    {
+      "departures": [
+        "05:55",
+        "23:59"
+      ],
+      "mode": "taxi",
+      "expect": 10680.0
+    },
+    {
+      "departures": [
+        "05:55",
+        "23:59"
+      ],
+      "mode": "unknown",
+      "expect": 10680.0
+    },
+    {
+      "departures": [
+        "bad",
+        "06:10",
+        "06:40"
+      ],
+      "mode": "bus",
+      "expect": 900.0
+    },
+    {
+      "departures": [
+        "bad",
+        "06:10",
+        "06:40"
+      ],
+      "mode": "metro",
+      "expect": 900.0
+    },
+    {
+      "departures": [
+        "bad",
+        "06:10",
+        "06:40"
+      ],
+      "mode": "train",
+      "expect": 900.0
+    },
+    {
+      "departures": [
+        "bad",
+        "06:10",
+        "06:40"
+      ],
+      "mode": "taxi",
+      "expect": 900.0
+    },
+    {
+      "departures": [
+        "bad",
+        "06:10",
+        "06:40"
+      ],
+      "mode": "unknown",
+      "expect": 900.0
+    }
+  ]
+}

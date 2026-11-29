@@ -1,0 +1,45 @@
+{
+  "cases": [
+    {
+      "primary": "rail",
+      "extras": [],
+      "expect": [
+        "train"
+      ],
+      "primary_expect": "train"
+    },
+    {
+      "primary": "louage_red",
+      "extras": [],
+      "expect": [
+        "louaj"
+      ],
+      "primary_expect": "louaj"
+    },
+    {
+      "primary": "unknown",
+      "extras": [],
+      "expect": [
+        "unclassified"
+      ],
+      "primary_expect": "unclassified"
+    },
+    {
+      "primary": "bus",
+      "extras": [
+        "metro"
+      ],
+      "expect": [
+        "bus",
+        "metro"
+      ],
+      "primary_expect": "bus"
+    },
+    {
+      "primary": "",
+      "extras": [],
+      "expect": [],
+      "primary_expect": "unclassified"
+    }
+  ]
+}
