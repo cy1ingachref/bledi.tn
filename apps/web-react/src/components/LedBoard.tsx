@@ -14,18 +14,18 @@ export default function LedBoard({ route, lang, now }: { route?: RouteOption; la
   if (!route) return null;
   const wait = route.waitMin;
   const badgeBg =
-    route.id === "tgm" ? "bg-brand"
-    : route.id === "bus" ? "bg-emerald-600"
-    : route.id === "train" ? "bg-blue-600"
-    : route.id === "louage" ? "bg-violet-600"
-    : route.id === "walk" ? "bg-slate-400"
-    : "bg-amber-500";
+    route.primaryMode === "tgm" || route.primaryMode === "metro" ? "bg-brand"
+    : route.primaryMode === "train" ? "bg-blue-600"
+    : route.primaryMode === "louaj" ? "bg-violet-600"
+    : route.primaryMode === "walk" ? "bg-slate-400"
+    : route.primaryMode === "taxi" ? "bg-amber-500"
+    : "bg-emerald-600";
 
   return (
     <div className="led-board led-scan relative overflow-hidden rounded-2xl px-4 py-3.5" dir="ltr">
       <div className="flex items-center gap-4">
         <div className={`${badgeBg} grid h-11 min-w-16 place-items-center rounded-lg px-3 text-lg font-bold tracking-wide text-white shadow-inner`}>
-          {modeWord(route.id, lang)}
+          {modeWord(route.id, lang, route.primaryMode)}
         </div>
         <div className="min-w-0 flex-1">
           <div key={route.headsign.id + (showAr ? "ar" : "fr")} className="led-in">

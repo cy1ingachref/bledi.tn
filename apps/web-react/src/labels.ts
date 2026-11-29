@@ -35,42 +35,37 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  * The card label comes from the API as "Bus · 1 h 38 · direct" — Latin in every
  * language. Rebuild the mode word in the active language and keep the rest.
  */
-function modeOf(id: string): string {
-  const parts = id.split("|");
-  const raw = parts.length > 1 ? parts[1] : parts[0];
-  // Accept both the API vocabulary and the legacy UI ids used by older tests.
-  if (raw === "louage") return "louaj";
-  if (raw === "tgm") return "metro";
-  return raw || "bus";
-}
-
-export function cardLabel(r: Pick<RouteOption, "id" | "line">, lang: Lang): string {
+/** The mode is stored on RouteOption.primaryMode; never parsed from the id. */
+export function cardLabel(r: Pick<RouteOption, "primaryMode" | "line">, lang: Lang): string {
   const t = T[lang];
-  const raw = modeOf(r.id);
+  const raw = r.primaryMode;
   if (raw === "walk") return `${t.modeWalk} · ${t.direct}`;
-  const mode: string =
-    raw === "metro" ? t.modeTgm
+  const word =
+    raw === "tgm" ? t.modeTgm
+    : raw === "metro" ? t.modeMetro
     : raw === "louaj" ? t.modeLouage
     : raw === "train" ? t.modeTrain
     : raw === "taxi" ? t.modeTaxi
+    : raw === "tram" ? t.modeBus
+    : raw === "rural" ? t.modeRural
     : t.modeBus;
   const rest = stripModeWord(r.line || "", lang);
-  return [mode, rest, t.direct].filter(Boolean).join(" · ");
+  return [word, rest, t.direct].filter(Boolean).join(" · ");
 }
 
-/** Mode word for the LED board badge; `route.line` is Latin in every language. */
-export function modeWord(id: string, lang: Lang): string {
+export function modeWord(_id: string, lang: Lang, mode?: string): string {
   const t = T[lang];
-  switch (modeOf(id)) {
-    case "metro": return t.modeTgm;
-    case "bus": return t.modeBus;
+  switch (mode) {
+    case "tgm": return t.modeTgm;
+    case "metro": return t.modeMetro;
     case "train": return t.modeTrain;
     case "louaj": return t.modeLouage;
     case "walk": return t.modeWalk;
-    default: return t.modeTaxi;
+    case "taxi": return t.modeTaxi;
+    case "rural": return t.modeRural;
+    default: return t.modeBus;
   }
 }
-
 
 /**
  * Format a route duration for the current locale.

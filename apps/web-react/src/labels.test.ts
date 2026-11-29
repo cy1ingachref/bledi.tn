@@ -26,45 +26,45 @@ describe("i18n dictionaries", () => {
 
 describe("cardLabel", () => {
   it("localizes the mode word the API sends in Latin", () => {
-    expect(cardLabel({ id: "bus", line: "Bus · 1 h 38 · direct" }, "ar")).toBe("حافلة · 1 h 38 · مباشر");
-    expect(cardLabel({ id: "train", line: "Train · 10 h 51 · direct" }, "ar")).toBe("قطار · 10 h 51 · مباشر");
-    expect(cardLabel({ id: "bus", line: "Bus · 1 h 38 · direct" }, "en")).toBe("Bus · 1 h 38 · direct");
-    expect(cardLabel({ id: "bus", line: "Bus · 1 h 38 · direct" }, "fr")).toBe("Bus · 1 h 38 · direct");
+    expect(cardLabel({ primaryMode: "bus", line: "Bus · 1 h 38 · direct" }, "ar")).toBe("حافلة · 1 h 38 · مباشر");
+    expect(cardLabel({ primaryMode: "train", line: "Train · 10 h 51 · direct" }, "ar")).toBe("قطار · 10 h 51 · مباشر");
+    expect(cardLabel({ primaryMode: "bus", line: "Bus · 1 h 38 · direct" }, "en")).toBe("Bus · 1 h 38 · direct");
+    expect(cardLabel({ primaryMode: "bus", line: "Bus · 1 h 38 · direct" }, "fr")).toBe("Bus · 1 h 38 · direct");
   });
 
   it("labels walking without inventing a line", () => {
-    expect(cardLabel({ id: "walk", line: "Marche · 14 h 02 · direct" }, "ar")).toBe("مشي · مباشر");
-    expect(cardLabel({ id: "walk", line: "Marche · 14 h 02 · direct" }, "en")).toBe("Walk · direct");
-    expect(cardLabel({ id: "walk", line: "Marche · 14 h 02 · direct" }, "fr")).toBe("Marche · direct");
+    expect(cardLabel({ primaryMode: "walk", line: "Marche · 14 h 02 · direct" }, "ar")).toBe("مشي · مباشر");
+    expect(cardLabel({ primaryMode: "walk", line: "Marche · 14 h 02 · direct" }, "en")).toBe("Walk · direct");
+    expect(cardLabel({ primaryMode: "walk", line: "Marche · 14 h 02 · direct" }, "fr")).toBe("Marche · direct");
   });
 
   it("survives a missing or already-localized line", () => {
-    expect(cardLabel({ id: "bus", line: "" }, "ar")).toBe("حافلة · مباشر");
+    expect(cardLabel({ primaryMode: "bus", line: "" }, "ar")).toBe("حافلة · مباشر");
     // An Arabic line must not be double-prefixed with a Latin mode word.
-    expect(cardLabel({ id: "bus", line: "حافلة · 1 h 38" }, "ar")).toBe("حافلة · 1 h 38 · مباشر");
+    expect(cardLabel({ primaryMode: "bus", line: "حافلة · 1 h 38" }, "ar")).toBe("حافلة · 1 h 38 · مباشر");
   });
 });
 
 describe("modeWord", () => {
   it("returns the LED badge word per language", () => {
-    expect(modeWord("bus", "ar")).toBe("حافلة");
-    expect(modeWord("train", "ar")).toBe("قطار");
-    expect(modeWord("walk", "ar")).toBe("مشي");
-    expect(modeWord("louage", "ar")).toBe("لواج");
-    expect(modeWord("taxi", "ar")).toBe("تاكسي");
-    expect(modeWord("tgm", "ar")).toBe("TGM");
+    expect(modeWord("bus", "ar", "bus")).toBe("حافلة");
+    expect(modeWord("train", "ar", "train")).toBe("قطار");
+    expect(modeWord("walk", "ar", "walk")).toBe("مشي");
+    expect(modeWord("louage", "ar", "louaj")).toBe("لواج");
+    expect(modeWord("taxi", "ar", "taxi")).toBe("تاكسي");
+    expect(modeWord("tgm", "ar", "tgm")).toBe("TGM");
   });
 
   it("falls back to Latin for non-Arabic", () => {
-    expect(modeWord("bus", "en")).toBe("Bus");
-    expect(modeWord("walk", "fr")).toBe("Marche");
+    expect(modeWord("bus", "en", "bus")).toBe("Bus");
+    expect(modeWord("walk", "fr", "walk")).toBe("Marche");
   });
 
   it("covers every Mode the router can emit", () => {
     const modes: Mode[] = ["tgm", "bus", "train", "louage", "taxi", "walk"];
     for (const m of modes) {
       for (const lang of LANGS) {
-        expect(modeWord(m, lang), `${m}/${lang}`).not.toBe("");
+        expect(modeWord(m, lang, m === "louage" ? "louaj" : m === "tgm" ? "tgm" : m), `${m}/${lang}`).not.toBe("");
       }
     }
   });
