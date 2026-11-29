@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — accept performance targets
+
+- Owner confirmed the section-2 targets in
+  `docs/decisions/0004-rust-migration.md` as accepted as written; status changed
+  from PROPOSED to ACCEPTED (values unchanged). Removed from owner gates.
+
 ## Unreleased — R0 parity corpus, baseline and comparator
 
 ### Added
