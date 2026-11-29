@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — H1/H2 fresh-clone friction
+
+- `docs/quick-start.md`: `apps/web` -> `apps/web-react`; `git lfs install &&
+  git lfs pull` before compose/tests. README documents the same, plus
+  `scripts/check_lfs.py` (fails with instructions on untouched LFS pointers).
+- 2 tests in `test_lfs_check.py`.
+
 ## Unreleased — R3c planner, itinerary metadata and overlay
 
 - `bledi-transit-application::planner`: nine strategies, signature dedup,
