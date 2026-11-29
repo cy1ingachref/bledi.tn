@@ -71,10 +71,12 @@ CI runs on PRs per touched path: `transit.yml`, `accounts.yml`, `web.yml`,
 
 ## Data profiles
 
-`DATA_PROFILE=legacy|open` selects the seed profile (default `legacy`). Open
-data is rebuilt from ODbL-licensed OSM sources; official Transtu timetables
-arrive as an overlay, never by editing pinned seeds. Sources and status live in
-[data/SOURCES.md](data/SOURCES.md); env overrides are documented there.
+`DATA_PROFILE=legacy|open` selects the seed profile (default `legacy`). The
+default `legacy` profile is built from third-party sources whose reuse terms
+are not yet confirmed. Open data is rebuilt from ODbL-licensed OSM sources;
+official Transtu timetables arrive as an overlay, never by editing pinned
+seeds. Sources and status live in [data/SOURCES.md](data/SOURCES.md); env
+overrides are documented there.
 
 ## Data and licensing
 
