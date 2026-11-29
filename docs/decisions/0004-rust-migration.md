@@ -40,12 +40,43 @@ Based on `docs/rust_routing_port_plan.md` and the handoff
 - Data-license stance and cutover thresholds.
 - Tracking-service privacy parameters.
 
-## Non-goals for this PR
+## Proposed performance targets (handoff section 2 — PROPOSED, not confirmed)
 
-No Rust code is added here; this PR only lands the README/licensing rewrite,
-the D9 doc-drift fixes, the documentation link check and this decision record.
+These are the owner's proposals; the owner may change them. They remain an
+open gate until confirmed.
+
+| Metric | Python today (port plan / this R0 run) | Proposed Rust target |
+|---|---|---|
+| Warm `/route/plan` p90 | ~0.5 s (this run: 0.555 s cross) | <= 50 ms |
+| Cold `/route/plan` (new coords, long pair) | 2.3-5.8 s (this fresh-process run: 3.3-17.6 s) | <= 800 ms (ported A*), <= 100 ms (precomputed geometry) |
+| Startup to ready | 3-4 s (road graph load 2.9 s; this run 3.6 s) | <= 1 s (raw mmap'd graph) |
+| Resident memory (graph loaded) | ~530 MB graph (this run RSS ~844 MiB) | <= 350 MB after parity (f32 lengths, drop unused flags) |
+| Parity on the corpus | n/a | 100% structurally identical, or accepted diff list |
+| Rust service code | n/a | <= 5k lines excluding tests, clippy -D warnings clean |
+| Docker image | Python image | <= 60 MB, non-root, healthcheck without curl |
+
+## R0 status (this PR)
+
+- `scripts/record_parity_corpus.py` recorded 93 real request/response pairs
+  (54 golden, 5 port-plan queries, 19 edge cases, 15 catalog endpoints) into
+  `tests/parity/` (734 KB gzipped). Bodies over 200 KB (the two map endpoints)
+  are stored as deterministic fingerprints (byte size + SHA-256 + top-level
+  shape) so the corpus stays small without inventing data.
+- `scripts/compare_parity.py`: structural comparison, dict key order ignored,
+  float tolerance **1e-6** (relative+absolute, stated explicitly); volatile
+  timing/hash fields excluded. Python against itself: **93 identical, 0
+  accepted-diff, 0 regression**.
+- `scripts/bench_api.py` + `docs/reports/perf-baseline-python.md`: real cold
+  and warm p50/p90/p99 from a fresh local process and a warm container.
+  Full startup-to-ready was not re-measured on this host (a second concurrent
+  instance did not become healthy); the roadmap figure stands.
+
+## Non-goals
+
+No Rust code is added here; this PR only lands the R0 scripts, corpus, baseline
+report and this decision update. R1 is a separate PR and is not started.
 
 ## Accepted diffs
 
-None yet. Any itinerary difference found during R3 replay must be recorded here
-with the owner's approval before cutover.
+None. Any itinerary difference found during R3 replay must be recorded here
+with the owner's approval before cutover. R0 Python-vs-self has zero diffs.

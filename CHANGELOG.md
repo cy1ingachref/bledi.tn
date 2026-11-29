@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased — R0 parity corpus, baseline and comparator
+
+### Added
+- `scripts/parity_requests.py`: shared request list (54 golden pairs, 5 port-plan
+  queries, 19 edge cases, 15 catalog endpoints) = 93 requests.
+- `scripts/record_parity_corpus.py`: records real request/response pairs into
+  gzipped JSONL under `tests/parity/` (734 KB). Bodies >200 KB stored as
+  deterministic fingerprints (bytes + SHA-256 + shape) to keep the corpus small.
+- `scripts/compare_parity.py`: structural comparator, key order ignored, float
+  tolerance **1e-6** (relative+absolute), volatile timing/hash fields excluded;
+  counts identical / accepted-diff / regression. Python-vs-self: 93/0/0.
+- `scripts/bench_api.py`: cold+warm p50/p90/p99 per endpoint, startup/RSS support.
+- `docs/reports/perf-baseline-python.md`: real fresh-process cold/warm numbers,
+  machine details and exact commands. `tests/parity/perf-*.json` raw outputs.
+- `docs/decisions/0004-rust-migration.md`: section-2 targets recorded as
+  **proposed** (owner gate), plus R0 status.
+- 6 tests in `test_parity_tools.py`.
+
 ## Unreleased — Track C README rewrite + D9 doc drift
 
 ### Changed

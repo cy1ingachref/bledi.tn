@@ -1,0 +1,103 @@
+{
+  "note": "fresh local uvicorn started 2026-11-29; first call per query is cold",
+  "endpoints": {
+    "G01": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 200,
+      "cold_s": 17.5762,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.3888,
+        "p90_s": 0.4103,
+        "p99_s": 0.4103,
+        "min_s": 0.3738,
+        "mean_s": 0.3892
+      }
+    },
+    "M01_short_tunis_ariana": {
+      "group": "measured",
+      "path": "/api/v1/route/plan",
+      "status": 200,
+      "cold_s": 7.9259,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.3486,
+        "p90_s": 0.3981,
+        "p99_s": 0.3981,
+        "min_s": 0.339,
+        "mean_s": 0.3606
+      }
+    },
+    "M02_medium_tunis_sousse": {
+      "group": "measured",
+      "path": "/api/v1/route/plan",
+      "status": 200,
+      "cold_s": 3.2798,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.5018,
+        "p90_s": 0.5246,
+        "p99_s": 0.5246,
+        "min_s": 0.4643,
+        "mean_s": 0.4958
+      }
+    },
+    "M03_cross_tunis_gabes": {
+      "group": "measured",
+      "path": "/api/v1/route/plan",
+      "status": 200,
+      "cold_s": 10.6852,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.521,
+        "p90_s": 0.5546,
+        "p99_s": 0.5546,
+        "min_s": 0.5193,
+        "mean_s": 0.5287
+      }
+    },
+    "M04_cross_train_rail": {
+      "group": "measured",
+      "path": "/api/v1/route/plan",
+      "status": 200,
+      "cold_s": 1.1172,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.1755,
+        "p90_s": 0.1902,
+        "p99_s": 0.1902,
+        "min_s": 0.1557,
+        "mean_s": 0.1737
+      }
+    },
+    "M05_medium_bus_no_route": {
+      "group": "measured",
+      "path": "/api/v1/route/plan",
+      "status": 200,
+      "cold_s": 0.321,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.3192,
+        "p90_s": 0.3262,
+        "p99_s": 0.3262,
+        "min_s": 0.3123,
+        "mean_s": 0.3194
+      }
+    },
+    "C01_health": {
+      "group": "catalog:/health",
+      "path": "/api/v1/health",
+      "status": 200,
+      "cold_s": 0.012,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0129,
+        "p90_s": 0.0152,
+        "p99_s": 0.0152,
+        "min_s": 0.0024,
+        "mean_s": 0.0096
+      }
+    }
+  }
+}
