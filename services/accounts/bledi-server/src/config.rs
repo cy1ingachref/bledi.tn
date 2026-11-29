@@ -1,7 +1,8 @@
 use std::path::PathBuf;
 
 use axum::http::HeaderValue;
-use bledi_http::cors::{allowed_origins_from, DEFAULT_ALLOWED_ORIGINS};
+use bledi_common::cors::{allowed_origins_from, DEFAULT_ALLOWED_ORIGINS};
+use bledi_common::env::trust_proxy_from_value;
 
 /// HS256 is only as strong as its secret, and a short one falls to an offline brute force of
 /// a single issued token.
@@ -43,8 +44,7 @@ impl Config {
         let origins = set("ALLOWED_ORIGINS").unwrap_or_else(|| DEFAULT_ALLOWED_ORIGINS.join(","));
         let allowed_origins = allowed_origins_from(&origins)?;
 
-        let trust_proxy_headers =
-            var("TRUST_PROXY_HEADERS").is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
+        let trust_proxy_headers = trust_proxy_from_value(var("TRUST_PROXY_HEADERS").as_deref());
 
         // A path, not a credential: the default is only where the photos land.
         let media_root = set("MEDIA_ROOT")

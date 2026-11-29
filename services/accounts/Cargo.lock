@@ -192,6 +192,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "bledi-common"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "serde_json",
+ "tower-http",
+ "tracing",
+]
+
+[[package]]
 name = "bledi-domain"
 version = "0.1.0"
 dependencies = [
@@ -206,6 +216,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "bledi-application",
+ "bledi-common",
  "bledi-domain",
  "chrono",
  "http-body-util",
@@ -239,6 +250,7 @@ dependencies = [
  "axum",
  "bcrypt",
  "bledi-application",
+ "bledi-common",
  "bledi-domain",
  "bledi-http",
  "bledi-postgres",

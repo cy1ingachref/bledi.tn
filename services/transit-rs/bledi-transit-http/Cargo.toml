@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+bledi-common = { path = "../../common" }
 bledi-transit-domain = { path = "../bledi-transit-domain" }
 bledi-transit-application = { path = "../bledi-transit-application" }
 axum = { workspace = true }

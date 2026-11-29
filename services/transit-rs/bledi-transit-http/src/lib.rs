@@ -90,6 +90,13 @@ pub fn router(state: AppState, concurrency: usize) -> Router {
                 res
             },
         ))
+        // Shared CORS rules: no wildcard, local origins only by default.
+        .layer(bledi_common::cors::layer(
+            bledi_common::cors::parse_allowed_origins(
+                &bledi_common::cors::DEFAULT_ALLOWED_ORIGINS.join(","),
+            )
+            .expect("the built-in local origins are valid"),
+        ))
         .with_state(state)
 }
 
