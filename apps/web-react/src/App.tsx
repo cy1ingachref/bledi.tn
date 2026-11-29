@@ -30,15 +30,17 @@ const POPULAR: [string, string][] = [
 ];
 
 const modeStyle: Record<Mode, { bg: string; text: string; ring: string }> = {
-  tgm: { bg: "bg-brand", text: "text-brand", ring: "ring-brand" },
-  train: { bg: "bg-blue-600", text: "text-blue-600", ring: "ring-blue-600" },
   bus: { bg: "bg-emerald-600", text: "text-emerald-600", ring: "ring-emerald-600" },
-  louage: { bg: "bg-violet-600", text: "text-violet-600", ring: "ring-violet-600" },
+  rural: { bg: "bg-emerald-600", text: "text-emerald-600", ring: "ring-emerald-600" },
+  tram: { bg: "bg-sky-600", text: "text-sky-600", ring: "ring-sky-600" },
+  metro: { bg: "bg-brand", text: "text-brand", ring: "ring-brand" },
+  train: { bg: "bg-blue-600", text: "text-blue-600", ring: "ring-blue-600" },
+  louaj: { bg: "bg-violet-600", text: "text-violet-600", ring: "ring-violet-600" },
   taxi: { bg: "bg-amber-500", text: "text-amber-600", ring: "ring-amber-500" },
   walk: { bg: "bg-slate-400", text: "text-slate-500", ring: "ring-slate-400" },
 };
 
-const modeIcon = (m: Mode) => (m === "tgm" || m === "train" ? "train" : m === "walk" ? "walk" : m);
+const modeIcon = (m: Mode) => (m === "train" || m === "tram" ? "train" : m === "louaj" ? "bus" : m);
 
 function Icon({ name, className = "h-4 w-4" }: { name: string; className?: string }) {
   const p: Record<string, React.ReactNode> = {
@@ -69,7 +71,7 @@ export default function App() {
   const [from, setFrom] = useState<Place | null>(null);
   const [to, setTo] = useState<Place | null>(null);
   const [now, setNow] = useState(new Date());
-  const [sel, setSel] = useState<Mode>("tgm");
+  const [sel, setSel] = useState<string>("");
   const [dark, setDark] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(true);
   const [spin, setSpin] = useState(false);
@@ -114,6 +116,7 @@ export default function App() {
   }, [lang, dark]);
 
   const [routes, setRoutes] = useState<RouteOption[]>([]);
+  const [planState, setPlanState] = useState<"idle" | "loading" | "ok" | "empty" | "error">("idle");
 
   // planRoutes is async (it calls the backend); useMemo cannot hold a Promise.
   // It only runs once both ends are chosen: with no origin/destination there is
@@ -124,17 +127,19 @@ export default function App() {
       return;
     }
     let alive = true;
-    planRoutes(from, to, now)
+    setPlanState("loading");
+    // Clock ticks are display-only; planning depends on from/to and filters.
+    planRoutes(from, to)
       .then((r) => {
-        if (alive) setRoutes(r);
+        if (!alive) return;
+        setPlanState(r.kind);
+        setRoutes(r.kind === "ok" ? r.routes : []);
       })
       .catch(() => {
-        if (alive) setRoutes([]);
+        if (alive) { setPlanState("error"); setRoutes([]); }
       });
-    return () => {
-      alive = false;
-    };
-  }, [from, to, now]);
+    return () => { alive = false; };
+  }, [from, to]);
 
   const hasRoute = !!(from && to);
   const route = routes.find((r) => r.id === sel) ?? routes[0];
@@ -143,7 +148,7 @@ export default function App() {
   const fastest = [...routes]
     .filter((r) => r.id !== "walk")
     .sort((a, b) => a.minutes - b.minutes)[0]?.id;
-  const cheapest = [...routes].sort((a, b) => a.price - b.price)[0]?.id;
+  const cheapest = [...routes].filter((r) => r.price != null).sort((a, b) => (a.price ?? 0) - (b.price ?? 0))[0]?.id;
 
   const swap = () => {
     setSpin((s) => !s);
@@ -156,10 +161,10 @@ export default function App() {
   const stepText = (s: Step) => {
     switch (s.kind) {
       case "walk": return fmt(t.walkTo, { x: name(s.target) });
-      case "tgm": return fmt(t.take, { l: t.modeTgm, x: name(s.target) });
+      case "metro": return fmt(t.take, { l: t.modeTgm, x: name(s.target) });
       case "bus": return fmt(t.takeBus, { l: s.line ?? t.modeBus, x: name(s.target) });
       case "train": return fmt(t.takeTrain, { l: s.line ?? t.modeTrain, x: name(s.target) });
-      case "louage": return fmt(t.takeLouage, { l: s.line ?? t.modeLouage, x: name(s.target) });
+      case "louaj": return fmt(t.takeLouage, { l: s.line ?? t.modeLouage, x: name(s.target) });
       case "taxi": return fmt(t.taxi, { x: name(s.target) });
       case "exit": return fmt(t.exit, { x: name(s.target) });
     }
@@ -264,13 +269,33 @@ export default function App() {
           <>
             <LedBoard route={route} lang={lang} now={now} />
 
+            {/* Honest planning state: no invented routes on error/empty */}
+            {planState === "loading" && (
+              <div className="mb-2 text-xs text-slate-500">Recherche du trajet…</div>
+            )}
+            {planState === "empty" && (
+              <div className="mb-2 rounded-xl bg-slate-100 p-2 text-xs text-slate-600 dark:bg-slate-700 dark:text-slate-200">
+                Aucun trajet trouvé
+              </div>
+            )}
+            {(planState === "error") && (
+              <div className="mb-2 rounded-xl bg-amber-50 p-2 text-xs text-amber-700 dark:bg-amber-900/30 dark:text-amber-200">
+                Service de routage indisponible
+              </div>
+            )}
+            {route && !route.geometryComplete && (
+              <div className="mb-2 rounded-xl bg-amber-50 p-2 text-xs text-amber-700 dark:bg-amber-900/30 dark:text-amber-200">
+                {route.geometryNotice}
+              </div>
+            )}
+
             {/* Options */}
             <div>
               <div className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-400">{t.options}</div>
               <div className="grid grid-cols-3 gap-2">
                 {routes.map((r: RouteOption, i: number) => {
                   const on = r.id === route?.id;
-                  const st = modeStyle[r.id];
+                  const st = modeStyle[(r.id.split("|")[1] || "bus") as Mode] ?? modeStyle.bus;
                   return (
                     <button
                       // The mode id repeats across options (bus, bus, walk...), so
@@ -283,7 +308,7 @@ export default function App() {
                     >
                       <div className="flex items-center justify-between gap-1">
                         <span className={`${st.bg} inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-bold text-white`}>
-                          <Icon name={modeIcon(r.id)} className="h-3.5 w-3.5" />
+                          <Icon name={modeIcon((r.id.split("|")[1] || "bus") as Mode)} className="h-3.5 w-3.5" />
                           {cardLabel(r, lang)}
                         </span>
                       </div>
@@ -291,10 +316,10 @@ export default function App() {
                         {formatDuration(r.minutes, lang)}
                       </div>
                       <div className="text-[11px] tabular-nums text-slate-500" dir="ltr">
-                        {hhmm(r.depart)}–{hhmm(r.arrive)}
+                        {r.depart ? `${hhmm(r.depart)}–${r.arrive ? hhmm(r.arrive) : "?"}` : "Heure non fournie"}
                       </div>
                       <div className="mt-1 text-xs font-semibold text-slate-700 dark:text-slate-300">
-                        {r.price.toFixed(r.price < 1 ? 3 : 1)} {t.dt}
+                        {r.price == null ? "Tarif non fourni" : `${r.price.toFixed(r.price < 1 ? 3 : 1)} ${t.dt} (est.)`}
                       </div>
                       {(r.id === fastest || r.id === cheapest) && (
                         <div className="absolute -top-2 end-2 rounded-full bg-slate-900 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white dark:bg-white dark:text-slate-900">
@@ -328,8 +353,8 @@ export default function App() {
                 <ol className="relative">
                   {route.steps.map((s, i) => {
                     const last = i === route.steps.length - 1;
-                    const ride = s.kind === "tgm" || s.kind === "bus" || s.kind === "taxi";
-                    const color = s.kind === "tgm" ? "#1f6f8b" : s.kind === "bus" ? "#059669" : s.kind === "taxi" ? "#f59e0b" : "#94a3b8";
+                    const ride = s.kind !== "walk" && s.kind !== "exit";
+                    const color = s.kind === "metro" || s.kind === "train" ? "#1f6f8b" : s.kind === "louaj" ? "#7c3aed" : s.kind === "taxi" ? "#f59e0b" : s.kind === "bus" ? "#059669" : "#94a3b8";
                     return (
                       <li key={i} className="relative flex gap-3 pb-4 last:pb-0">
                         {!last && (
@@ -359,7 +384,7 @@ export default function App() {
                 </ol>
                 <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-sm dark:border-slate-700">
                   <span className="text-slate-500">{t.arrival}</span>
-                  <span className="font-bold tabular-nums text-slate-900 dark:text-white" dir="ltr">{hhmm(route.arrive)}</span>
+                  <span className="font-bold tabular-nums text-slate-900 dark:text-white" dir="ltr">{route.arrive ? hhmm(route.arrive) : "—"}</span>
                 </div>
               </div>
             )}

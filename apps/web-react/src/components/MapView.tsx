@@ -119,6 +119,14 @@ export default function MapView({ from, to, route, isMobile, sidebarWidth, sheet
       ...stops.map((s) => s.pos),
     ].filter(ok);
     if (!pts.length) return;
+    // A single point (or two identical points) gives a degenerate bounds box;
+    // fitBounds can throw and blank the whole app. Fall back to a safe zoom.
+    const distinct = new Set(pts.map(([la, lo]) => `${la},${lo}`)).size;
+    if (distinct < 2) {
+      m.setCenter(xy(pts[0]));
+      m.setZoom(13);
+      return;
+    }
     const b = pts.reduce<[number, number, number, number]>(
       (a, [lat, lon]) => [Math.min(a[0], lon), Math.min(a[1], lat), Math.max(a[2], lon), Math.max(a[3], lat)],
       [Infinity, Infinity, -Infinity, -Infinity]

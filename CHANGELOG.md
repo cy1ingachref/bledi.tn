@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased — P0 frontend routing reliability (reported bugs)
+
+- `apps/web-react/src/routing.ts`: removed `fallbackRoutes()` entirely. A
+  failed/empty/malformed backend response now yields an explicit `error`/
+  `empty` result, never an invented bus/taxi journey, time or fare. No
+  `modes_include` hardcoded subset, so metro/TGM and louage are plannable.
+  Louage is keyed by the API's real `louaj`, never shown as Bus; metro/TGM and
+  train are labelled separately; no raw line id is displayed. Times/fares are
+  null when the API omits them, and fares are marked estimates. Geometry is
+  taken only from real leg geometry; a missing-geometry notice is exposed.
+- `App.tsx`/`labels.ts`/`LedBoard.tsx`: adapted to the honest contract; stable
+  itinerary ids, honest status messages, planning decoupled from the display
+  clock (no re-plan every 20 s).
+- `MapView.tsx`: guards degenerate `fitBounds` boxes — the direct cause of the
+  white screen on long-distance trips with no cached geometry.
+- Real API fixtures (G01/R05/R08, 40 KB) and 3 regression tests; the tests
+  failed before the fix and pass after. All 31 web tests green.
+
 ## Unreleased — H1/H2 fresh-clone friction
 
 - `docs/quick-start.md`: `apps/web` -> `apps/web-react`; `git lfs install &&

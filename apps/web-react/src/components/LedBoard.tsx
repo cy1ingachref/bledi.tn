@@ -36,7 +36,7 @@ export default function LedBoard({ route, lang, now }: { route?: RouteOption; la
             )}
           </div>
           <div className="led mt-1 text-xs opacity-70">
-            {hhmm(route.depart)} → {hhmm(route.arrive)} <span className="blink">·</span> {hhmm(now)}
+            {route.depart ? hhmm(route.depart) : "—"} → {route.arrive ? hhmm(route.arrive) : "—"} <span className="blink">·</span> {hhmm(now)}
           </div>
         </div>
         <div className="text-right">

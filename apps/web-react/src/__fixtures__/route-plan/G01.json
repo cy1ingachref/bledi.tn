@@ -1,0 +1,757 @@
+{
+  "available_modes": [
+    "bus",
+    "rural",
+    "tram",
+    "metro",
+    "train",
+    "louaj",
+    "taxi",
+    "walk"
+  ],
+  "itineraries": [
+    {
+      "duration_min": 60.8,
+      "duration_s": 3648.0,
+      "fare_estimate_dinars": 0.6,
+      "gaps": [],
+      "geometry_complete": true,
+      "id": "opt_1",
+      "label": "Metro · 1 h 01 · direct",
+      "legs": [
+        {
+          "distance_m": 111,
+          "duration_min": 1.5,
+          "from": {
+            "lat": 36.8002,
+            "lon": 10.19283
+          },
+          "geometry": [],
+          "label": "Marcher 111 m (~1 min) jusqu'à TUNIS MARINE NORD",
+          "straight_m": 111,
+          "time_seconds": 89.0,
+          "to": {
+            "lat": 36.8006935,
+            "lon": 10.1917429
+          },
+          "to_name": "TUNIS MARINE NORD",
+          "type": "walk"
+        },
+        {
+          "distance_m": 9177,
+          "duration_min": 25.4,
+          "from": {
+            "lat": 36.8006935,
+            "lon": 10.1917429
+          },
+          "from_id": "tunis_marine_nord",
+          "from_name": "TUNIS MARINE NORD",
+          "geometry": [
+            [
+              36.8006935,
+              10.1917429
+            ],
+            [
+              36.80111,
+              10.195509
+            ],
+            [
+              36.801131,
+              10.196712
+            ],
+            [
+              36.800814,
+              10.198225
+            ]
+          ],
+          "label": "metro — TUNIS MARINE NORD → LE BAC (~7 min d'attente)",
+          "line": "metro_56_tgm",
+          "mode": "metro",
+          "needs_geometry": false,
+          "straight_m": 9090,
+          "time_seconds": 1521.2,
+          "to": {
+            "lat": 36.8141776,
+            "lon": 10.2924504
+          },
+          "to_id": "le_bac",
+          "to_name": "LE BAC",
+          "type": "ride",
+          "wait_min": 7.0
+        },
+        {
+          "distance_m": 2193,
+          "duration_min": 4.4,
+          "from": {
+            "lat": 36.8141776,
+            "lon": 10.2924504
+          },
+          "from_id": "le_bac",
+          "from_name": "LE BAC",
+          "geometry": [
+            [
+              36.8141776,
+              10.2924504
+            ],
+            [
+              36.8137534,
+              10.2911397
+            ],
+            [
+              36.8136216,
+              10.2907027
+            ],
+            [
+              36.8135366,
+              10.2903863
+            ]
+          ],
+          "label": "metro — LE BAC → LA GOULETTE",
+          "line": "metro_56_tgm",
+          "mode": "metro",
+          "needs_geometry": false,
+          "straight_m": 948,
+          "time_seconds": 263.2,
+          "to": {
+            "lat": 36.8180512,
+            "lon": 10.3019396
+          },
+          "to_id": "la_goulette",
+          "to_name": "LA GOULETTE",
+          "type": "ride",
+          "wait_min": 0.0
+        },
+        {
+          "distance_m": 1851,
+          "duration_min": 3.7,
+          "from": {
+            "lat": 36.8180512,
+            "lon": 10.3019396
+          },
+          "from_id": "la_goulette",
+          "from_name": "LA GOULETTE",
+          "geometry": [
+            [
+              36.8180512,
+              10.3019396
+            ],
+            [
+              36.8190997,
+              10.3041763
+            ],
+            [
+              36.8195014,
+              10.304999
+            ],
+            [
+              36.8196996,
+              10.3052637
+            ]
+          ],
+          "label": "metro — LA GOULETTE → GOULETTE NEUVE",
+          "line": "metro_56_tgm",
+          "mode": "metro",
+          "needs_geometry": false,
+          "straight_m": 382,
+          "time_seconds": 222.1,
+          "to": {
+            "lat": 36.8198449,
+            "lon": 10.3056014
+          },
+          "to_id": "goulette_neuve",
+          "to_name": "GOULETTE NEUVE",
+          "type": "ride",
+          "wait_min": 0.0
+        },
+        {
+          "distance_m": 573,
+          "duration_min": 1.1,
+          "from": {
+            "lat": 36.8198449,
+            "lon": 10.3056014
+          },
+          "from_id": "goulette_neuve",
+          "from_name": "GOULETTE NEUVE",
+          "geometry": [
+            [
+              36.8198449,
+              10.3056014
+            ],
+            [
+              36.8203294,
+              10.3061989
+            ],
+            [
+              36.8204965,
+              10.3064075
+            ],
+            [
+              36.8206691,
+              10.3065675
+            ]
+          ],
+          "label": "metro — GOULETTE NEUVE → GOULETTE CASINO",
+          "line": "metro_56_tgm",
+          "mode": "metro",
+          "needs_geometry": false,
+          "straight_m": 561,
+          "time_seconds": 68.7,
+          "to": {
+            "lat": 36.8242005,
+            "lon": 10.3087735
+          },
+          "to_id": "goulette_casino",
+          "to_name": "GOULETTE CASINO",
+          "type": "ride",
+          "wait_min": 0.0
+        },
+        {
+          "distance_m": 601,
+          "duration_min": 1.2,
+          "from": {
+            "lat": 36.8242005,
+            "lon": 10.3087735
+          },
+          "from_id": "goulette_casino",
+          "from_name": "GOULETTE CASINO",
+          "geometry": [
+            [
+              36.8242005,
+              10.3087735
+            ],
+            [
+              36.8256122,
+              10.309509
+            ],
+            [
+              36.8278575,
+              10.3108948
+            ],
+            [
+              36.8289257,
+              10.3116212
+            ]
+          ],
+          "label": "metro — GOULETTE CASINO → KHIAREDDINE",
+          "line": "metro_56_tgm",
+          "mode": "metro",
+          "needs_geometry": false,
+          "straight_m": 566,
+          "time_seconds": 72.1,
+          "to": {
+            "lat": 36.8287832,
+            "lon": 10.3115529
+          },
+          "to_id": "khiareddine",
+          "to_name": "KHIAREDDINE",
+          "type": "ride",
+          "wait_min": 0.0
+        },
+        {
+          "distance_m": 427,
+          "duration_min": 0.9,
+          "from": {
+            "lat": 36.8287832,
+            "lon": 10.3115529
+          },
+          "from_id": "khiareddine",
+          "from_name": "KHIAREDDINE",
+          "geometry": [
+            [
+              36.8287832,
+              10.3115529
+            ],
+            [
+              36.8306896,
+              10.3129225
+            ],
+            [
+              36.8307504,
+              10.3129626
+            ],
+            [
+              36.8320351,
+              10.3138868
+            ]
+          ],
+          "label": "metro — KHIAREDDINE → AÉROPORT",
+          "line": "metro_56_tgm",
+          "mode": "metro",
+          "needs_geometry": false,
+          "straight_m": 408,
+          "time_seconds": 51.2,
+          "to": {
+            "lat": 36.8319472,
+            "lon": 10.3138745
+          },
+          "to_id": "a_roport",
+          "to_name": "AÉROPORT",
+          "type": "ride",
+          "wait_min": 0.0
+        },
+        {
+          "distance_m": 568,
+          "duration_min": 1.1,
+          "from": {
+            "lat": 36.8319472,
+            "lon": 10.3138745
+          },
+          "from_id": "a_roport",
+          "from_name": "AÉROPORT",
+          "geometry": [
+            [
+              36.8319472,
+              10.3138745
+            ],
+            [
+              36.8334474,
+              10.3148838
+            ],
+            [
+              36.834566,
+              10.3156902
+            ],
+            [
+              36.8357994,
+              10.3164332
+            ]
+          ],
+          "label": "metro — AÉROPORT → LE KRAM",
+          "line": "metro_56_tgm",
+          "mode": "metro",
+          "needs_geometry": false,
+          "straight_m": 529,
+          "time_seconds": 68.2,
+          "to": {
+            "lat": 36.8361705,
+            "lon": 10.3166057
+          },
+          "to_id": "le_kram",
+          "to_name": "LE KRAM",
+          "type": "ride",
+          "wait_min": 0.0
+        },
+        {
+          "distance_m": 673,
+          "duration_min": 1.3,
+          "from": {
+            "lat": 36.8361705,
+            "lon": 10.3166057
+          },
+          "from_id": "le_kram",
+          "from_name": "LE KRAM",
+          "geometry": [
+            [
+              36.8361705,
+              10.3166057
+            ],
+            [
+              36.8369685,
+              10.3169218
+            ],
+            [
+              36.8376226,
+              10.3171131
+            ],
+            [
+              36.8380569,
+              10.3173009
+            ]
+          ],
+          "label": "metro — LE KRAM → CARTHAGE SALAMBO",
+          "line": "metro_56_tgm",
+          "mode": "metro",
+          "needs_geometry": false,
+          "straight_m": 637,
+          "time_seconds": 80.8,
+          "to": {
+            "lat": 36.8415416,
+            "lon": 10.3191045
+          },
+          "to_id": "carthage_salambo",
+          "to_name": "CARTHAGE SALAMBO",
+          "type": "ride",
+          "wait_min": 0.0
+        },
+        {
+          "distance_m": 588,
+          "duration_min": 1.2,
+          "from": {
+            "lat": 36.8415416,
+            "lon": 10.3191045
+          },
+          "from_id": "carthage_salambo",
+          "from_name": "CARTHAGE SALAMBO",
+          "geometry": [
+            [
+              36.8415416,
+              10.3191045
+            ],
+            [
+              36.8441578,
+              10.320417
+            ],
+            [
+              36.8448717,
+              10.32081
+            ],
+            [
+              36.8458001,
+              10.3215161
+            ]
+          ],
+          "label": "metro — CARTHAGE SALAMBO → CARTHAGE BYRSA",
+          "line": "metro_56_tgm",
+          "mode": "metro",
+          "needs_geometry": false,
+          "straight_m": 565,
+          "time_seconds": 70.5,
+          "to": {
+            "lat": 36.8461259,
+            "lon": 10.3218453
+          },
+          "to_id": "carthage_byrsa",
+          "to_name": "CARTHAGE BYRSA",
+          "type": "ride",
+          "wait_min": 0.0
+        },
+        {
+          "distance_m": 1976,
+          "duration_min": 4.0,
+          "from": {
+            "lat": 36.8461259,
+            "lon": 10.3218453
+          },
+          "from_id": "carthage_byrsa",
+          "from_name": "CARTHAGE BYRSA",
+          "geometry": [
+            [
+              36.8461259,
+              10.3218453
+            ],
+            [
+              36.8497924,
+              10.3253245
+            ],
+            [
+              36.8501912,
+              10.3257067
+            ],
+            [
+              36.8531822,
+              10.3286498
+            ]
+          ],
+          "label": "metro — CARTHAGE BYRSA → CARTHAGE DERMECH",
+          "line": "metro_56_tgm",
+          "mode": "metro",
+          "needs_geometry": false,
+          "straight_m": 555,
+          "time_seconds": 237.2,
+          "to": {
+            "lat": 36.8501222,
+            "lon": 10.3255807
+          },
+          "to_id": "carthage_dermech",
+          "to_name": "CARTHAGE DERMECH",
+          "type": "ride",
+          "wait_min": 0.0
+        },
+        {
+          "distance_m": 953,
+          "duration_min": 1.9,
+          "from": {
+            "lat": 36.8501222,
+            "lon": 10.3255807
+          },
+          "from_id": "carthage_dermech",
+          "from_name": "CARTHAGE DERMECH",
+          "geometry": [
+            [
+              36.8501222,
+              10.3255807
+            ],
+            [
+              36.8531964,
+              10.3286164
+            ],
+            [
+              36.8535515,
+              10.3289856
+            ],
+            [
+              36.8551351,
+              10.3305366
+            ]
+          ],
+          "label": "metro — CARTHAGE DERMECH → CARTHAGE HANNIBAL",
+          "line": "metro_56_tgm",
+          "mode": "metro",
+          "needs_geometry": false,
+          "straight_m": 469,
+          "time_seconds": 114.3,
+          "to": {
+            "lat": 36.8533913,
+            "lon": 10.3289164
+          },
+          "to_id": "carthage_hannibal",
+          "to_name": "CARTHAGE HANNIBAL",
+          "type": "ride",
+          "wait_min": 0.0
+        },
+        {
+          "distance_m": 1087,
+          "duration_min": 2.2,
+          "from": {
+            "lat": 36.8533913,
+            "lon": 10.3289164
+          },
+          "from_id": "carthage_hannibal",
+          "from_name": "CARTHAGE HANNIBAL",
+          "geometry": [
+            [
+              36.8533913,
+              10.3289164
+            ],
+            [
+              36.8551351,
+              10.3305366
+            ],
+            [
+              36.856261,
+              10.3316327
+            ],
+            [
+              36.8570523,
+              10.3324133
+            ]
+          ],
+          "label": "metro — CARTHAGE HANNIBAL → CARTHAGE PRÉSIDENCE",
+          "line": "metro_56_tgm",
+          "mode": "metro",
+          "needs_geometry": false,
+          "straight_m": 1063,
+          "time_seconds": 130.4,
+          "to": {
+            "lat": 36.8616489,
+            "lon": 10.3349427
+          },
+          "to_id": "carthage_pr_sidence",
+          "to_name": "CARTHAGE PRÉSIDENCE",
+          "type": "ride",
+          "wait_min": 0.0
+        },
+        {
+          "distance_m": 615,
+          "duration_min": 1.2,
+          "from": {
+            "lat": 36.8616489,
+            "lon": 10.3349427
+          },
+          "from_id": "carthage_pr_sidence",
+          "from_name": "CARTHAGE PRÉSIDENCE",
+          "geometry": [
+            [
+              36.8616489,
+              10.3349427
+            ],
+            [
+              36.8620808,
+              10.3351527
+            ],
+            [
+              36.8642023,
+              10.3358988
+            ],
+            [
+              36.8651779,
+              10.3362693
+            ]
+          ],
+          "label": "metro — CARTHAGE PRÉSIDENCE → CARTHAGE AMILCAR",
+          "line": "metro_56_tgm",
+          "mode": "metro",
+          "needs_geometry": false,
+          "straight_m": 592,
+          "time_seconds": 73.8,
+          "to": {
+            "lat": 36.8665856,
+            "lon": 10.3374424
+          },
+          "to_id": "carthage_amilcar",
+          "to_name": "CARTHAGE AMILCAR",
+          "type": "ride",
+          "wait_min": 0.0
+        },
+        {
+          "distance_m": 1255,
+          "duration_min": 2.5,
+          "from": {
+            "lat": 36.8665856,
+            "lon": 10.3374424
+          },
+          "from_id": "carthage_amilcar",
+          "from_name": "CARTHAGE AMILCAR",
+          "geometry": [
+            [
+              36.8665856,
+              10.3374424
+            ],
+            [
+              36.8663961,
+              10.3372136
+            ],
+            [
+              36.8661342,
+              10.3368847
+            ],
+            [
+              36.8658731,
+              10.3366397
+            ]
+          ],
+          "label": "metro — CARTHAGE AMILCAR → SIDI BOUSAID",
+          "line": "metro_56_tgm",
+          "mode": "metro",
+          "needs_geometry": false,
+          "straight_m": 599,
+          "time_seconds": 150.6,
+          "to": {
+            "lat": 36.8704537,
+            "lon": 10.3421262
+          },
+          "to_id": "sidi_bousaid",
+          "to_name": "SIDI BOUSAID",
+          "type": "ride",
+          "wait_min": 0.0
+        },
+        {
+          "distance_m": 2480,
+          "duration_min": 5.0,
+          "from": {
+            "lat": 36.8704537,
+            "lon": 10.3421262
+          },
+          "from_id": "sidi_bousaid",
+          "from_name": "SIDI BOUSAID",
+          "geometry": [
+            [
+              36.8704537,
+              10.3421262
+            ],
+            [
+              36.8701063,
+              10.3420179
+            ],
+            [
+              36.8698639,
+              10.3419407
+            ],
+            [
+              36.8697078,
+              10.3418471
+            ]
+          ],
+          "label": "metro — SIDI BOUSAID → SIDI DHRIF",
+          "line": "metro_56_tgm",
+          "mode": "metro",
+          "needs_geometry": false,
+          "straight_m": 627,
+          "time_seconds": 297.6,
+          "to": {
+            "lat": 36.8757409,
+            "lon": 10.3396704
+          },
+          "to_id": "sidi_dhrif",
+          "to_name": "SIDI DHRIF",
+          "type": "ride",
+          "wait_min": 0.0
+        },
+        {
+          "distance_m": 1132,
+          "duration_min": 2.3,
+          "from": {
+            "lat": 36.8757409,
+            "lon": 10.3396704
+          },
+          "from_id": "sidi_dhrif",
+          "from_name": "SIDI DHRIF",
+          "geometry": [
+            [
+              36.8757409,
+              10.3396704
+            ],
+            [
+              36.8764134,
+              10.3395356
+            ],
+            [
+              36.8766559,
+              10.3395006
+            ],
+            [
+              36.8770734,
+              10.3394973
+            ]
+          ],
+          "label": "metro — SIDI DHRIF → LA CORNICHE",
+          "line": "metro_56_tgm",
+          "mode": "metro",
+          "needs_geometry": false,
+          "straight_m": 975,
+          "time_seconds": 135.8,
+          "to": {
+            "lat": 36.8829771,
+            "lon": 10.3334871
+          },
+          "to_id": "la_corniche",
+          "to_name": "LA CORNICHE",
+          "type": "ride",
+          "wait_min": 0.0
+        },
+        {
+          "distance_m": 8,
+          "duration_min": 0.0,
+          "from": {
+            "lat": 36.8829771,
+            "lon": 10.3334871
+          },
+          "from_id": "la_corniche",
+          "from_name": "LA CORNICHE",
+          "geometry": [
+            [
+              36.8829771,
+              10.3334871
+            ],
+            [
+              36.8830424,
+              10.333452
+            ]
+          ],
+          "label": "metro — LA CORNICHE → MARSA PLAGE",
+          "line": "metro_56_tgm",
+          "mode": "metro",
+          "needs_geometry": false,
+          "straight_m": 8,
+          "time_seconds": 0.9,
+          "to": {
+            "lat": 36.8830424,
+            "lon": 10.333452
+          },
+          "to_id": "marsa_plage",
+          "to_name": "MARSA PLAGE",
+          "type": "ride",
+          "wait_min": 0.0
+        }
+      ],
+      "mode": "transit",
+      "modes_used": [
+        "metro"
+      ],
+      "rank_reason": "le plus rapide · 1 h 01",
+      "searched_for": "fastest",
+      "transfers": 0
+    }
+  ],
+  "message": null
+}

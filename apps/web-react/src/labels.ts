@@ -13,10 +13,12 @@ const LATIN_DIRECT = /\s*·\s*direct\s*$/i;
 function stripModeWord(line: string, lang: Lang): string {
   let out = line.replace(LATIN_MODE, "").replace(LATIN_DIRECT, "");
   const localized: Record<Mode, string> = {
-    tgm: T[lang].modeTgm,
+    metro: T[lang].modeTgm,
     bus: T[lang].modeBus,
+    rural: T[lang].modeBus,
+    tram: T[lang].modeBus,
     train: T[lang].modeTrain,
-    louage: T[lang].modeLouage,
+    louaj: T[lang].modeLouage,
     walk: T[lang].modeWalk,
     taxi: T[lang].modeTaxi,
   };
@@ -33,27 +35,37 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  * The card label comes from the API as "Bus · 1 h 38 · direct" — Latin in every
  * language. Rebuild the mode word in the active language and keep the rest.
  */
+function modeOf(id: string): string {
+  const parts = id.split("|");
+  const raw = parts.length > 1 ? parts[1] : parts[0];
+  // Accept both the API vocabulary and the legacy UI ids used by older tests.
+  if (raw === "louage") return "louaj";
+  if (raw === "tgm") return "metro";
+  return raw || "bus";
+}
+
 export function cardLabel(r: Pick<RouteOption, "id" | "line">, lang: Lang): string {
   const t = T[lang];
-  if (r.id === "walk") return `${t.modeWalk} · ${t.direct}`;
+  const raw = modeOf(r.id);
+  if (raw === "walk") return `${t.modeWalk} · ${t.direct}`;
   const mode: string =
-    r.id === "tgm" ? t.modeTgm
-    : r.id === "bus" ? t.modeBus
-    : r.id === "train" ? t.modeTrain
-    : r.id === "louage" ? t.modeLouage
-    : t.modeTaxi;
+    raw === "metro" ? t.modeTgm
+    : raw === "louaj" ? t.modeLouage
+    : raw === "train" ? t.modeTrain
+    : raw === "taxi" ? t.modeTaxi
+    : t.modeBus;
   const rest = stripModeWord(r.line || "", lang);
   return [mode, rest, t.direct].filter(Boolean).join(" · ");
 }
 
 /** Mode word for the LED board badge; `route.line` is Latin in every language. */
-export function modeWord(id: Mode, lang: Lang): string {
+export function modeWord(id: string, lang: Lang): string {
   const t = T[lang];
-  switch (id) {
-    case "tgm": return t.modeTgm;
+  switch (modeOf(id)) {
+    case "metro": return t.modeTgm;
     case "bus": return t.modeBus;
     case "train": return t.modeTrain;
-    case "louage": return t.modeLouage;
+    case "louaj": return t.modeLouage;
     case "walk": return t.modeWalk;
     default: return t.modeTaxi;
   }
