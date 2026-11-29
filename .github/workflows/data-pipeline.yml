@@ -66,6 +66,10 @@ jobs:
       - name: No hard-coded local paths
         run: python scripts/check_no_local_paths.py
 
+      # README/docs relative links must resolve (Track C).
+      - name: Check documentation links
+        run: python scripts/check_doc_links.py
+
       # WP5 provenance gate: enforcing for the open profile, informational for
       # the default legacy profile (which still carries third-derived records).
       - name: Provenance gate (legacy — informational)

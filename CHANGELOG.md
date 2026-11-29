@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased — Track C README rewrite + D9 doc drift
+
+### Changed
+- Rewrote README to one screen: pitch, quick start, architecture diagram,
+  services table, API overview, tests, data profiles, contributing, security,
+  status/roadmap. "Data and licensing" is now three lines: code MIT, data
+  sources/terms/status in `docs/provenance.md` + `docs/ATTRIBUTION.md`, dataset
+  license still settled in `LICENSE.TODO`; OSM (© OpenStreetMap contributors,
+  ODbL) and Transtu credited when used. No third-party site names remain in the
+  README — every name is preserved unchanged in the dedicated docs.
+- Created `docs/ATTRIBUTION.md` with all real source names (Tunismapper,
+  BizerteConnect, Transtu/Transtu PDF, SNCFT/ONCF, RFR, Wikipedia,
+  destination-tunis.fr, sncft.com.tn, ctn.com.tn, tunisair.com).
+- D9 drift: `docs/data-gaps-and-next-steps.md` no longer says Transtu is offline
+  (WP1 fetched all timetables; extraction pending); `docs/roadmap.md` records
+  the Greater Tunis pilot box from `scripts/geo_config.py`.
+- `scripts/check_doc_links.py` + CI step: all relative README/docs links resolve.
+- `docs/decisions/0004-rust-migration.md` records the accepted plan and owner
+  gates; `docs/agent-brief.md` points to it.
+
 ## Unreleased — Transtu official timetables WP1 (fetch + legibility)
 
 ### Added

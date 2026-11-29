@@ -57,11 +57,11 @@ current pilot:
 
 ## Pilot scope
 
-The seed data is countrywide, but the pilot region the routing engine and
-tuning are optimized for is not stated in the repo. If you are piloting a
-specific region (for example Greater Tunis or Bizerte), say so and I will
-record it here and tune constants accordingly. Do not assume a region until you
-confirm it.
+The seed data is countrywide, but the pilot region for routing tuning is
+**Greater Tunis**, defined in `scripts/geo_config.py` as
+`(south 36.60, west 9.95, north 36.95, east 10.45)`. The coverage report breaks
+out station/line matches inside and outside this box. Note the box excludes
+Cap Bon (36.45) and Sfax; whether to extend it is an owner decision.
 
 ## Data-source replacement
 
