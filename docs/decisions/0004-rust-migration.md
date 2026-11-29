@@ -77,6 +77,14 @@ original proposal wording.
 No Rust code is added here; this PR only lands the R0 scripts, corpus, baseline
 report and this decision update. R1 is a separate PR and is not started.
 
+## R2 status
+
+Domain port complete with Python parity evidence: 181 generated cases across
+10 fixture files, 11 Rust parity tests at 1e-9. The Python domain still maps
+`light_rail` to bus (stale); this port implements the owner's final decision
+(`metro`) and the fixture test records the difference explicitly rather than
+silently changing the baseline.
+
 ## Supply-chain note (R1c, owner gate)
 
 `cargo deny check` is a blocking CI gate. Advisories found on the current

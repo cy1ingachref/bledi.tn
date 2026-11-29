@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased — R2 domain port with Python parity fixtures
+
+- `bledi-transit-domain` now ports all nine Python domain modules: modes,
+  tunables, fares, geo, textnorm, cities, stations, mode_defaults, timetable.
+  f64 haversine with EARTH_RADIUS_M = 6371000.0 and the same formula; raw seed
+  modes drive speed, canonical_mode folds rail to train, and light_rail/TGM
+  are metro per the owner's final decision.
+- `scripts/gen_domain_fixtures.py` generates 181 real cases in 10 small JSON
+  files under `services/transit-rs/fixtures/domain/` by calling the Python
+  domain functions. Rust tests load them and compare floats at 1e-9.
+- One documented exception: Python still folds `light_rail` to bus; the Rust
+  test records the baseline and asserts the owner-decided `metro` override.
+- 11 parity tests + Python-spirit unit test; fmt and clippy -D warnings clean.
+
 ## Unreleased — accounts supply-chain upgrades
 
 - `tokio` 1.53.3, `url` 2.5.9 and `sqlx` 0.8.6 (>= 0.8.1) in the accounts

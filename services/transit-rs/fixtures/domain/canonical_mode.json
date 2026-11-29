@@ -1,0 +1,68 @@
+{
+  "cases": [
+    {
+      "raw": null,
+      "expect": "bus"
+    },
+    {
+      "raw": "",
+      "expect": "bus"
+    },
+    {
+      "raw": "bus",
+      "expect": "bus"
+    },
+    {
+      "raw": "rfr",
+      "expect": "bus"
+    },
+    {
+      "raw": "rail",
+      "expect": "train"
+    },
+    {
+      "raw": "train",
+      "expect": "train"
+    },
+    {
+      "raw": "metro",
+      "expect": "metro"
+    },
+    {
+      "raw": "tram",
+      "expect": "tram"
+    },
+    {
+      "raw": "light_rail",
+      "expect": "bus"
+    },
+    {
+      "raw": "louage_red",
+      "expect": "louaj"
+    },
+    {
+      "raw": "louaj",
+      "expect": "louaj"
+    },
+    {
+      "raw": "taxi",
+      "expect": "taxi"
+    },
+    {
+      "raw": "walk",
+      "expect": "walk"
+    },
+    {
+      "raw": "transport_rurale",
+      "expect": "rural"
+    },
+    {
+      "raw": "نقل_ريفي",
+      "expect": "rural"
+    },
+    {
+      "raw": "UNKNOWN",
+      "expect": "bus"
+    }
+  ]
+}

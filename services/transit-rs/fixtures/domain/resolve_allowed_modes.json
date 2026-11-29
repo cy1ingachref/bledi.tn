@@ -1,0 +1,78 @@
+{
+  "cases": [
+    {
+      "include": [],
+      "exclude": [],
+      "expect_ok": true,
+      "expect": null
+    },
+    {
+      "include": [
+        "bus"
+      ],
+      "exclude": [],
+      "expect_ok": true,
+      "expect": [
+        "bus",
+        "rfr"
+      ]
+    },
+    {
+      "include": [
+        "train"
+      ],
+      "exclude": [
+        "rail"
+      ],
+      "expect_ok": true,
+      "expect": [
+        "train"
+      ]
+    },
+    {
+      "include": [
+        "bus"
+      ],
+      "exclude": [
+        "bus"
+      ],
+      "expect_ok": false,
+      "expect": null
+    },
+    {
+      "include": [
+        "bogus"
+      ],
+      "exclude": [],
+      "expect_ok": false,
+      "expect": null
+    },
+    {
+      "include": [],
+      "exclude": [
+        "walk"
+      ],
+      "expect_ok": true,
+      "expect": [
+        "bus",
+        "louage",
+        "louage_blue",
+        "louage_green",
+        "louage_red",
+        "louaj",
+        "metro",
+        "nakel_rifi",
+        "rail",
+        "rfr",
+        "rural",
+        "taxi",
+        "train",
+        "tram",
+        "transport_rural",
+        "transport_rurale",
+        "walk",
+        "نقل_ريفي"
+      ]
+    }
+  ]
+}
