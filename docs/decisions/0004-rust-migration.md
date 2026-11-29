@@ -33,17 +33,18 @@ Based on `docs/rust_routing_port_plan.md` and the handoff
 
 ## Owner gates (still open — do not guess)
 
-- Performance targets in the handoff section 2 (confirm or change).
+- Performance targets in handoff section 2 — **accepted 2026-11-29** (no longer a gate).
 - Canary length and cutover approval.
 - Production hosting target (single VM or Kubernetes).
 - Legal drafts: who reviews privacy policy and terms.
 - Data-license stance and cutover thresholds.
 - Tracking-service privacy parameters.
 
-## Proposed performance targets (handoff section 2 — PROPOSED, not confirmed)
+## Performance targets (handoff section 2 — ACCEPTED by owner, 2026-11-29)
 
-These are the owner's proposals; the owner may change them. They remain an
-open gate until confirmed.
+Confirmed by the owner after R0: the targets below are **accepted as written**.
+The table values are unchanged from the handoff; the column label records the
+original proposal wording.
 
 | Metric | Python today (port plan / this R0 run) | Proposed Rust target |
 |---|---|---|
