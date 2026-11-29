@@ -77,6 +77,30 @@ original proposal wording.
 No Rust code is added here; this PR only lands the R0 scripts, corpus, baseline
 report and this decision update. R1 is a separate PR and is not started.
 
+## R3b parity status (owner approval required)
+
+Core Dijkstra path parity against the 54-pair x 9-strategy Python fixture
+(`scripts/gen_router_fixtures.py`, `tests/parity/router/`):
+
+| strategy | identical | diff | total |
+|---|---:|---:|---:|
+| fastest | 9 | 45 | 54 |
+| fewest_transfers | 8 | 46 | 54 |
+| bus_preferred | 31 | 23 | 54 |
+| rail_preferred | 12 | 42 | 54 |
+| metro_preferred | 33 | 21 | 54 |
+| train_only | 12 | 42 | 54 |
+| louage_only | 20 | 34 | 54 |
+| taxi_only | 33 | 21 | 54 |
+| walk_only | 33 | 21 | 54 |
+
+These are **documented diffs, not accepted**: the Rust port reproduces the
+graph exactly (R3a checksum) and the cost/relaxation rules, but the comparison
+here is of the *core search path* against Python's full `Router.route` result,
+which also runs itinerary expansion, direct-taxi/walk fallbacks and the
+inter-governorate gate. R3c must close this gap or present a per-diff reason
+for the owner's approval before any cutover.
+
 ## R2 status
 
 Domain port complete with Python parity evidence: 181 generated cases across

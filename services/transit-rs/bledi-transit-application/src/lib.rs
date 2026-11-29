@@ -22,3 +22,5 @@ pub fn service_info(data_profile: &str) -> ServiceInfo {
         modes: USER_MODES.to_vec(),
     }
 }
+
+pub mod router;
