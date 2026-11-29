@@ -6,9 +6,14 @@ accounts service for memories, favorites and location sharing.
 ## Quick start
 
 ```bash
-cp .env.example .env    # fill each value with: openssl rand -hex 32
+git lfs install && git lfs pull   # data/road_graph.npz is a Git LFS object
+cp .env.example .env              # fill each value with: openssl rand -hex 32
 docker compose up --build
 ```
+
+Run `python scripts/check_lfs.py` after cloning: it fails with setup
+instructions if an LFS file is still a pointer. See
+[docs/quick-start.md](docs/quick-start.md).
 
 Open `http://localhost:8080`. Only the web gateway is published; PostgreSQL
 and the services stay on the compose network. See

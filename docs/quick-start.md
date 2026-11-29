@@ -3,7 +3,8 @@
 ## Run everything
 
 ```bash
-cp .env.example .env    # then fill each value with: openssl rand -hex 32
+git lfs install && git lfs pull   # data/road_graph.npz is a Git LFS object
+cp .env.example .env              # then fill each value with: openssl rand -hex 32
 docker compose up --build
 ```
 
@@ -23,13 +24,13 @@ Web, on `:8080`. The dev server proxies the accounts paths to `:3000` and every
 other `/api` path to `:8000`:
 
 ```bash
-cd apps/web && npm ci && npm run dev
+cd apps/web-react && npm ci && npm run dev
 ```
 
 Tests:
 
 ```bash
-cd apps/web && npm test
+cd apps/web-react && npm test
 ```
 
 Accounts needs PostgreSQL; see the [README](../README.md#accounts).
