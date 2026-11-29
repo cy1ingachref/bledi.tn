@@ -25,7 +25,7 @@
 | Louage schedule | First/last departure, frequency | Direct observation |
 | SNTRI bus | Routes, fares, schedules | Intercity bus stations |
 | Taxi stands | GPS, routes | Major transport hubs |
-| Transtu bus | ~30 lines, stations | Tunis stations + Wayback Machine |
+| Transtu bus | ~30 lines, stations | Official timetable page `transtu.tn`; WP1 fetched/legibility checked, extraction pending |
 | Domestic flights | Exact schedules | Tunisair.com (already have routes) |
 
 ---
@@ -36,7 +36,9 @@
 2. **Louage route network**: Each station serves which destinations (need station chief interviews)
 3. **Metro line station lists**: Wikipedia has them but needs structuring into DB
 4. **BizerteConnect schedule times**: Client-side rendered, needs headless browser
-5. **Transtu bus network**: Website offline, need Wayback Machine or physical maps
+5. **Transtu bus network**: the official site `transtu.tn` is live and the
+   winter 2026-2027 timetable JPGs were fetched in WP1 (all legible); extraction
+   and review are the next work package. Wayback Machine is no longer the source.
 6. **Taxi stand locations**: No digital source, field research needed
 7. **SNTRI intercity bus**: No website, field research at stations needed
 
@@ -63,4 +65,6 @@
 
 ---
 
-*Summary: 2026-09-18 — All digital sources exhausted, field research is the bottleneck for louage/SNTRI/taxi data.*
+*Summary updated 2026-11-29 — Louage/SNTRI/taxi still need field research; the
+Transtu timetable images were fetched and found legible in WP1, so digital
+sources are not exhausted.*

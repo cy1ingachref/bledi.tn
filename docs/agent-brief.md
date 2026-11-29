@@ -1,8 +1,9 @@
 # bledi.tn: Agent Brief
 
-Fixes, MapLibre basemap migration, and splitting the app into services.
-
-This file is written for a coding agent (Claude Code or similar). Read sections 0 and 1 first, then work through section 8 in order.
+Rust migration, code quality and launch readiness are tracked in
+`docs/decisions/0004-rust-migration.md` and the latest handoff. The sections
+below are the older (largely completed) phased checklist, kept for history.
+Read sections 0 and 1 first, then work through section 8 in order.
 
 ---
 
