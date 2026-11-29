@@ -25,4 +25,5 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 thiserror = "2"
 clap = { version = "4", features = ["derive"] }
 memmap2 = "0.9"
+sha2 = "0.10"
 tokio-uring = "0.5"

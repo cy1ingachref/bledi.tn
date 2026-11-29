@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased — R3a graph port with exact Python parity
+
+- `bledi-transit-graph`: JSON seed loader with `Loader` trait (legacy/open +
+  official overlay that replaces departures without editing pinned seeds),
+  CSR adjacency, grid-based walk edges with Python's span rule and
+  `other <= sid` dedup, and louage/taxi transfers in Python's exact order.
+- `scripts/gen_graph_fixtures.py` records real Python counts and a per-station
+  adjacency SHA-256. Rust test matches: 7470 stations, 6140 nodes with edges,
+  46126 edges, identical sha256 and per-mode counts.
+- `scripts/gen_router_fixtures.py` records 486 station-level cases (54 golden
+  pairs x 9 strategies) with snapped station ids, lines, cost proxies and legs.
+
 ## Unreleased — R2 domain port with Python parity fixtures
 
 - `bledi-transit-domain` now ports all nine Python domain modules: modes,
