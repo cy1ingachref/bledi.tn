@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased — fix(web): P0b routing polish
+
+- `RouteOption` now stores `primaryMode` and `legKinds` explicitly;
+  `modeWord`/`cardLabel` no longer parse the stable id. LedBoard colours use
+  the stored mode. `modeInfo` distinguishes Métro from TGM only when the line
+  id contains `tgm`; SNCFT train remains Train.
+- `planRoutes` has a 30 s AbortController timeout, a distinct `timeout` state,
+  caller cancellation for stale requests, and an honest retry button that
+  cannot create a duplicate concurrent request. Progress message after 3 s.
+- All routing status strings localised in FR/AR/EN.
+- Geometry is now one segment per leg (`legGeometries`), never a concatenated
+  polyline; MapView draws each leg separately.
+- 10 routing tests (8 written first, failing before the fix), 38 web tests
+  total; tsc clean.
+
 ## Unreleased — fix(docker): accounts build context
 
 - `services/accounts/Dockerfile` now builds from the repository root so the

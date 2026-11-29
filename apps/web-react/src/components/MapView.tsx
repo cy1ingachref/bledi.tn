@@ -89,7 +89,7 @@ export default function MapView({ from, to, route, isMobile, sidebarWidth, sheet
     set("ctx", line ? EMPTY : lineFC([TGM.map((s) => s.pos)]));
     set("track", line ? lineFC(runs) : EMPTY);
     set("stops", line ? pointFC(stops) : EMPTY);
-    set("route", !line && route ? lineFC([route.path], { color: route.color }) : EMPTY);
+    set("route", !line && route ? lineFC(route.legGeometries, { color: route.color }) : EMPTY);
     set("walks", !line && route ? lineFC(route.walkPaths) : EMPTY);
     set("route-stops", !line && route
       ? pointFC(route.stopsOnPath.slice(1, -1).map((pos) => ({ pos, color: route.color })))
@@ -114,7 +114,7 @@ export default function MapView({ from, to, route, isMobile, sidebarWidth, sheet
     const pts = [
       ...(from ? [from.pos] : []),
       ...(to ? [to.pos] : []),
-      ...(route?.path ?? []),
+      ...(route?.legGeometries.flat() ?? []),
       ...runs.flat(),
       ...stops.map((s) => s.pos),
     ].filter(ok);

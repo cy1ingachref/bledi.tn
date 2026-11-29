@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import MapView, { zoom } from "./components/MapView";
 import LedBoard from "./components/LedBoard";
 import LinesCatalog from "./components/LinesCatalog";
@@ -8,7 +8,7 @@ import { fetchLine, type LineDetail } from "./catalog";
 import { byId, type Place } from "./data";
 import { T, fmt, type Lang } from "./i18n";
 import { cardLabel, formatDuration } from "./labels";
-import { hhmm, planRoutes, type Mode, type RouteOption, type Step } from "./routing";
+import { hhmm, planRoutes, statusMessage, type Mode, type RouteOption, type Step } from "./routing";
 
 const SIDEBAR_W = 440;
 
@@ -116,30 +116,63 @@ export default function App() {
   }, [lang, dark]);
 
   const [routes, setRoutes] = useState<RouteOption[]>([]);
-  const [planState, setPlanState] = useState<"idle" | "loading" | "ok" | "empty" | "error">("idle");
+  type PlanState =
+    | "idle" | "loading" | "progress" | "ok" | "empty"
+    | "network" | "timeout" | "server" | "invalid";
+  const [planState, setPlanState] = useState<PlanState>("idle");
+  const [errorKind, setErrorKind] = useState<"network" | "timeout" | "server" | "invalid" | null>(null);
+  const [retryCount, setRetryCount] = useState(0);
+  const [planning, setPlanning] = useState(false);
+  const controllerRef = useRef<AbortController | null>(null);
 
-  // planRoutes is async (it calls the backend); useMemo cannot hold a Promise.
-  // It only runs once both ends are chosen: with no origin/destination there is
-  // nothing to plan, and the app shows the welcome state instead.
+  // Planning depends only on from/to/filters/retry -- never on the display
+  // clock. A new request aborts the previous one so stale responses are ignored.
   useEffect(() => {
     if (!from || !to) {
+      controllerRef.current?.abort();
       setRoutes([]);
+      setPlanState("idle");
+      setPlanning(false);
       return;
     }
-    let alive = true;
+    if (planning) return; // prevents duplicate concurrent requests
+    const controller = new AbortController();
+    controllerRef.current = controller;
+    setPlanning(true);
     setPlanState("loading");
-    // Clock ticks are display-only; planning depends on from/to and filters.
-    planRoutes(from, to)
+    setErrorKind(null);
+    const progress = setTimeout(() => {
+      if (!controller.signal.aborted) setPlanState("progress");
+    }, 3000);
+    planRoutes(from, to, undefined, { signal: controller.signal })
       .then((r) => {
-        if (!alive) return;
-        setPlanState(r.kind);
-        setRoutes(r.kind === "ok" ? r.routes : []);
+        if (controller.signal.aborted) return;
+        if (r.kind === "error") {
+          setErrorKind(r.error);
+          setPlanState(r.error);
+          setRoutes([]);
+        } else {
+          setPlanState(r.kind);
+          setRoutes(r.kind === "ok" ? r.routes : []);
+        }
       })
       .catch(() => {
-        if (alive) { setPlanState("error"); setRoutes([]); }
+        if (!controller.signal.aborted) { setErrorKind("network"); setPlanState("network"); setRoutes([]); }
+      })
+      .finally(() => {
+        clearTimeout(progress);
+        if (controllerRef.current === controller) {
+          controllerRef.current = null;
+          setPlanning(false);
+        }
       });
-    return () => { alive = false; };
-  }, [from, to]);
+    return () => {
+      controller.abort();
+      clearTimeout(progress);
+    };
+    // `planning` is a guard set inside this effect; not a planning trigger.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [from, to, retryCount, lang]);
 
   const hasRoute = !!(from && to);
   const route = routes.find((r) => r.id === sel) ?? routes[0];
@@ -270,22 +303,32 @@ export default function App() {
             <LedBoard route={route} lang={lang} now={now} />
 
             {/* Honest planning state: no invented routes on error/empty */}
-            {planState === "loading" && (
-              <div className="mb-2 text-xs text-slate-500">Recherche du trajet…</div>
+            {(planState === "loading" || planState === "progress") && (
+              <div className="mb-2 text-xs text-slate-500" role="status" aria-live="polite">
+                {statusMessage("progress", lang)}
+              </div>
             )}
             {planState === "empty" && (
               <div className="mb-2 rounded-xl bg-slate-100 p-2 text-xs text-slate-600 dark:bg-slate-700 dark:text-slate-200">
-                Aucun trajet trouvé
+                {statusMessage("empty", lang)}
               </div>
             )}
-            {(planState === "error") && (
-              <div className="mb-2 rounded-xl bg-amber-50 p-2 text-xs text-amber-700 dark:bg-amber-900/30 dark:text-amber-200">
-                Service de routage indisponible
+            {errorKind && (
+              <div className="mb-2 flex items-center justify-between gap-2 rounded-xl bg-amber-50 p-2 text-xs text-amber-700 dark:bg-amber-900/30 dark:text-amber-200">
+                <span>{statusMessage(errorKind, lang)}</span>
+                <button
+                  type="button"
+                  disabled={planning}
+                  onClick={() => setRetryCount((n) => n + 1)}
+                  className="rounded-md bg-amber-700 px-2 py-1 font-semibold text-white disabled:opacity-50"
+                >
+                  {statusMessage("retry", lang) as string}
+                </button>
               </div>
             )}
             {route && !route.geometryComplete && (
               <div className="mb-2 rounded-xl bg-amber-50 p-2 text-xs text-amber-700 dark:bg-amber-900/30 dark:text-amber-200">
-                {route.geometryNotice}
+                {T[lang].geometryNotice}
               </div>
             )}
 
@@ -295,7 +338,7 @@ export default function App() {
               <div className="grid grid-cols-3 gap-2">
                 {routes.map((r: RouteOption, i: number) => {
                   const on = r.id === route?.id;
-                  const st = modeStyle[(r.id.split("|")[1] || "bus") as Mode] ?? modeStyle.bus;
+                  const st = modeStyle[r.primaryMode as Mode] ?? modeStyle.bus;
                   return (
                     <button
                       // The mode id repeats across options (bus, bus, walk...), so
