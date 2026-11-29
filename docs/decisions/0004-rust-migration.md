@@ -77,6 +77,15 @@ original proposal wording.
 No Rust code is added here; this PR only lands the R0 scripts, corpus, baseline
 report and this decision update. R1 is a separate PR and is not started.
 
+## R3c parity status (owner approval required)
+
+Planner presentation parity (fastest strategy, 54 golden pairs): 16 matched,
+38 differ. The Rust planner reproduces the nine strategies, dedup, ranking,
+fare-once-per-line, the estimated flag and official-overlay wait replacement,
+but full step-by-step itinerary expansion still depends on the Python sidecar's
+cached geometry. These 38 diffs are **not accepted**: they need either a port
+of `expand_path` or an explicit per-diff owner approval before cutover.
+
 ## R3b parity status (owner approval required)
 
 Core Dijkstra path parity against the 54-pair x 9-strategy Python fixture

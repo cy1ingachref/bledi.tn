@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased — R3c planner, itinerary metadata and overlay
+
+- `bledi-transit-application::planner`: nine strategies, signature dedup,
+  per-objective ranking, presentation fields, fares charged once per boarded
+  line, estimated flag, and official-overlay wait replacement (tested: overlay
+  changes the TGM boarding wait without editing any pinned seed).
+- Planner presentation parity is 16/54 on the fastest fixture; the 38 diffs
+  are recorded in decision 0004 for owner approval, not silently accepted.
+- No strategy parallelisation yet (per the handoff).
+
 ## Unreleased — R3b Dijkstra core with dense state ids
 
 - `bledi-transit-application::router::Search`: dense `(station, line)` state
