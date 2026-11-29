@@ -1,0 +1,1307 @@
+{
+  "endpoints": {
+    "G01": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 200,
+      "cold_s": 0.1903,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.1898,
+        "p90_s": 0.1927,
+        "p99_s": 0.1927,
+        "min_s": 0.1866,
+        "mean_s": 0.1898
+      }
+    },
+    "G02": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 200,
+      "cold_s": 0.1525,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.1584,
+        "p90_s": 0.1617,
+        "p99_s": 0.1617,
+        "min_s": 0.1573,
+        "mean_s": 0.159
+      }
+    },
+    "G03": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 200,
+      "cold_s": 0.0729,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0758,
+        "p90_s": 0.0765,
+        "p99_s": 0.0765,
+        "min_s": 0.0724,
+        "mean_s": 0.0748
+      }
+    },
+    "G04": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 200,
+      "cold_s": 0.1008,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.1043,
+        "p90_s": 0.1081,
+        "p99_s": 0.1081,
+        "min_s": 0.1003,
+        "mean_s": 0.1039
+      }
+    },
+    "G05": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.001,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0008,
+        "p90_s": 0.0009,
+        "p99_s": 0.0009,
+        "min_s": 0.0008,
+        "mean_s": 0.0008
+      }
+    },
+    "G06": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.001,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.0008,
+        "p99_s": 0.0008,
+        "min_s": 0.0005,
+        "mean_s": 0.0006
+      }
+    },
+    "G07": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0006,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.0007,
+        "p99_s": 0.0007,
+        "min_s": 0.0006,
+        "mean_s": 0.0006
+      }
+    },
+    "G08": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0006,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.001,
+        "p99_s": 0.001,
+        "min_s": 0.0005,
+        "mean_s": 0.0007
+      }
+    },
+    "G09": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0007,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0007,
+        "p90_s": 0.0012,
+        "p99_s": 0.0012,
+        "min_s": 0.0007,
+        "mean_s": 0.0009
+      }
+    },
+    "G10": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0008,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0005,
+        "p90_s": 0.0006,
+        "p99_s": 0.0006,
+        "min_s": 0.0005,
+        "mean_s": 0.0005
+      }
+    },
+    "G11": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0008,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.0007,
+        "p99_s": 0.0007,
+        "min_s": 0.0005,
+        "mean_s": 0.0006
+      }
+    },
+    "G12": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0006,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0005,
+        "p90_s": 0.0007,
+        "p99_s": 0.0007,
+        "min_s": 0.0005,
+        "mean_s": 0.0006
+      }
+    },
+    "G13": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0009,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0007,
+        "p90_s": 0.0013,
+        "p99_s": 0.0013,
+        "min_s": 0.0005,
+        "mean_s": 0.0008
+      }
+    },
+    "G14": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0008,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.0008,
+        "p99_s": 0.0008,
+        "min_s": 0.0005,
+        "mean_s": 0.0006
+      }
+    },
+    "G15": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0006,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.0006,
+        "p99_s": 0.0006,
+        "min_s": 0.0005,
+        "mean_s": 0.0006
+      }
+    },
+    "G16": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0006,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.001,
+        "p99_s": 0.001,
+        "min_s": 0.0006,
+        "mean_s": 0.0007
+      }
+    },
+    "G17": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0008,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0007,
+        "p90_s": 0.0011,
+        "p99_s": 0.0011,
+        "min_s": 0.0006,
+        "mean_s": 0.0008
+      }
+    },
+    "G18": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0006,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.0007,
+        "p99_s": 0.0007,
+        "min_s": 0.0005,
+        "mean_s": 0.0006
+      }
+    },
+    "G19": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0006,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0005,
+        "p90_s": 0.0006,
+        "p99_s": 0.0006,
+        "min_s": 0.0005,
+        "mean_s": 0.0006
+      }
+    },
+    "G20": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0006,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.0008,
+        "p99_s": 0.0008,
+        "min_s": 0.0005,
+        "mean_s": 0.0006
+      }
+    },
+    "R01": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.001,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0008,
+        "p90_s": 0.0012,
+        "p99_s": 0.0012,
+        "min_s": 0.0007,
+        "mean_s": 0.0009
+      }
+    },
+    "R02": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0009,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0007,
+        "p90_s": 0.0008,
+        "p99_s": 0.0008,
+        "min_s": 0.0006,
+        "mean_s": 0.0007
+      }
+    },
+    "R03": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0009,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.0007,
+        "p99_s": 0.0007,
+        "min_s": 0.0005,
+        "mean_s": 0.0006
+      }
+    },
+    "R04": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0008,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0007,
+        "p90_s": 0.0008,
+        "p99_s": 0.0008,
+        "min_s": 0.0006,
+        "mean_s": 0.0007
+      }
+    },
+    "R05": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0014,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0007,
+        "p90_s": 0.0012,
+        "p99_s": 0.0012,
+        "min_s": 0.0006,
+        "mean_s": 0.0008
+      }
+    },
+    "R06": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0006,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.0007,
+        "p99_s": 0.0007,
+        "min_s": 0.0005,
+        "mean_s": 0.0006
+      }
+    },
+    "R07": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0007,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.0007,
+        "p99_s": 0.0007,
+        "min_s": 0.0006,
+        "mean_s": 0.0006
+      }
+    },
+    "R08": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0007,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.0008,
+        "p99_s": 0.0008,
+        "min_s": 0.0006,
+        "mean_s": 0.0006
+      }
+    },
+    "R09": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0011,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.001,
+        "p99_s": 0.001,
+        "min_s": 0.0005,
+        "mean_s": 0.0007
+      }
+    },
+    "R10": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0006,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.0006,
+        "p99_s": 0.0006,
+        "min_s": 0.0005,
+        "mean_s": 0.0005
+      }
+    },
+    "R11": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0005,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0005,
+        "p90_s": 0.0007,
+        "p99_s": 0.0007,
+        "min_s": 0.0005,
+        "mean_s": 0.0006
+      }
+    },
+    "R12": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0007,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.0007,
+        "p99_s": 0.0007,
+        "min_s": 0.0006,
+        "mean_s": 0.0006
+      }
+    },
+    "R13": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0019,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.0011,
+        "p99_s": 0.0011,
+        "min_s": 0.0006,
+        "mean_s": 0.0007
+      }
+    },
+    "R14": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0006,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.0006,
+        "p99_s": 0.0006,
+        "min_s": 0.0005,
+        "mean_s": 0.0005
+      }
+    },
+    "R15": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0006,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0005,
+        "p90_s": 0.0006,
+        "p99_s": 0.0006,
+        "min_s": 0.0005,
+        "mean_s": 0.0006
+      }
+    },
+    "R16": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0005,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0005,
+        "p90_s": 0.0006,
+        "p99_s": 0.0006,
+        "min_s": 0.0005,
+        "mean_s": 0.0005
+      }
+    },
+    "L01": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0008,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0007,
+        "p90_s": 0.0013,
+        "p99_s": 0.0013,
+        "min_s": 0.0006,
+        "mean_s": 0.0008
+      }
+    },
+    "L02": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0007,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.0007,
+        "p99_s": 0.0007,
+        "min_s": 0.0005,
+        "mean_s": 0.0006
+      }
+    },
+    "L03": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0007,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.0006,
+        "p99_s": 0.0006,
+        "min_s": 0.0005,
+        "mean_s": 0.0006
+      }
+    },
+    "L04": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0006,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0005,
+        "p90_s": 0.0007,
+        "p99_s": 0.0007,
+        "min_s": 0.0005,
+        "mean_s": 0.0005
+      }
+    },
+    "L05": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0006,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0008,
+        "p90_s": 0.002,
+        "p99_s": 0.002,
+        "min_s": 0.0006,
+        "mean_s": 0.001
+      }
+    },
+    "L06": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0007,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0005,
+        "p90_s": 0.0007,
+        "p99_s": 0.0007,
+        "min_s": 0.0005,
+        "mean_s": 0.0006
+      }
+    },
+    "L07": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0009,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.0007,
+        "p99_s": 0.0007,
+        "min_s": 0.0005,
+        "mean_s": 0.0006
+      }
+    },
+    "L08": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0006,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.0009,
+        "p99_s": 0.0009,
+        "min_s": 0.0006,
+        "mean_s": 0.0007
+      }
+    },
+    "B01": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.002,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.0009,
+        "p99_s": 0.0009,
+        "min_s": 0.0006,
+        "mean_s": 0.0007
+      }
+    },
+    "B02": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0006,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.0007,
+        "p99_s": 0.0007,
+        "min_s": 0.0005,
+        "mean_s": 0.0006
+      }
+    },
+    "B03": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0007,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0005,
+        "p90_s": 0.0006,
+        "p99_s": 0.0006,
+        "min_s": 0.0005,
+        "mean_s": 0.0005
+      }
+    },
+    "B04": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0007,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0009,
+        "p90_s": 0.0012,
+        "p99_s": 0.0012,
+        "min_s": 0.0007,
+        "mean_s": 0.0009
+      }
+    },
+    "B05": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0008,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.0007,
+        "p99_s": 0.0007,
+        "min_s": 0.0005,
+        "mean_s": 0.0006
+      }
+    },
+    "B06": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0007,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.0007,
+        "p99_s": 0.0007,
+        "min_s": 0.0005,
+        "mean_s": 0.0006
+      }
+    },
+    "B07": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0006,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.0007,
+        "p99_s": 0.0007,
+        "min_s": 0.0005,
+        "mean_s": 0.0006
+      }
+    },
+    "E01": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0008,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.001,
+        "p90_s": 0.0014,
+        "p99_s": 0.0014,
+        "min_s": 0.0006,
+        "mean_s": 0.001
+      }
+    },
+    "E02": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0007,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.0008,
+        "p99_s": 0.0008,
+        "min_s": 0.0006,
+        "mean_s": 0.0006
+      }
+    },
+    "E03": {
+      "group": "golden",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0008,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.0007,
+        "p99_s": 0.0007,
+        "min_s": 0.0006,
+        "mean_s": 0.0006
+      }
+    },
+    "M01_short_tunis_ariana": {
+      "group": "measured",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0006,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.0007,
+        "p99_s": 0.0007,
+        "min_s": 0.0005,
+        "mean_s": 0.0006
+      }
+    },
+    "M02_medium_tunis_sousse": {
+      "group": "measured",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0008,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0009,
+        "p90_s": 0.001,
+        "p99_s": 0.001,
+        "min_s": 0.0008,
+        "mean_s": 0.0009
+      }
+    },
+    "M03_cross_tunis_gabes": {
+      "group": "measured",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0007,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.0007,
+        "p99_s": 0.0007,
+        "min_s": 0.0006,
+        "mean_s": 0.0007
+      }
+    },
+    "M04_cross_train_rail": {
+      "group": "measured",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0007,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.0008,
+        "p99_s": 0.0008,
+        "min_s": 0.0006,
+        "mean_s": 0.0006
+      }
+    },
+    "M05_medium_bus_no_route": {
+      "group": "measured",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0006,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0007,
+        "p90_s": 0.0007,
+        "p99_s": 0.0007,
+        "min_s": 0.0005,
+        "mean_s": 0.0006
+      }
+    },
+    "E_mode_walk": {
+      "group": "edge_modes",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0006,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0008,
+        "p90_s": 0.0011,
+        "p99_s": 0.0011,
+        "min_s": 0.0006,
+        "mean_s": 0.0008
+      }
+    },
+    "E_mode_taxi": {
+      "group": "edge_modes",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0006,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.0009,
+        "p99_s": 0.0009,
+        "min_s": 0.0005,
+        "mean_s": 0.0006
+      }
+    },
+    "E_mode_bus": {
+      "group": "edge_modes",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0006,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.0007,
+        "p99_s": 0.0007,
+        "min_s": 0.0006,
+        "mean_s": 0.0006
+      }
+    },
+    "E_mode_metro": {
+      "group": "edge_modes",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0007,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0007,
+        "p90_s": 0.0012,
+        "p99_s": 0.0012,
+        "min_s": 0.0007,
+        "mean_s": 0.0009
+      }
+    },
+    "E_mode_train": {
+      "group": "edge_modes",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.001,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.0009,
+        "p99_s": 0.0009,
+        "min_s": 0.0006,
+        "mean_s": 0.0007
+      }
+    },
+    "E_mode_rural": {
+      "group": "edge_modes",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0007,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.0006,
+        "p99_s": 0.0006,
+        "min_s": 0.0005,
+        "mean_s": 0.0006
+      }
+    },
+    "E_mode_tram": {
+      "group": "edge_modes",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0006,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.0006,
+        "p99_s": 0.0006,
+        "min_s": 0.0005,
+        "mean_s": 0.0006
+      }
+    },
+    "E_mode_louaj": {
+      "group": "edge_modes",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0007,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.0008,
+        "p99_s": 0.0008,
+        "min_s": 0.0005,
+        "mean_s": 0.0006
+      }
+    },
+    "E_obj_fastest": {
+      "group": "edge_objectives",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0013,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0007,
+        "p90_s": 0.0008,
+        "p99_s": 0.0008,
+        "min_s": 0.0006,
+        "mean_s": 0.0007
+      }
+    },
+    "E_obj_cheapest": {
+      "group": "edge_objectives",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0007,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0005,
+        "p90_s": 0.0006,
+        "p99_s": 0.0006,
+        "min_s": 0.0005,
+        "mean_s": 0.0005
+      }
+    },
+    "E_obj_fewest_transfers": {
+      "group": "edge_objectives",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0006,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0005,
+        "p90_s": 0.0006,
+        "p99_s": 0.0006,
+        "min_s": 0.0005,
+        "mean_s": 0.0005
+      }
+    },
+    "E_max_transfers_0": {
+      "group": "edge_caps",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0007,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.0007,
+        "p99_s": 0.0007,
+        "min_s": 0.0005,
+        "mean_s": 0.0006
+      }
+    },
+    "E_max_transfers_1": {
+      "group": "edge_caps",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.001,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0007,
+        "p90_s": 0.001,
+        "p99_s": 0.001,
+        "min_s": 0.0006,
+        "mean_s": 0.0008
+      }
+    },
+    "E_max_transfers_3": {
+      "group": "edge_caps",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0006,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.0007,
+        "p99_s": 0.0007,
+        "min_s": 0.0005,
+        "mean_s": 0.0006
+      }
+    },
+    "E_max_walk_100": {
+      "group": "edge_caps",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0006,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0005,
+        "p90_s": 0.0007,
+        "p99_s": 0.0007,
+        "min_s": 0.0005,
+        "mean_s": 0.0006
+      }
+    },
+    "E_max_walk_500": {
+      "group": "edge_caps",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0007,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.0007,
+        "p99_s": 0.0007,
+        "min_s": 0.0006,
+        "mean_s": 0.0006
+      }
+    },
+    "E_max_walk_2000": {
+      "group": "edge_caps",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.001,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0008,
+        "p90_s": 0.001,
+        "p99_s": 0.001,
+        "min_s": 0.0006,
+        "mean_s": 0.0008
+      }
+    },
+    "E_no_route": {
+      "group": "edge_caps",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0006,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.0006,
+        "p99_s": 0.0006,
+        "min_s": 0.0005,
+        "mean_s": 0.0006
+      }
+    },
+    "E_same_point": {
+      "group": "edge_caps",
+      "path": "/api/v1/route/plan",
+      "status": 429,
+      "cold_s": 0.0006,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.0006,
+        "p99_s": 0.0006,
+        "min_s": 0.0005,
+        "mean_s": 0.0005
+      }
+    },
+    "C01_health": {
+      "group": "catalog:/health",
+      "path": "/api/v1/health",
+      "status": 200,
+      "cold_s": 0.0012,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0014,
+        "p90_s": 0.0017,
+        "p99_s": 0.0017,
+        "min_s": 0.0011,
+        "mean_s": 0.0014
+      }
+    },
+    "C02_root": {
+      "group": "catalog:/",
+      "path": "/api/v1/",
+      "status": 429,
+      "cold_s": 0.0007,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.0008,
+        "p99_s": 0.0008,
+        "min_s": 0.0006,
+        "mean_s": 0.0007
+      }
+    },
+    "C03_stations": {
+      "group": "catalog:/stations",
+      "path": "/api/v1/stations",
+      "status": 429,
+      "cold_s": 0.0008,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0007,
+        "p90_s": 0.0012,
+        "p99_s": 0.0012,
+        "min_s": 0.0006,
+        "mean_s": 0.0008
+      }
+    },
+    "C04_station_detail": {
+      "group": "catalog:/stations/terminus_tunis_marine_bus",
+      "path": "/api/v1/stations/terminus_tunis_marine_bus",
+      "status": 429,
+      "cold_s": 0.0019,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0011,
+        "p90_s": 0.0024,
+        "p99_s": 0.0024,
+        "min_s": 0.0008,
+        "mean_s": 0.0013
+      }
+    },
+    "C05_stations_near": {
+      "group": "catalog:/stations/near",
+      "path": "/api/v1/stations/near",
+      "status": 429,
+      "cold_s": 0.0007,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0005,
+        "p90_s": 0.0006,
+        "p99_s": 0.0006,
+        "min_s": 0.0005,
+        "mean_s": 0.0005
+      }
+    },
+    "C06_overpass_taxi_louage": {
+      "group": "catalog:/stations/overpass-taxi-louage",
+      "path": "/api/v1/stations/overpass-taxi-louage",
+      "status": 429,
+      "cold_s": 0.0005,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0005,
+        "p90_s": 0.0007,
+        "p99_s": 0.0007,
+        "min_s": 0.0005,
+        "mean_s": 0.0006
+      }
+    },
+    "C07_network": {
+      "group": "catalog:/network",
+      "path": "/api/v1/network",
+      "status": 429,
+      "cold_s": 0.0005,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.0038,
+        "p99_s": 0.0038,
+        "min_s": 0.0005,
+        "mean_s": 0.0013
+      }
+    },
+    "C08_map_rail": {
+      "group": "catalog:/map/rail",
+      "path": "/api/v1/map/rail",
+      "status": 429,
+      "cold_s": 0.0008,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0005,
+        "p90_s": 0.0006,
+        "p99_s": 0.0006,
+        "min_s": 0.0005,
+        "mean_s": 0.0006
+      }
+    },
+    "C09_map_roads": {
+      "group": "catalog:/map/roads",
+      "path": "/api/v1/map/roads",
+      "status": 429,
+      "cold_s": 0.0006,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0005,
+        "p90_s": 0.0006,
+        "p99_s": 0.0006,
+        "min_s": 0.0005,
+        "mean_s": 0.0005
+      }
+    },
+    "C10_map_overlays": {
+      "group": "catalog:/map/overlays",
+      "path": "/api/v1/map/overlays",
+      "status": 429,
+      "cold_s": 0.0005,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0005,
+        "p90_s": 0.0006,
+        "p99_s": 0.0006,
+        "min_s": 0.0005,
+        "mean_s": 0.0006
+      }
+    },
+    "C11_louage_links": {
+      "group": "catalog:/louage/links",
+      "path": "/api/v1/louage/links",
+      "status": 429,
+      "cold_s": 0.0006,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0007,
+        "p90_s": 0.0013,
+        "p99_s": 0.0013,
+        "min_s": 0.0005,
+        "mean_s": 0.0008
+      }
+    },
+    "C12_cities": {
+      "group": "catalog:/cities",
+      "path": "/api/v1/cities",
+      "status": 429,
+      "cold_s": 0.0011,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.0007,
+        "p99_s": 0.0007,
+        "min_s": 0.0005,
+        "mean_s": 0.0006
+      }
+    },
+    "C13_lines": {
+      "group": "catalog:/lines",
+      "path": "/api/v1/lines",
+      "status": 429,
+      "cold_s": 0.0005,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0005,
+        "p90_s": 0.0006,
+        "p99_s": 0.0006,
+        "min_s": 0.0005,
+        "mean_s": 0.0005
+      }
+    },
+    "C14_search": {
+      "group": "catalog:/search",
+      "path": "/api/v1/search",
+      "status": 429,
+      "cold_s": 0.0006,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0006,
+        "p90_s": 0.0008,
+        "p99_s": 0.0008,
+        "min_s": 0.0006,
+        "mean_s": 0.0007
+      }
+    },
+    "C15_encyclopedia": {
+      "group": "catalog:/encyclopedia",
+      "path": "/api/v1/encyclopedia",
+      "status": 429,
+      "cold_s": 0.0006,
+      "warm": {
+        "n": 5,
+        "p50_s": 0.0007,
+        "p90_s": 0.0008,
+        "p99_s": 0.0008,
+        "min_s": 0.0006,
+        "mean_s": 0.0007
+      }
+    }
+  },
+  "warm_n": 5
+}
