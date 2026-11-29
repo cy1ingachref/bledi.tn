@@ -22,8 +22,10 @@ this roadmap and the README. They are retained only as historical reference.
 
 - **SNTRI** — intercity buses; official schedules may exist as PDFs, no known API.
 - **SNCFT / ONCF** — trains and TGM; timetables published on the official site.
-- **Transtu** — Tunis metro léger + buses; the official site is offline, Wayback
-  Machine only; manual entry would be needed.
+- **Transtu** — Tunis metro léger + buses; the official site at `transtu.tn` is
+  live (verified 2026-11-29), with winter 2026-27 timetable JPGs. WP1 fetched and
+  checked legibility (`docs/reports/transtu-timetable-legibility.md`); images stay
+  gitignored. Extraction/review is a separate work package.
 - **SRTG** — regional transport; possibly PDF schedules.
 - **Louages** — shared intercity vans; no official data; would need
   crowdsourcing and field research.

@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased — Transtu official timetables WP1 (fetch + legibility)
+
+### Added
+- `scripts/fetch_transtu_timetables.py`: polite client — checks robots.txt,
+  extracts image links and station labels from the live winter 2026-27 page
+  (no URL pattern guessing), fetches sequentially with >=3 s delay and the
+  handoff User-Agent, percent-encodes non-ASCII paths, and caches by SHA-256 in
+  gitignored `data/official/_raw/` (never commits images).
+- `data/official/transtu/manifest.json`: 18 real images, each with URL, label,
+  byte size, SHA-256 and 787x984 dimensions; page URL, retrieval time, UA.
+- `docs/reports/transtu-timetable-legibility.md`: all 18 images legible for
+  HH:MM times; no OCR confidence number (Tesseract not installed) — visual
+  assessment only. No extraction applied.
+- `docs/decisions/0003-official-timetables.md`: owner stance, live `transtu.tn`
+  domain, no reuse terms visible as of 2026-11-29, images stay unpublished.
+- Corrected stale "site offline / transtu.com.tn" text in
+  `research/data_sources/official-sources.md` and `docs/roadmap.md`.
+- `.gitignore`: `data/official/_raw/`. 4 tests in `test_transtu_fetch.py`
+  (test fixture embeds a valid 1x1 JPEG as base64 so CI needs no Pillow).
+
 ## Unreleased — matcher upgrades, pilot region, polygon geography (PR2)
 
 ### Changed
