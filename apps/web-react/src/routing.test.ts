@@ -56,6 +56,18 @@ describe("P0b modes and identity", () => {
     expect(cardLabel({ id, line: "TGM · 1 h · direct", primaryMode: "train" }, "fr")).toContain("Train");
   });
 
+  it("stores TGM when the first ride line is the TGM", async () => {
+    mockFetch(g01);
+    const result = await planRoutes(from, to, new Date("2026-01-01T08:00:00Z"));
+    if (!("routes" in result)) throw new Error("expected ok");
+    const route = result.routes[0];
+    // modes_used is just ["metro"]; only the leg line id distinguishes TGM.
+    expect(route.primaryMode).toBe("tgm");
+    expect(route.legKinds[0]).toBe("tgm");
+    expect(cardLabel(route, "fr")).toMatch(/^TGM · /);
+    expect(cardLabel(route, "fr")).not.toContain("Metro");
+  });
+
   it("selection independence: two bus itineraries get distinct ids", async () => {
     const body = {
       itineraries: [

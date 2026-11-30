@@ -175,6 +175,9 @@ export default function App() {
   }, [from, to, retryCount, lang]);
 
   const hasRoute = !!(from && to);
+  // Only the same-place case collapses to the "pick two places" hint. Using
+  // `routes.length === 0` here hid every loading, empty and error state.
+  const samePlace = !!(from && to && from.id === to.id);
   const route = routes.find((r) => r.id === sel) ?? routes[0];
   // "Fastest"/"cheapest" compare durations and prices, not list order. Walking is
   // never the fastest option, so it is excluded from that badge.
@@ -208,6 +211,8 @@ export default function App() {
 
   const panel = (
     <div dir={rtl ? "rtl" : "ltr"} className="flex h-full flex-col">
+      {/* Machine-readable planning state for the committed browser QA script. */}
+      <span data-testid="plan-state" data-state={planState} hidden />
       {/* Header */}
       <div className="flex items-center justify-between px-5 pb-4 pt-5">
         <a href="#" className="flex items-baseline text-[26px] font-extrabold tracking-tight text-slate-900 dark:text-white" dir="ltr">
@@ -294,7 +299,7 @@ export default function App() {
           </span>
         </div>
 
-        {hasRoute && routes.length === 0 ? (
+        {samePlace && routes.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500 dark:border-slate-700">{t.same}</div>
         ) : !hasRoute ? (
           <WelcomeBoard lang={lang} title={t.welcomeTitle} hint={t.welcomeHint} />
@@ -304,17 +309,17 @@ export default function App() {
 
             {/* Honest planning state: no invented routes on error/empty */}
             {(planState === "loading" || planState === "progress") && (
-              <div className="mb-2 text-xs text-slate-500" role="status" aria-live="polite">
+              <div data-testid="plan-progress" className="mb-2 text-xs text-slate-500" role="status" aria-live="polite">
                 {statusMessage("progress", lang)}
               </div>
             )}
             {planState === "empty" && (
-              <div className="mb-2 rounded-xl bg-slate-100 p-2 text-xs text-slate-600 dark:bg-slate-700 dark:text-slate-200">
+              <div data-testid="plan-empty" className="mb-2 rounded-xl bg-slate-100 p-2 text-xs text-slate-600 dark:bg-slate-700 dark:text-slate-200">
                 {statusMessage("empty", lang)}
               </div>
             )}
             {errorKind && (
-              <div className="mb-2 flex items-center justify-between gap-2 rounded-xl bg-amber-50 p-2 text-xs text-amber-700 dark:bg-amber-900/30 dark:text-amber-200">
+              <div data-testid="plan-error" className="mb-2 flex items-center justify-between gap-2 rounded-xl bg-amber-50 p-2 text-xs text-amber-700 dark:bg-amber-900/30 dark:text-amber-200">
                 <span>{statusMessage(errorKind, lang)}</span>
                 <button
                   type="button"
@@ -327,7 +332,7 @@ export default function App() {
               </div>
             )}
             {route && !route.geometryComplete && (
-              <div className="mb-2 rounded-xl bg-amber-50 p-2 text-xs text-amber-700 dark:bg-amber-900/30 dark:text-amber-200">
+              <div data-testid="geometry-notice" className="mb-2 rounded-xl bg-amber-50 p-2 text-xs text-amber-700 dark:bg-amber-900/30 dark:text-amber-200">
                 {T[lang].geometryNotice}
               </div>
             )}
@@ -344,6 +349,9 @@ export default function App() {
                       // The mode id repeats across options (bus, bus, walk...), so
                       // key on it alone collides; add the index.
                       key={`${r.id}-${i}`}
+                      data-testid="route-option"
+                      data-mode={r.primaryMode}
+                      data-selected={on ? "true" : "false"}
                       onClick={() => setSel(r.id)}
                       className={`relative rounded-2xl border bg-white p-3 text-start transition hover:-translate-y-0.5 hover:shadow-md dark:bg-slate-800 ${
                         on ? `border-transparent ring-2 ${st.ring} shadow-md` : "border-slate-200 dark:border-slate-700"
@@ -393,13 +401,13 @@ export default function App() {
                   )}
                   </div>
                 </div>
-                <ol className="relative">
+                <ol data-testid="steps" className="relative">
                   {route.steps.map((s, i) => {
                     const last = i === route.steps.length - 1;
                     const ride = s.kind !== "walk" && s.kind !== "exit";
                     const color = s.kind === "metro" || s.kind === "train" ? "#1f6f8b" : s.kind === "louaj" ? "#7c3aed" : s.kind === "taxi" ? "#f59e0b" : s.kind === "bus" ? "#059669" : "#94a3b8";
                     return (
-                      <li key={i} className="relative flex gap-3 pb-4 last:pb-0">
+                      <li key={i} data-testid="step" data-kind={s.kind} className="relative flex gap-3 pb-4 last:pb-0">
                         {!last && (
                           <span
                             className="absolute top-8 bottom-0 start-[13px] w-0"
@@ -441,6 +449,7 @@ export default function App() {
             {POPULAR.map(([a, b]) => (
               <button
                 key={a + b}
+                data-testid="popular-trip"
                 onClick={() => {
                   setFrom(byId(a));
                   setTo(byId(b));
@@ -495,10 +504,9 @@ export default function App() {
         </div>
       ) : (
         <aside
-          // In Arabic the whole panel mirrors to the right edge, not just the text.
-          className={`absolute top-4 bottom-4 z-[600] overflow-hidden rounded-3xl border border-white/60 bg-slate-50/90 shadow-2xl shadow-slate-900/20 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/90 ${
-            rtl ? "end-4" : "start-4"
-          }`}
+          // `start` is the inline start: left in LTR, right in RTL. One class
+          // mirrors the whole panel; `end` would pin it to the wrong edge.
+          className="absolute start-4 top-4 bottom-4 z-[600] overflow-hidden rounded-3xl border border-white/60 bg-slate-50/90 shadow-2xl shadow-slate-900/20 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/90"
           style={{ width: SIDEBAR_W }}
         >
           {panel}

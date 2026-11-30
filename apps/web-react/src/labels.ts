@@ -1,9 +1,9 @@
 import type { Lang } from "./i18n";
 import { T, fmt } from "./i18n";
-import type { Mode, RouteOption } from "./routing";
+import type { RouteOption } from "./routing";
 
 /** Latin mode words the API prefixes to `route.line`; stripped before re-labeling. */
-const LATIN_MODE = /^(Bus|Train|Louage|Taxi|Marche|TGM)\s*·\s*/i;
+const LATIN_MODE = /^(Bus|Train|Louage|Taxi|Marche|TGM|Métro|Metro|Tram|Rural)\s*·\s*/i;
 const LATIN_DIRECT = /\s*·\s*direct\s*$/i;
 
 /**
@@ -12,17 +12,12 @@ const LATIN_DIRECT = /\s*·\s*direct\s*$/i;
  */
 function stripModeWord(line: string, lang: Lang): string {
   let out = line.replace(LATIN_MODE, "").replace(LATIN_DIRECT, "");
-  const localized: Record<Mode, string> = {
-    metro: T[lang].modeTgm,
-    bus: T[lang].modeBus,
-    rural: T[lang].modeBus,
-    tram: T[lang].modeBus,
-    train: T[lang].modeTrain,
-    louaj: T[lang].modeLouage,
-    walk: T[lang].modeWalk,
-    taxi: T[lang].modeTaxi,
-  };
-  for (const w of Object.values(localized)) {
+  // Both TGM and Métro are `metro` legs; either word can already be present.
+  const localized = [
+    T[lang].modeTgm, T[lang].modeMetro, T[lang].modeBus, T[lang].modeTrain,
+    T[lang].modeLouage, T[lang].modeTaxi, T[lang].modeWalk, T[lang].modeRural,
+  ];
+  for (const w of localized) {
     if (!w) continue;
     out = out.replace(new RegExp(`^${escapeRe(w)}\\s*·\\s*`), "");
   }
