@@ -26,7 +26,7 @@ Artefacts (screenshots, `results.json`, `summary.md`) are written to
 
 | Case | Result | What was actually observed |
 |---|---|---|
-| G01 Tunis Marine -> Marsa Plage | PASS | Selected option `TGM · 1 h 01 · direct`; first step `Prenez le TGM ...`; no `Métro` label; no geometry notice; **17 real route segments drawn**. |
+| G01 Tunis Marine -> Marsa Plage (recorded G01; queue calls it La Marsa) | PASS | Selected option `TGM · 1 h 01 · direct`; first step `Prenez le TGM ...`; no `Métro` label; no geometry notice; **17 real route segments drawn**. See the destination note below. |
 | R08 Tunis Ville -> Sfax | PASS | Selected option `Louage · 2 h 55 · direct`; first step `Prenez le louage ...`; step names `Sfax - Gare Routière`; geometry notice visible; **0 route and 0 walk segments** (no straight line); no raw line id anywhere in the page text. |
 | Viewport 1280x900 | PASS | No horizontal overflow before or after planning; departure input inside the viewport; route cards and steps rendered. |
 | Viewport 375x812 | PASS | Same checks at mobile width; bottom sheet layout, no overflow. |
@@ -39,6 +39,29 @@ Artefacts (screenshots, `results.json`, `summary.md`) are written to
 | Failure: offline | PASS | Network-error state shown; after going back online, retry rendered the live route. |
 | Failure: slow network | PASS | After a 4.5 s held response, the 3 s progress message `Recherche du trajet…` was visible, then the real route rendered. |
 | Failure: request timeout | PASS | Request held open; after the client's 30 s deadline, `Le routage a mis trop de temps à répondre` was shown and no route was rendered. |
+
+## La Marsa vs Marsa Plage (recorded G01)
+
+The queue names the case "Tunis Marine to La Marsa". The recorded G01 fixture
+(`apps/web-react/src/__fixtures__/route-plan/G01.json`) ends at
+`36.8830424, 10.333452`, which is the stop `Marsa Plage` (`marsa_plage`) in
+the commune of La Marsa. The script selects that stop, so the assertion is
+against the recorded response; it does not silently substitute the `La Marsa`
+place.
+
+For completeness, the literal popular chip (`tunis-marine` -> `la-marsa`,
+`36.7997,10.1882` -> `36.8822,10.3240`) was queried during this work and does
+**not** meet the "geometry complete" expectation:
+
+- first itinerary `Metro · 1 h 18 · direct`, `geometry_complete: false`,
+  2 gaps (`Marcher 416 m ... TUNIS MARINE`, `Marcher 846 m ... destination`);
+- the `La Marsa` place (`36.8782,10.3247`) gives `Metro · 1 h 13 · direct`,
+  `geometry_complete: false`, 1 gap.
+
+The recorded G01 is the passing, recorded case. The un-curated `La Marsa`
+place variant is a known geometry gap for Q2, is **not** asserted as passing,
+and is not counted in the 13/13. If the owner intends the chip itself to be
+the Q1 acceptance case, G01 should be treated as failing on that variant.
 
 ## Console errors
 
