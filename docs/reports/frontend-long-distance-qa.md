@@ -4,13 +4,14 @@ Real browser results against the local compose stack, not a fixture-only test.
 
 | | |
 |---|---|
-| Code commit | `dc7247d59204e095db0b35fc2714f257a21c8259` |
-| Run | 2026-11-30T21:20:11Z |
+| Code commit | `3029d1b225bd1df064cf8a62f3fddf4b7bdc817d` |
+| Local run | 2026-11-30T21:31:27Z |
 | Base | `http://127.0.0.1:8080` (gateway -> `bleditn-web-1`) |
 | Node | v22.17.0 |
 | Command | `cd apps/web-react && npm run e2e:stack` |
 | Script | `e2e/route-qa.mjs` (Playwright, Chromium, headless) |
-| Result | **13/13 passed** |
+| Local result | **13/13 passed** |
+| CI result | **13/13 passed** (`csp-browser` job, [run 46517676473](https://github.com/cy1ingachref/bledi.tn/actions/runs/46517676473)) |
 
 The stack was already running (`docker compose` services `web`, `transit`,
 `transit-routing`, `accounts`, `db` all healthy). The script never reads the
@@ -83,6 +84,22 @@ city suffix (`Tunis Marine · Tunis`), and the map style/sources load
 asynchronously, so the first G01 run read the route source too early. The
 matcher now accepts the suffix and the geometry assertions wait for the source.
 
+## CI follow-up
+
+The first CI run (at `dc7247d`) reached 12/13. The only failure was the
+slow-network case:
+
+```
+FAIL  Failure: slow network shows progress then succeeds — locator.innerText: Timeout 30000ms exceeded.
+  - waiting for locator('[data-testid="plan-progress"]')
+```
+
+The 4.5 s held response left too small a window to read the 3 s progress
+message before the real response replaced it; the local machine won the race,
+CI did not. The hold is now 9 s (`3029d1b`), and CI at that commit passed
+13/13. This is why the final CI result above is cited separately from the
+initial local run.
+
 ## Artefacts from the passing run
 
 Gitignored, on the machine that ran the check:
@@ -97,10 +114,9 @@ Gitignored, on the machine that ran the check:
 
 ## Scope and limits
 
-- **Local stack check.** This run is a local compose-stack check. The same
-  script is wired into the opt-in `End to end` workflow (`csp-browser` job)
-  after the stack is healthy. A CI run of that job has **not** been executed
-  from this environment, so no CI result is claimed here.
+- **CI.** The same script runs in the opt-in `End to end` workflow
+  (`csp-browser` job) after the stack is healthy. The run at `3029d1b` passed
+  13/13; the earlier `dc7247d` failure and its fix are recorded above.
 - **Map hosts.** G01 reports `17 drawn segments` only after MapLibre loads the
   style and tile hosts the app already uses. On this machine the style took
   about 20 s per fresh browser context; the geometry wait is 90 s. Other cases
