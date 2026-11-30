@@ -461,12 +461,15 @@ try {
     "Failure: slow network shows progress then succeeds",
     { width: 1280, height: 900 },
     async ({ page, snap }) => {
+      // Hold the response well past the 3 s progress threshold: CI showed
+      // that 4.5 s left too small a window to read the message before the
+      // response replaced it.
       await page.route(ROUTE_RE, async (r) => {
-        await sleep(4500);
+        await sleep(9000);
         await r.continue();
       });
       await clickPopular(page);
-      await waitState(page, "progress", 8000);
+      await waitState(page, "progress", 15000);
       const text = await page.locator('[data-testid="plan-progress"]').innerText();
       check(/Recherche/.test(text), `unexpected progress text: ${text}`);
       await waitState(page, "ok");
