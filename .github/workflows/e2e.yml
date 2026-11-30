@@ -128,6 +128,20 @@ jobs:
           node e2e/csp-browser.mjs http://127.0.0.1:8080
           node e2e/csp-browser.mjs --self-test http://127.0.0.1:8080
 
+      # Q1: recorded G01/R08, three viewports, Arabic RTL, keyboard-only
+      # planning and the intercepted failure states. The script talks only to
+      # the local gateway and the map hosts the app already loads.
+      - name: Frontend route QA
+        run: node e2e/route-qa.mjs http://127.0.0.1:8080
+
+      - name: Upload route QA artefacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: route-qa
+          path: artifacts/qa/
+          if-no-files-found: ignore
+
       - name: Logs
         if: failure()
         run: docker compose logs --tail 100

@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased — test(web): committed live route QA (Q1)
+
+- `e2e/route-qa.mjs` (Playwright) runs against a real compose stack and covers
+  the recorded G01 and R08 cases, 1280/375/320 viewports, Arabic RTL,
+  keyboard-only planning, and intercepted 500 / empty / malformed / offline /
+  slow / timeout responses. It writes gitignored screenshots and `results.json`
+  under `artifacts/qa/`; `npm run e2e:stack` runs it from `apps/web-react`.
+- Runs in the existing `e2e` workflow's `csp-browser` job after the stack is
+  healthy (opt-in with the `e2e` label).
+- Fixes the defects the run exposed, each with a test:
+  - the selected card for the TGM says `TGM` (from the ride leg's line), not
+    `Métro`, and `Metro`/`Métro` in the API label is replaced, not repeated;
+  - error/empty/progress states were hidden by the `routes.length === 0`
+    branch that is meant only for the "same place" hint;
+  - the Arabic panel was pinned to the wrong edge (`end` in RTL is the left);
+  - autocomplete results with a city suffix (`Tunis Marine · Tunis`) are now
+    selectable by the browser script.
+- Report with real pass/fail: `docs/reports/frontend-long-distance-qa.md`.
+
 ## Unreleased — fix(web): P0b routing polish
 
 - `RouteOption` now stores `primaryMode` and `legKinds` explicitly;

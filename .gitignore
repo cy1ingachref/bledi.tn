@@ -109,6 +109,10 @@ data/water_tiles/
 #   python tool/audit_station_placement.py --json out/audit.json
 out/
 
+# Browser QA artefacts (screenshots, results.json) from e2e/route-qa.mjs.
+# The committed report is docs/reports/frontend-long-distance-qa.md.
+artifacts/
+
 # Seed backups written by tool/apply_station_corrections.py and
 # tool/promote_artifacts.py before each mutation. Kept on disk for rollback,
 # not committed: they are full copies of a 4-5 MB file and git history already

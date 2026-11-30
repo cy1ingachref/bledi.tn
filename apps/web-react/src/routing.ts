@@ -133,7 +133,13 @@ export async function planRoutes(
 function toRouteOption(to: Place, it: any, idx: number): RouteOption {
   const modes: string[] = Array.isArray(it.modes_used) ? it.modes_used : ["walk"];
   const legs = it.legs as any[];
-  const primary = modeInfo(modes[0] || "walk");
+  // The primary mode comes from the first ride leg, not from modes_used: only
+  // the leg carries the line id, and `metro_56_tgm` must be shown as TGM.
+  const firstRide = legs.find((l: any) => l && l.type === "ride" && l.mode);
+  const primary = modeInfo(
+    String(firstRide?.mode || modes[0] || "walk"),
+    String(firstRide?.line || ""),
+  );
   const steps: Step[] = [];
   const legKinds: ModeKey[] = [];
   const legGeometries: LatLng[][] = [];

@@ -43,6 +43,11 @@ describe("cardLabel", () => {
     // An Arabic line must not be double-prefixed with a Latin mode word.
     expect(cardLabel({ primaryMode: "bus", line: "حافلة · 1 h 38" }, "ar")).toBe("حافلة · 1 h 38 · مباشر");
   });
+
+  it("replaces the API's Metro word with TGM, never repeating it", () => {
+    expect(cardLabel({ primaryMode: "tgm", line: "Metro · 1 h 01 · direct" }, "fr")).toBe("TGM · 1 h 01 · direct");
+    expect(cardLabel({ primaryMode: "tgm", line: "Métro · 1 h 01 · direct" }, "en")).toBe("TGM · 1 h 01 · direct");
+  });
 });
 
 describe("modeWord", () => {
