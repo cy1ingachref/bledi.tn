@@ -44,6 +44,17 @@ def test_compose_and_dockerfile_healthchecks_agree():
         )
 
 
+def test_gateway_blocks_prototype():
+    nginx = (REPO / "apps/web-react/nginx.conf").read_text(encoding="utf-8")
+    compose = COMPOSE.read_text(encoding="utf-8")
+    assert "location = /routing { return 410; }" in nginx
+    assert "location ^~ /routing/ { return 410; }" in nginx
+    assert "ROUTING_URL" not in nginx
+    prototype, web = compose.split("  transit-routing:\n", 1)[1].split("  web:\n", 1)
+    assert "profiles: [prototype]" in prototype
+    assert "transit-routing" not in web
+
+
 def test_transit_does_not_depend_on_db():
     compose = COMPOSE.read_text(encoding="utf-8")
     start = compose.index("\n  transit:\n")
