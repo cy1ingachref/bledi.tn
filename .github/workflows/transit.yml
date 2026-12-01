@@ -24,6 +24,8 @@ jobs:
       run:
         working-directory: services/transit
     steps:
+      # The only job that needs the 153 MB Git LFS object: pytest asserts that
+      # data/road_graph.npz is materialised and loads both routing graphs.
       - uses: actions/checkout@v7
         with:
           lfs: true
