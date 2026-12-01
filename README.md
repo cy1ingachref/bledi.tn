@@ -91,6 +91,22 @@ Accounts tests need a `DATABASE_URL` to a throwaway PostgreSQL database.
 CI runs on PRs per touched path: `transit.yml`, `accounts.yml`, `web.yml`,
 `mobile.yml`, `data-pipeline.yml`, `security.yml`, and `e2e.yml` (opt-in label).
 
+### Parity corpora
+
+`tests/parity/{degraded,live}/` are the canonical, geometry-tagged recordings
+(93 real requests each, gzip-compressed JSONL; >200 KB bodies fingerprinted).
+Each manifest records the source `commit_sha`, `DATA_PROFILE=legacy`, geometry
+mode and `recorded_at`. The old `tests/parity/` corpus is kept as the R0
+baseline. Replay a set with:
+
+```bash
+python scripts/compare_parity.py --base-url http://127.0.0.1:8000 --corpus tests/parity/live
+```
+
+The mode is read from the manifest; in `live` mode polylines are compared by
+exact endpoints and path length within 1%, not point-by-point, and differences
+are classified. See [decision 0004](docs/decisions/0004-rust-migration.md#q1c--two-geometry-tagged-corpora-2026-12-01).
+
 ## Data profiles
 
 `DATA_PROFILE=legacy|open` selects the seed profile (default `legacy`). The

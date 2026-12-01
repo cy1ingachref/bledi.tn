@@ -72,6 +72,50 @@ original proposal wording.
   Full startup-to-ready was not re-measured on this host (a second concurrent
   instance did not become healthy); the roadmap figure stands.
 
+## Q1c — two geometry-tagged corpora (2026-12-01)
+
+The R0 corpus at `tests/parity/` is retained as the historical baseline. The
+canonical corpora are now two freshly recorded, tagged sets under
+`tests/parity/`, both from `DATA_PROFILE=legacy` and source commit
+`b7e864cdd16d8a6d3f0cc17ca2337638823c0d6e`:
+
+| Set | Manifest `geometry` | `recorded_at` | Size | Recording source |
+|---|---|---|---|---|
+| `tests/parity/degraded/` | `degraded`, road `missing`, rail `loaded` | 2026-12-01T16:04:17Z | 710,514 B gzipped | no-graph service on `:8011` |
+| `tests/parity/live/` | `live`, road `loaded`, rail `loaded` | 2026-12-01T16:08:30Z | 849,174 B gzipped | compose + `docker-compose.geometry.yml` through `:8080` |
+
+Both manifests record `commit_sha`, `data_profile`, `geometry` and `recorded_at`.
+No response was fabricated and no large payload was expanded: gzipped JSONL per
+group, with >200 KB bodies kept as structural fingerprints. Real self-replay:
+**degraded 93 identical / 0 accepted / 0 regressions**; **live 91 identical /
+2 accepted / 0 regressions** (two resampled polylines with identical endpoints
+and length inside 1%, one 0.1 s derived-timing rounding drift).
+
+**Correction to earlier geometry figures.** The earlier claim that roughly 27
+of the 54 golden pairs had incomplete geometry came from a **degraded-mode**
+recording (road graph absent). It describes the recording environment, not a
+property of the dataset or of the live service. Measured on the tagged corpora:
+
+| Mode | Plan itineraries recorded | `geometry_complete: true` | incomplete | Golden requests (54): all options complete / any incomplete / no itinerary |
+|---|---|---|---|---|
+| degraded | 142 | 38 | 104 | 7 / 41 / 6 |
+| live | 133 | 121 | 12 | 41 / 4 / 9 |
+
+The remaining 12 live itineraries have gaps on very long ride legs (for
+example 259,625 m), not walk legs; they are not fixed by loading the road graph
+and are not silently drawn as straight lines.
+
+`scripts/compare_parity.py` now infers the mode from the manifest. For `live`,
+polylines compare by **exact endpoints** (within the stated 1e-6 float
+tolerance) and **path length within 1%**, never point-by-point. Different
+intermediate vertices with the same endpoints and length are accepted and
+classified `intermediate_points_differ`; geometry-derived scalars inherit the
+1% tolerance (`geometry-derived`); endpoint or length drift is a regression
+(`endpoint_mismatch`, `path_length_drift`). All differences are tallied in
+`diff_classes`. Comparing a degraded corpus against a live service is not a
+parity gate: the itinerary sets differ (measured 26 identical / 2 accepted /
+65 regressions, mostly `list length`).
+
 ## Non-goals
 
 No Rust code is added here; this PR only lands the R0 scripts, corpus, baseline

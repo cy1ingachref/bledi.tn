@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""R0: replay a recorded parity corpus against a second base URL.
+"""R0/Q1c: replay a recorded parity corpus against a second base URL.
 
 Structural comparison: dict key order is ignored; list order is preserved;
 floats compare with an explicit relative/absolute tolerance (default 1e-6,
@@ -7,6 +7,13 @@ matching scripts/record_parity_corpus.py). Output counts: identical,
 accepted-diff, regression. A regression is any status change, any new/missing
 key, any changed non-float scalar, a list length change, or a float outside
 tolerance in a field that is not in the accepted-diff allowlist.
+
+For a corpus tagged `geometry.mode: "live"`, polylines are compared by their
+ENDPOINTS (exact, within the float tolerance) and PATH LENGTH (relative
+tolerance 1%), not point-by-point. A different intermediate vertex sequence
+that keeps both endpoints and the length is an accepted, classified diff: live
+road routing legitimately resamples a path. Endpoint or length drift is a
+regression. Every difference is classified in the report (`diff_classes`).
 
 Fingerprinted large payloads (map roads/overlays/rail/network) are compared by
 their parsed shape/counts; the raw SHA-256 is a HINT only, because JSON
@@ -22,6 +29,7 @@ import gzip
 import json
 import math
 import sys
+from collections import Counter
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -33,6 +41,16 @@ from record_parity_corpus import USER_AGENT, fetch, request_url
 REPO = Path(__file__).resolve().parents[1]
 DEFAULT_CORPUS = REPO / "tests" / "parity"
 FLOAT_TOLERANCE = 1e-6
+# Live geometry: endpoints must match exactly (within FLOAT_TOLERANCE) and the
+# polyline length may drift by at most 1%. Intermediate vertices are NOT
+# compared point-by-point in live mode.
+PATH_LENGTH_TOLERANCE = 0.01
+EARTH_RADIUS_M = 6_371_008.8
+# Scalars derived from the routed path. In live mode they inherit the same 1%
+# tolerance as the path length; a 0.1 s rounding drift from a resampled path is
+# not a routing regression.
+GEOMETRY_DERIVED_FIELDS = frozenset(
+    {"time_seconds", "duration_s", "distance_m", "straight_m"})
 # Volatile measurement fields are excluded before comparison: timing varies
 # per run and the raw-byte hash is not a semantic response field. They are not
 # counted as accepted diffs either (an accepted diff is a semantic, explained
@@ -58,10 +76,69 @@ def close(a: float, b: float, tol: float) -> bool:
     return math.isclose(a, b, rel_tol=tol, abs_tol=tol)
 
 
-def compare(a: Any, b: Any, tol: float, path: str = "") -> tuple[list[str], list[str]]:
+def is_polyline(value: Any) -> bool:
+    """A list of at least two [lat, lon] points (the shape used in responses)."""
+    return (
+        isinstance(value, list) and len(value) >= 2
+        and all(
+            isinstance(p, (list, tuple)) and len(p) >= 2
+            and all(isinstance(x, (int, float)) and not isinstance(x, bool)
+                    for x in p[:2])
+            for p in value
+        )
+    )
+
+
+def path_length_m(points: list) -> float:
+    """Great-circle length of a [[lat, lon], ...] polyline in metres."""
+    total = 0.0
+    for (lat1, lon1), (lat2, lon2) in zip(points, points[1:]):
+        p1, p2 = math.radians(float(lat1)), math.radians(float(lat2))
+        dphi = p2 - p1
+        dlam = math.radians(float(lon2) - float(lon1))
+        h = math.sin(dphi / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dlam / 2) ** 2
+        total += 2 * EARTH_RADIUS_M * math.asin(math.sqrt(h))
+    return total
+
+
+def diff_class(message: str) -> str:
+    """Classify a difference message for the report's diff_classes tally."""
+    for name in ("endpoint_mismatch", "path_length_drift",
+                 "intermediate_points_differ", "geometry-derived", "sha256 hint",
+                 "missing on one side", "list length"):
+        if name in message:
+            return name
+    return "structural"
+
+
+def compare(a: Any, b: Any, tol: float, path: str = "",
+            geometry_mode: str = "degraded") -> tuple[list[str], list[str]]:
     """Return (regressions, accepted_diffs) as human-readable paths."""
     regressions: list[str] = []
     accepted: list[str] = []
+    # Live geometry: endpoints exact (within tol), length within 1%. A
+    # different set of intermediate vertices is reported, not rejected.
+    if geometry_mode == "live" and is_polyline(a) and is_polyline(b):
+        ends_ok = all(
+            close(float(x), float(y), tol)
+            for start_a, start_b in ((a[0], b[0]), (a[-1], b[-1]))
+            for x, y in zip(start_a[:2], start_b[:2])
+        )
+        if not ends_ok:
+            regressions.append(
+                f"geometry.endpoint_mismatch: {path} {a[0]}->{a[-1]} vs {b[0]}->{b[-1]}")
+            return regressions, accepted
+        len_a, len_b = path_length_m(a), path_length_m(b)
+        if not close(len_a, len_b, PATH_LENGTH_TOLERANCE):
+            regressions.append(
+                f"geometry.path_length_drift: {path} {len_a:.1f}m vs {len_b:.1f}m "
+                f"(tol {PATH_LENGTH_TOLERANCE:.0%})")
+            return regressions, accepted
+        if len(a) != len(b) or any(x != y for x, y in zip(a, b)):
+            accepted.append(
+                f"geometry.intermediate_points_differ: {path} {len(a)} vs {len(b)} "
+                f"points; endpoints and {len_a:.1f}m length match")
+        return regressions, accepted
     # Fingerprinted large payloads (map roads/overlays/rail/network): the raw
     # SHA-256 is a HINT only — JSON serialisation of equal data may differ
     # byte-for-byte (key order, whitespace, float formatting). Compare the
@@ -74,7 +151,7 @@ def compare(a: Any, b: Any, tol: float, path: str = "") -> tuple[list[str], list
             sa = dict(sa, keys=sorted(sa.get("keys", [])))
             sb = dict(sb, keys=sorted(sb.get("keys", [])))
         r, _ = compare(sa, sb, tol,
-                       f"{path}.shape" if path else "shape")
+                       f"{path}.shape" if path else "shape", geometry_mode)
         regressions += r
         if a.get("sha256") != b.get("sha256"):
             accepted.append(
@@ -88,7 +165,7 @@ def compare(a: Any, b: Any, tol: float, path: str = "") -> tuple[list[str], list
                 (accepted if child.split(".")[-1] in ACCEPTED_DIFF_PATHS else regressions).append(
                     f"{child}: missing on one side")
                 continue
-            r, acc = compare(a[key], b[key], tol, child)
+            r, acc = compare(a[key], b[key], tol, child, geometry_mode)
             regressions += r
             accepted += acc
     elif isinstance(a, list) and isinstance(b, list):
@@ -96,7 +173,7 @@ def compare(a: Any, b: Any, tol: float, path: str = "") -> tuple[list[str], list
             regressions.append(f"{path}: list length {len(a)} != {len(b)}")
         else:
             for i, (x, y) in enumerate(zip(a, b)):
-                r, acc = compare(x, y, tol, f"{path}[{i}]")
+                r, acc = compare(x, y, tol, f"{path}[{i}]", geometry_mode)
                 regressions += r
                 accepted += acc
     elif isinstance(a, bool) or isinstance(b, bool):
@@ -104,7 +181,13 @@ def compare(a: Any, b: Any, tol: float, path: str = "") -> tuple[list[str], list
             regressions.append(f"{path}: {a!r} != {b!r}")
     elif isinstance(a, (int, float)) and isinstance(b, (int, float)):
         if not close(float(a), float(b), tol):
-            if path.split(".")[-1] in ACCEPTED_DIFF_PATHS:
+            field = path.split(".")[-1]
+            if (geometry_mode == "live" and field in GEOMETRY_DERIVED_FIELDS
+                    and close(float(a), float(b), PATH_LENGTH_TOLERANCE)):
+                accepted.append(
+                    f"{path}: {a} != {b} (geometry-derived, within "
+                    f"{PATH_LENGTH_TOLERANCE:.0%})")
+            elif field in ACCEPTED_DIFF_PATHS:
                 accepted.append(f"{path}: {a} != {b}")
             else:
                 regressions.append(f"{path}: {a} != {b} (tol {tol})")
@@ -134,10 +217,12 @@ def strip_volatile(e: dict) -> dict:
     return {k: v for k, v in e.items() if k not in VOLATILE_FIELDS}
 
 
-def compare_corpora(recorded: list[dict], replayed: list[dict], tol: float) -> dict:
+def compare_corpora(recorded: list[dict], replayed: list[dict], tol: float,
+                    geometry_mode: str = "degraded") -> dict:
     by_id = {e["id"]: e for e in replayed}
     identical = accepted_diff = regressions = 0
     details: list[dict] = []
+    class_counts: Counter[str] = Counter()
     for raw in recorded:
         e = strip_volatile(raw)
         other_raw = by_id.get(e["id"])
@@ -146,7 +231,7 @@ def compare_corpora(recorded: list[dict], replayed: list[dict], tol: float) -> d
             details.append({"id": e["id"], "regressions": ["missing in replay"]})
             continue
         other = strip_volatile(other_raw)
-        r, acc = compare(e, other, tol)
+        r, acc = compare(e, other, tol, geometry_mode=geometry_mode)
         if r:
             regressions += 1
             details.append({"id": e["id"], "regressions": r[:10], "accepted": acc[:10]})
@@ -155,9 +240,15 @@ def compare_corpora(recorded: list[dict], replayed: list[dict], tol: float) -> d
             details.append({"id": e["id"], "accepted": acc[:10]})
         else:
             identical += 1
+    for detail in details:
+        classes = sorted({diff_class(m) for m in
+                          detail.get("regressions", []) + detail.get("accepted", [])})
+        detail["classes"] = classes
+        class_counts.update(classes)
     return {
         "identical": identical, "accepted_diff": accepted_diff,
         "regressions": regressions, "details": details,
+        "class_counts": dict(sorted(class_counts.items())),
     }
 
 
@@ -169,17 +260,25 @@ def main(argv=None) -> int:
                     help=f"relative+absolute float tolerance (default {FLOAT_TOLERANCE})")
     ap.add_argument("--delay", type=float, default=0.0)
     ap.add_argument("--out", type=Path, default=None)
+    ap.add_argument("--geometry-mode", choices=("degraded", "live"), default=None,
+                    help="override the mode tagged in the corpus manifest")
     args = ap.parse_args(argv)
     entries, manifest = load_corpus(args.corpus)
+    geometry_mode = args.geometry_mode or manifest.get("geometry", {}).get("mode", "degraded")
     replayed = replay(args.base_url, entries, delay=args.delay)
-    result = compare_corpora(entries, replayed, args.tolerance)
+    result = compare_corpora(entries, replayed, args.tolerance, geometry_mode)
     report = {
         "compared_at": manifest["recorded_at"],
+        "source_commit_sha": manifest.get("commit_sha"),
+        "data_profile": manifest.get("data_profile"),
+        "geometry_mode": geometry_mode,
         "second_base_url": args.base_url,
         "tolerance": args.tolerance,
+        "path_length_tolerance": PATH_LENGTH_TOLERANCE if geometry_mode == "live" else None,
         "volatile_fields_excluded": sorted(VOLATILE_FIELDS),
         "accepted_diff_paths": sorted(ACCEPTED_DIFF_PATHS),
         "counts": {k: result[k] for k in ("identical", "accepted_diff", "regressions")},
+        "diff_classes": result["class_counts"],
         "details": result["details"],
     }
     text = json.dumps(report, ensure_ascii=False, indent=2) + "\n"

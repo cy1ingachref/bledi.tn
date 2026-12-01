@@ -34,11 +34,14 @@ def test_record_and_compare_self_zero_diffs():
             return (200, b'{"ok": true, "n": 1.0}')
 
         geometry = {"mode": "degraded", "road_graph": "missing", "rail_graph": "loaded"}
-        m = rec.record("http://example", d, requests=reqs, fetcher=fake, geometry=geometry)
+        m = rec.record("http://example", d, requests=reqs, fetcher=fake,
+                       geometry=geometry, commit_sha="abc123", data_profile="legacy")
         assert m["request_count"] == 3
         entries, manifest = cmp.load_corpus(d)
         assert len(entries) == 3 and manifest["base_url"] == "http://example"
         assert manifest["geometry"] == geometry  # no network, no guessed mode
+        assert manifest["commit_sha"] == "abc123"
+        assert manifest["data_profile"] == "legacy"
         replayed = cmp.replay("http://example", entries, fetcher=fake)
         result = cmp.compare_corpora(entries, replayed, 1e-6)
         assert result["identical"] == 3
@@ -63,6 +66,46 @@ def test_geometry_status_refuses_old_health_shape():
         pass
     else:
         raise AssertionError("recorder must not guess the geometry mode")
+
+
+def test_live_geometry_ignores_resampling_but_checks_endpoints_and_length():
+    a = [[0.0, 0.0], [0.0, 1.0], [0.0, 2.0]]
+    resampled = [[0.0, 0.0], [0.0, 0.5], [0.0, 1.5], [0.0, 2.0]]
+    r, acc = cmp.compare(a, resampled, 1e-6, "legs[0].geometry", "live")
+    assert r == []
+    assert any("intermediate_points_differ" in x for x in acc)
+
+    moved_end = [[0.0, 0.0], [0.0, 1.0], [0.0, 2.01]]
+    r, _ = cmp.compare(a, moved_end, 1e-6, "legs[0].geometry", "live")
+    assert any("endpoint_mismatch" in x for x in r)
+
+    # Same endpoints, but a 1-degree detour east makes the path ~50% longer.
+    detour = [[0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [0.0, 2.0]]
+    r, _ = cmp.compare(a, detour, 1e-6, "legs[0].geometry", "live")
+    assert any("path_length_drift" in x for x in r)
+
+    # Degraded mode stays strictly structural.
+    r, _ = cmp.compare(a, resampled, 1e-6, "legs[0].geometry", "degraded")
+    assert any("list length" in x for x in r)
+
+
+def test_live_geometry_tolerates_small_derived_timing_drift():
+    r, acc = cmp.compare({"time_seconds": 599.7}, {"time_seconds": 599.6},
+                         1e-6, "legs[0].time_seconds", "live")
+    assert r == []
+    assert any("geometry-derived" in x for x in acc)
+    # A real timing regression stays a regression.
+    r, _ = cmp.compare({"time_seconds": 599.7}, {"time_seconds": 699.7},
+                       1e-6, "legs[0].time_seconds", "live")
+    assert r
+
+
+def test_diff_classification():
+    assert cmp.diff_class("geometry.endpoint_mismatch: x") == "endpoint_mismatch"
+    assert cmp.diff_class("geometry.path_length_drift: x") == "path_length_drift"
+    assert cmp.diff_class("geometry.intermediate_points_differ: x") == "intermediate_points_differ"
+    assert cmp.diff_class("body.x: 1 != 2 (geometry-derived, within 1%)") == "geometry-derived"
+    assert cmp.diff_class("body.foo: a != b") == "structural"
 
 
 def test_float_tolerance_explicit():
@@ -92,7 +135,27 @@ def test_compare_detects_regression():
     assert len(r) == 2
 
 
+def _check_tagged_corpus(name: str, expected_mode: str):
+    corpus = REPO / "tests" / "parity" / name
+    manifest = json.loads((corpus / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["request_count"] == 93
+    assert manifest["float_tolerance"] == 1e-6
+    assert manifest["data_profile"] == "legacy"
+    assert manifest["commit_sha"]
+    assert manifest["geometry"]["mode"] == expected_mode
+    assert manifest["geometry"]["road_graph"] == (
+        "loaded" if expected_mode == "live" else "missing")
+    total = sum(f.stat().st_size for f in corpus.glob("*.gz"))
+    assert total < 2_000_000  # each tagged set stays small enough to commit
+    statuses = set()
+    for f in corpus.glob("*.gz"):
+        for line in gzip.open(f, "rt", encoding="utf-8"):
+            statuses.add(json.loads(line)["status"])
+    assert statuses == {200}
+
+
 def test_committed_corpus_is_small_and_200s():
+    # The R0 corpus at tests/parity/ is retained as the historical baseline.
     corpus = REPO / "tests" / "parity"
     manifest = json.loads((corpus / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["request_count"] == 93
@@ -104,6 +167,9 @@ def test_committed_corpus_is_small_and_200s():
         for line in gzip.open(f, "rt", encoding="utf-8"):
             statuses.add(json.loads(line)["status"])
     assert statuses == {200}
+    # Q1c canonical sets: real recordings from current main in both modes.
+    _check_tagged_corpus("degraded", "degraded")
+    _check_tagged_corpus("live", "live")
 
 
 def test_percentiles_nearest_rank():
