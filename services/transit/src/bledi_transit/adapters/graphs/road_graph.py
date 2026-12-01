@@ -87,6 +87,13 @@ def load_graph(path: str, *, log: Any = None) -> Graph | None:
         _CACHE[path] = None
         return None
 
+    with open(path, "rb") as fh:
+        if fh.read(43).startswith(b"version https://git-lfs.github.com/spec/v1"):
+            raise RuntimeError(
+                f"Road graph is a Git LFS pointer: {path}. "
+                "Run git lfs install && git lfs pull before enabling live geometry."
+            )
+
     t0 = time.time()
     with np.load(path, allow_pickle=True) as z:
         g = Graph(
