@@ -1,0 +1,30 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: weekly}
+    open-pull-requests-limit: 3
+  - package-ecosystem: npm
+    directory: /apps/web-react
+    schedule: {interval: weekly}
+    open-pull-requests-limit: 3
+  - package-ecosystem: pip
+    directory: /services/transit
+    schedule: {interval: weekly}
+    open-pull-requests-limit: 3
+  - package-ecosystem: cargo
+    directory: /services/accounts
+    schedule: {interval: weekly}
+    open-pull-requests-limit: 3
+  - package-ecosystem: cargo
+    directory: /services/common
+    schedule: {interval: weekly}
+    open-pull-requests-limit: 3
+  - package-ecosystem: cargo
+    directory: /services/transit-rs
+    schedule: {interval: weekly}
+    open-pull-requests-limit: 3
+  - package-ecosystem: pub
+    directory: /apps/mobile
+    schedule: {interval: weekly}
+    open-pull-requests-limit: 3
