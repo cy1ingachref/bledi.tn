@@ -1,0 +1,37 @@
+{
+  "recorded_at": "2026-12-01T16:04:17+00:00",
+  "commit_sha": "b7e864cdd16d8a6d3f0cc17ca2337638823c0d6e",
+  "data_profile": "legacy",
+  "base_url": "http://host.docker.internal:8011",
+  "user_agent": "bledi-parity-recorder (+https://github.com/cy1ingachref/bledi.tn)",
+  "float_tolerance": 1e-06,
+  "geometry": {
+    "mode": "degraded",
+    "road_graph": "missing",
+    "rail_graph": "loaded"
+  },
+  "request_count": 93,
+  "elapsed_s": 96.18,
+  "files": [
+    "tests/parity/degraded/corpus_golden.jsonl.gz",
+    "tests/parity/degraded/corpus_measured.jsonl.gz",
+    "tests/parity/degraded/corpus_edge_modes.jsonl.gz",
+    "tests/parity/degraded/corpus_edge_objectives.jsonl.gz",
+    "tests/parity/degraded/corpus_edge_caps.jsonl.gz",
+    "tests/parity/degraded/corpus_catalog__health.jsonl.gz",
+    "tests/parity/degraded/corpus_catalog__.jsonl.gz",
+    "tests/parity/degraded/corpus_catalog__stations.jsonl.gz",
+    "tests/parity/degraded/corpus_catalog__stations_terminus_tunis_marine_bus.jsonl.gz",
+    "tests/parity/degraded/corpus_catalog__stations_near.jsonl.gz",
+    "tests/parity/degraded/corpus_catalog__stations_overpass-taxi-louage.jsonl.gz",
+    "tests/parity/degraded/corpus_catalog__network.jsonl.gz",
+    "tests/parity/degraded/corpus_catalog__map_rail.jsonl.gz",
+    "tests/parity/degraded/corpus_catalog__map_roads.jsonl.gz",
+    "tests/parity/degraded/corpus_catalog__map_overlays.jsonl.gz",
+    "tests/parity/degraded/corpus_catalog__louage_links.jsonl.gz",
+    "tests/parity/degraded/corpus_catalog__cities.jsonl.gz",
+    "tests/parity/degraded/corpus_catalog__lines.jsonl.gz",
+    "tests/parity/degraded/corpus_catalog__search.jsonl.gz",
+    "tests/parity/degraded/corpus_catalog__encyclopedia.jsonl.gz"
+  ]
+}

@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""R0: record a parity corpus from a running Python transit service.
+"""R0/Q1c: record a tagged parity corpus from a running transit service.
 
 Requests come from scripts/parity_requests.py (golden pairs, port-plan queries,
 edge cases, catalog endpoints). Stores one gzip-compressed JSONL file per group
-under tests/parity/, small enough to commit. No response is fabricated: every
+under the chosen directory (for example tests/parity/degraded or
+tests/parity/live), small enough to commit. No response is fabricated: every
 entry is a real HTTP request/response pair with status, headers subset and body.
+The manifest records the source commit, DATA_PROFILE and the real geometry mode
+read from /api/v1/health at recording time.
 """
 from __future__ import annotations
 
@@ -13,6 +16,7 @@ import datetime as dt
 import gzip
 import hashlib
 import json
+import subprocess
 import sys
 import time
 import urllib.error
@@ -95,6 +99,16 @@ def fetch(base: str, req: Request, *, timeout: float = 180.0,
     }
 
 
+def git_sha() -> str:
+    """The source commit the corpus was recorded from (not the later commit storing it)."""
+    try:
+        return subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=REPO, text=True,
+        ).strip()
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise RecordError(f"cannot read the source commit SHA: {exc}") from exc
+
+
 def geometry_status(base: str, *, fetcher=None, timeout: float = 180.0) -> dict:
     """Read the real graph status from the service being recorded.
 
@@ -123,12 +137,15 @@ def geometry_status(base: str, *, fetcher=None, timeout: float = 180.0) -> dict:
 
 
 def record(base: str, out_dir: Path, *, requests=None, fetcher=None,
-           geometry: dict | None = None, delay: float = 0.0) -> dict:
+           geometry: dict | None = None, commit_sha: str | None = None,
+           data_profile: str = "legacy", delay: float = 0.0) -> dict:
     reqs = requests if requests is not None else all_requests()
-    # An explicit geometry is for hermetic tests; real recording always reads
-    # the health of the service it records.
+    # Explicit metadata is for hermetic tests; real recording always reads the
+    # health of the service it records and the current git commit.
     if geometry is None:
         geometry = geometry_status(base, fetcher=fetcher)
+    if commit_sha is None:
+        commit_sha = git_sha()
     out_dir.mkdir(parents=True, exist_ok=True)
     groups: dict[str, list[dict]] = {}
     started = time.perf_counter()
@@ -157,6 +174,8 @@ def record(base: str, out_dir: Path, *, requests=None, fetcher=None,
             files.append(str(path))
     manifest = {
         "recorded_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+        "commit_sha": commit_sha,
+        "data_profile": data_profile,
         "base_url": base,
         "user_agent": USER_AGENT,
         "float_tolerance": FLOAT_TOLERANCE,
@@ -176,9 +195,14 @@ def main(argv=None) -> int:
     ap.add_argument("--out", type=Path, default=DEFAULT_OUT)
     ap.add_argument("--delay", type=float, default=0.0,
                     help="seconds between requests (use >=0.12 behind nginx 10r/s)")
+    ap.add_argument("--commit-sha", default=None,
+                    help="source commit (default: git rev-parse HEAD)")
+    ap.add_argument("--data-profile", default="legacy",
+                    help="DATA_PROFILE the recorded service runs with")
     args = ap.parse_args(argv)
     try:
-        m = record(args.base_url, args.out, delay=args.delay)
+        m = record(args.base_url, args.out, delay=args.delay,
+                   commit_sha=args.commit_sha, data_profile=args.data_profile)
     except RecordError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2

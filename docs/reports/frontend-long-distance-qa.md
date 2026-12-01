@@ -256,22 +256,26 @@ both modes. The selected live itinerary reports `geometry_complete: true` and
 report**; snapping cutoff and foot-graph connectivity were sufficient for these
 two endpoints. No data file was changed.
 
-### 5. Parity corpus tag
+### 5. Parity corpus tag and Q1c re-record
 
-`tests/parity/manifest.json` now carries
-`"geometry": {"mode": "degraded", "road_graph": "missing", "rail_graph":
-"loaded"}`, based on the replay evidence in §1. `scripts/record_parity_corpus.py`
-reads the real `/api/v1/health` fields at recording time (and refuses to record
-when they are absent) instead of guessing the mode.
+Q1b only tagged the old manifest; the owner then approved Q1c, so the canonical
+corpus was re-recorded from current main (`b7e864c`) in two tagged sets:
 
-**The corpus was not re-recorded**: that needs the owner's agreement, because it
-would change every recorded payload and the Rust parity baseline. A real run of
-`scripts/compare_parity.py` against the live service
-(`artifacts/qa/parity-compare-live.json`) reports the expected new diff
-`C01_health: body.road_graph / rail_graph / geometry_mode missing on one side`
-alongside older drift from fields added since R0 (notably
-`body.itineraries[].estimated`). Tagging metadata does not rewrite any recorded
-request or response.
+| Set | Road graph | Recorded at | Self-replay |
+|---|---|---|---|
+| `tests/parity/degraded/` | missing | 2026-12-01T16:04:17Z | 93 identical, 0 accepted, 0 regressions |
+| `tests/parity/live/` | loaded | 2026-12-01T16:08:30Z | 91 identical, 2 accepted, 0 regressions |
+
+Both manifests record `commit_sha`, `DATA_PROFILE=legacy`, `geometry` and
+`recorded_at`. The old `tests/parity/` R0 corpus is retained as the historical
+baseline. In `live` mode `scripts/compare_parity.py` compares polyline endpoints
+exactly (within 1e-6) and path length within **1%**, never point-by-point, and
+classifies every difference (`intermediate_points_differ`, `geometry-derived`,
+`endpoint_mismatch`, `path_length_drift`, others). The two accepted live diffs
+were resampled intermediate vertices with matching endpoints and length plus a
+0.1 s derived-timing rounding drift. Full corrected completeness figures and the
+note that the earlier "27 of 54" figure was a degraded-mode artifact are in
+[decision 0004](../decisions/0004-rust-migration.md#q1c--two-geometry-tagged-corpora-2026-12-01).
 
 ### CI and process
 
