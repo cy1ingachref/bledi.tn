@@ -21,7 +21,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          lfs: true
           # gitleaks scans the PR's commit range, which a shallow clone lacks.
           fetch-depth: 0
 
