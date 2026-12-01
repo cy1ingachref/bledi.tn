@@ -19,6 +19,23 @@ Open `http://localhost:8080`. Only the web gateway is published; PostgreSQL
 and the services stay on the compose network. See
 [docs/quick-start.md](docs/quick-start.md) for running parts individually.
 
+### Live leg geometry (opt-in)
+
+The default compose stack runs in **degraded geometry mode**: the transit image
+does not copy `data/road_graph.npz` (a 153 MB Git LFS object), so road legs fall
+back to cached geometry and `/api/v1/health` reports
+`geometry_mode: "degraded"`. To enable live road geometry, pull the LFS object
+(`git lfs pull`, checked by `python scripts/check_lfs.py`) and start with:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.geometry.yml up -d
+```
+
+The override mounts `data/road_graph.npz` read-only at `/app/data/road_graph.npz`
+and sets `ROAD_GRAPH_PATH`. Health then reports `road_graph: "loaded"` and
+`geometry_mode: "live"`. Budget about **530 MB extra resident memory** for the
+transit container plus the 153 MB file on disk; CI stays in degraded mode.
+
 ## Architecture
 
 ```

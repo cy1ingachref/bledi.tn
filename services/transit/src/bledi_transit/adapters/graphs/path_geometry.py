@@ -17,6 +17,14 @@ class GraphPathGeometry:
         self._road = road
         self._rail = rail
 
+    @property
+    def road_loaded(self) -> bool:
+        return self._road is not None
+
+    @property
+    def rail_loaded(self) -> bool:
+        return self._rail is not None
+
     @classmethod
     def load(cls, road_path: Path, rail_path: Path) -> GraphPathGeometry:
         """A missing graph file leaves that network unserved; legs fall back to cached geometry."""

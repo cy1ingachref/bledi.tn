@@ -12,10 +12,17 @@ from bledi_transit.application.routing.router import Router
 
 
 @dataclass(frozen=True)
+class GeometryStatus:
+    road_loaded: bool
+    rail_loaded: bool
+
+
+@dataclass(frozen=True)
 class Services:
     catalog: Catalog
     router: Router
     geocoder: Geocoder
+    geometry: GeometryStatus
 
 
 def _services(request: Request) -> Services:
@@ -37,3 +44,4 @@ def _geocoder(request: Request) -> Geocoder:
 CatalogDep = Annotated[Catalog, Depends(_catalog)]
 RouterDep = Annotated[Router, Depends(_router)]
 GeocoderDep = Annotated[Geocoder, Depends(_geocoder)]
+ServicesDep = Annotated[Services, Depends(_services)]

@@ -37,7 +37,14 @@ class PlanEndpointTests(unittest.TestCase):
     def test_health_still_works(self):
         r = self.c.get("/api/v1/health")
         self.assertEqual(r.status_code, 200)
-        self.assertEqual(r.json()["status"], "ok")
+        d = r.json()
+        self.assertEqual(d["status"], "ok")
+        # The graph status is reported from the same GraphPathGeometry the
+        # router uses; never hardcode "loaded" here (CI may run without LFS).
+        geom = services().geometry
+        self.assertEqual(d["road_graph"], "loaded" if geom.road_loaded else "missing")
+        self.assertEqual(d["rail_graph"], "loaded" if geom.rail_loaded else "missing")
+        self.assertEqual(d["geometry_mode"], "live" if geom.road_loaded else "degraded")
 
     def test_plan_envelope(self):
         r = self.c.get(plan_url())

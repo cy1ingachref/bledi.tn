@@ -1,0 +1,15 @@
+# Opt-in live leg geometry. The transit image deliberately does not copy the
+# 153 MB road graph; mount the Git LFS object read-only and point the service at
+# it. Without this override the stack runs in degraded mode (cached geometry
+# only) and /api/v1/health reports geometry_mode: "degraded".
+#
+#   git lfs pull
+#   docker compose -f docker-compose.yml -f docker-compose.geometry.yml up -d
+#
+# The graph adds roughly 530 MB of resident memory to the transit container.
+services:
+  transit:
+    environment:
+      ROAD_GRAPH_PATH: /app/data/road_graph.npz
+    volumes:
+      - ./data/road_graph.npz:/app/data/road_graph.npz:ro
