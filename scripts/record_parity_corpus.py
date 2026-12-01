@@ -95,9 +95,40 @@ def fetch(base: str, req: Request, *, timeout: float = 180.0,
     }
 
 
+def geometry_status(base: str, *, fetcher=None, timeout: float = 180.0) -> dict:
+    """Read the real graph status from the service being recorded.
+
+    Never infer it from local files: the corpus can be recorded against a
+    container without the mounted road graph even when the host has it. The
+    injected fetcher keeps tests hermetic (no DNS, no live service).
+    """
+    url = base.rstrip("/") + "/api/v1/health"
+    if fetcher is not None:
+        _, body = fetcher(url)
+    else:
+        r = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        with urllib.request.urlopen(r, timeout=timeout) as resp:
+            body = resp.read()
+    health = json.loads(body.decode("utf-8"))
+    if "geometry_mode" not in health or "road_graph" not in health:
+        raise RecordError(
+            "health response has no geometry fields; record against an updated "
+            "transit service so the corpus mode is real, not guessed"
+        )
+    return {
+        "mode": health["geometry_mode"],
+        "road_graph": health["road_graph"],
+        "rail_graph": health.get("rail_graph", "unknown"),
+    }
+
+
 def record(base: str, out_dir: Path, *, requests=None, fetcher=None,
-           delay: float = 0.0) -> dict:
+           geometry: dict | None = None, delay: float = 0.0) -> dict:
     reqs = requests if requests is not None else all_requests()
+    # An explicit geometry is for hermetic tests; real recording always reads
+    # the health of the service it records.
+    if geometry is None:
+        geometry = geometry_status(base, fetcher=fetcher)
     out_dir.mkdir(parents=True, exist_ok=True)
     groups: dict[str, list[dict]] = {}
     started = time.perf_counter()
@@ -129,6 +160,7 @@ def record(base: str, out_dir: Path, *, requests=None, fetcher=None,
         "base_url": base,
         "user_agent": USER_AGENT,
         "float_tolerance": FLOAT_TOLERANCE,
+        "geometry": geometry,
         "request_count": len(reqs),
         "elapsed_s": round(time.perf_counter() - started, 2),
         "files": files,
@@ -150,7 +182,10 @@ def main(argv=None) -> int:
     except RecordError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
-    print(f"recorded {m['request_count']} requests into {args.out}")
+    print(
+        f"recorded {m['request_count']} requests into {args.out} "
+        f"(geometry mode: {m['geometry']['mode']})"
+    )
     return 0
 
 

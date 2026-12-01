@@ -11,6 +11,22 @@ docker compose up --build
 Open `http://localhost:8080`. The web gateway serves the app and sends
 `/api/v1/*` to the right service (see [architecture](architecture.md)).
 
+The default stack is in **degraded geometry mode**: `data/road_graph.npz` is a
+153 MB Git LFS object and is not copied into the transit image, so road legs use
+cached geometry. `GET /api/v1/health` reports `road_graph: "missing"` and
+`geometry_mode: "degraded"`, and startup logs a WARNING naming the missing file.
+For live geometry, pull the object (`git lfs pull`; verify with
+`python scripts/check_lfs.py`) and add the compose override:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.geometry.yml up -d
+```
+
+It mounts `data/road_graph.npz` read-only and sets `ROAD_GRAPH_PATH`; health then
+reports `road_graph: "loaded"` / `geometry_mode: "live"`. Budget roughly
+**530 MB extra resident memory** for the transit container (the graph is ~530 MB
+uncompressed in memory) plus 153 MB on disk. CI deliberately runs degraded.
+
 ## Work on one part
 
 Transit, on `:8000`:
@@ -172,7 +188,9 @@ The fastest itinerary, in the `best_fastest` / `legs` envelope the mobile app re
 - `BLEDI_DATA_DIR`: the seed and geometry files, `data/` in the repo by default.
 - `ROAD_GRAPH_PATH`, `RAIL_GRAPH_PATH`: the routing graphs, `road_graph.npz` and
   `rail_graph.npz` in the data directory by default. Without the road graph,
-  road legs fall back to the geometry caches or straight lines.
+  road legs fall back to the geometry caches or straight lines (degraded mode).
+  `/api/v1/health` now also returns `road_graph`, `rail_graph` (`loaded` or
+  `missing`) and `geometry_mode` (`live` or `degraded`).
 - `ALLOWED_ORIGINS`: comma separated CORS origins, the local dev and gateway
   origins by default.
 

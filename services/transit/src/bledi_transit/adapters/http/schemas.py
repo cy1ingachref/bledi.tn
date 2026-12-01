@@ -12,6 +12,10 @@ class HealthResponse(BaseModel):
     seed_file: str
     stations_count: int
     lines_count: int
+    # "loaded" or "missing"; geometry_mode is "live" only with the road graph.
+    road_graph: str = "missing"
+    rail_graph: str = "missing"
+    geometry_mode: str = "degraded"
 
 
 class StationGeoJSON(BaseModel):

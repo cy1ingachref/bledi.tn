@@ -12,6 +12,7 @@ Real browser results against the local compose stack, not a fixture-only test.
 | Script | `e2e/route-qa.mjs` (Playwright, Chromium, headless) |
 | Local result | **13/13 passed** |
 | CI result | **13/13 passed** (`csp-browser` job, [run 46517676473](https://github.com/cy1ingachref/bledi.tn/actions/runs/46517676473)) |
+| Q1b result | **14/14 degraded** and **14/14 live geometry** (see [Q1b](#q1b--live-geometry-in-the-compose-stack)) |
 
 The stack was already running (`docker compose` services `web`, `transit`,
 `transit-routing`, `accounts`, `db` all healthy). The script never reads the
@@ -59,9 +60,13 @@ For completeness, the literal popular chip (`tunis-marine` -> `la-marsa`,
   `geometry_complete: false`, 1 gap.
 
 The recorded G01 is the passing, recorded case. The un-curated `La Marsa`
-place variant is a known geometry gap for Q2, is **not** asserted as passing,
-and is not counted in the 13/13. If the owner intends the chip itself to be
-the Q1 acceptance case, G01 should be treated as failing on that variant.
+place variant was a known geometry gap at Q1, was **not** asserted as passing,
+and was not counted in the 13/13.
+
+**Owner decision (Q1):** accept the recorded G01 (Marsa Plage stop) as the Q1
+case. Q1b then made the literal chip a first-class, geometry-aware QA case in
+both modes; its live-geometry result is recorded below. Nothing in the data was
+edited to make either case pass.
 
 ## Console errors
 
@@ -146,3 +151,136 @@ Gitignored, on the machine that ran the check:
   do not wait for the map and do not depend on it.
 - **Not run:** no case from the queue was skipped. No credentials, private
   hosts, or non-map third-party hosts were contacted.
+
+## Q1b — live geometry in the compose stack
+
+Owner decision: accept the recorded G01 (Marsa Plage stop) as the Q1 case; the
+La Marsa chip gap is real and demo-blocking. Hard rules kept: no fabricated
+data, no temp scripts, canonical results only, author Achref Ferjani
+<cy1ingachref@gmail.com>, merge only on green CI, stop before Q2.
+
+### 1. Root cause and the environment that recorded `tests/parity/`
+
+Confirmed, not assumed:
+
+- `services/transit/Dockerfile` copies `rail_graph.npz` but **not**
+  `road_graph.npz` (153 MB LFS object). `docker-compose.yml` sets no
+  `ROAD_GRAPH_PATH`. `Config.from_env()` therefore resolves the default
+  `/app/data/road_graph.npz`, `load_graph()` returns `None`, and
+  `GraphPathGeometry` runs with `_road is None`; road legs fall back to cached
+  geometry (never a fabricated straight line).
+- Transit startup log (compose container, degraded mode):
+
+  ```
+  WARNING:bledi.routing:road routing: no graph at /app/data/road_graph.npz; road legs fall back to straight lines. ...
+  INFO:bledi.routing:rail geometry: rail_graph.npz loaded in 0.0s (26179 nodes, 55352 edges)
+  ```
+
+  So the road graph was **not** loaded in the compose stack; the rail graph was.
+- `tests/parity/manifest.json` records `base_url: http://127.0.0.1:8000` at
+  2026-11-29T08:40:58Z. The only log of a process on that exact address,
+  `logs/backend-8000.log` (last written 2026-11-25T21:48Z), shows
+  `graph road_graph.npz loaded in 4.8s` — but it predates the recording by four
+  days and is a **different** local uvicorn process, so it is not proof of the
+  recording environment.
+- Direct replay of all 54 `corpus_golden` requests (comparing
+  `geometry_complete` + `gaps`, key order canonicalised): **52/54 matched a
+  no-graph container**, only 13/54 matched a graph-mounted container. The two
+  mismatches against the no-graph container (R03, R16) have an empty recorded
+  itinerary list and are unrelated to geometry flags. Conclusion:
+  **`tests/parity/` was recorded with the road graph NOT loaded (degraded
+  geometry mode)**; the rail graph was loaded.
+
+### 2. Opt-in live geometry, visible health and startup warning
+
+- New `docker-compose.geometry.yml` mounts `./data/road_graph.npz` read-only at
+  `/app/data/road_graph.npz` and sets `ROAD_GRAPH_PATH`. Start with
+  `docker compose -f docker-compose.yml -f docker-compose.geometry.yml up -d`.
+- `README.md` and `docs/quick-start.md` now document `git lfs pull` (plus
+  `scripts/check_lfs.py`) and the extra cost: ~153 MB on disk and ~530 MB
+  resident memory in the transit container, per the measured R0 baseline.
+- `GET /api/v1/health` gained `road_graph`, `rail_graph` (`loaded` / `missing`)
+  and `geometry_mode` (`live` / `degraded`). Verified live values:
+
+  | Mode | `road_graph` | `rail_graph` | `geometry_mode` |
+  |---|---|---|---|
+  | default compose | `missing` | `loaded` | `degraded` |
+  | with geometry override | `loaded` | `loaded` | `live` |
+
+- Startup now logs an explicit consolidated WARNING naming the missing graph
+  and the override command, in addition to the per-graph warning. Tested in the
+  running container; no WARNING is logged in live mode.
+- The image itself is unchanged apart from the service code; the default stack
+  remains degraded, so nothing starts requiring LFS.
+
+### 3. Geometry-aware `e2e/route-qa.mjs` — real runs
+
+The script reads `/api/v1/health` first (not a fixture) and records the mode in
+`results.json` / `summary.md`. R08 and the La Marsa chip assert
+`geometry-complete` only when `geometry_mode == "live"`; otherwise they assert
+the gap notice and that drawn segments correspond exactly to legs that really
+carry geometry (a gap leg is never drawn).
+
+| Run | Mode | Command | Result | Evidence |
+|---|---|---|---|---|
+| 2026-12-01T08:53:42Z | degraded (default compose) | `node e2e/route-qa.mjs http://127.0.0.1:8080 --out artifacts/qa/degraded` | **14/14 passed** | `artifacts/qa/degraded/{results.json,summary.md}` |
+| 2026-12-01T08:55:48Z | live (geometry override) | `node e2e/route-qa.mjs http://127.0.0.1:8080 --out artifacts/qa/live` | **14/14 passed** | `artifacts/qa/live/{results.json,summary.md}` |
+
+Both runs used Node v22.17.0, the local gateway `http://127.0.0.1:8080`, and
+baseline commit `13bd2c8` (the Q1b edits were uncommitted at run time).
+Selected case details:
+
+| Case | Degraded | Live |
+|---|---|---|
+| G01 Tunis Marine → Marsa Plage | `TGM · 1 h 01`; no notice; 17 drawn segments | unchanged: `TGM · 1 h 01`; no notice; 17 drawn segments |
+| R08 Tunis Ville → Sfax | `Louage · 2 h 55`; notice; 3 gaps; 0 route / 0 walk segments | `Louage · 3 h 25`; **geometry complete**; 3 route + 2 walk segments, no notice |
+| La Marsa chip (`popular-trip` #0) | `TGM · 1 h 18`; notice; 2 walk gaps (416 m at Tunis Marine, 846 m at destination); 18 cached route + 1 cached walk segment, none for the gaps | `TGM · 1 h 24`; **geometry complete**, 0 gaps; 20 route + 3 walk segments, no notice |
+
+The live R08 duration change (2 h 55 → 3 h 25) comes from real road routing
+distances, not from a fixture. Artefacts are gitignored screenshots under the
+two `artifacts/qa/` subdirectories.
+
+### 4. La Marsa chip with live geometry — no residual defect
+
+The two degraded walk gaps are resolved by the foot graph, with real polylines
+from the API (live response, `max_itineraries=6`):
+
+| Walk leg | Degraded | Live |
+|---|---|---|
+| `36.7997,10.1882` → `36.8002,10.19283` (Tunis Marine) | gap, 416 m straight, `no_cached_geometry` | 9 points, 649 m routed, endpoints exactly at the two coordinates |
+| `36.8830424,10.333452` → `36.8822,10.3240` (destination) | gap, 846 m straight, `no_cached_geometry` | 8 points, 1080 m routed, endpoints exactly at the two coordinates |
+
+The third walk leg (111 m between two stops) already had cached geometry in
+both modes. The selected live itinerary reports `geometry_complete: true` and
+`gaps: []`. **There is no walk-leg gap left to diagnose and no data defect to
+report**; snapping cutoff and foot-graph connectivity were sufficient for these
+two endpoints. No data file was changed.
+
+### 5. Parity corpus tag
+
+`tests/parity/manifest.json` now carries
+`"geometry": {"mode": "degraded", "road_graph": "missing", "rail_graph":
+"loaded"}`, based on the replay evidence in §1. `scripts/record_parity_corpus.py`
+reads the real `/api/v1/health` fields at recording time (and refuses to record
+when they are absent) instead of guessing the mode.
+
+**The corpus was not re-recorded**: that needs the owner's agreement, because it
+would change every recorded payload and the Rust parity baseline. A real run of
+`scripts/compare_parity.py` against the live service
+(`artifacts/qa/parity-compare-live.json`) reports the expected new diff
+`C01_health: body.road_graph / rail_graph / geometry_mode missing on one side`
+alongside older drift from fields added since R0 (notably
+`body.itineraries[].estimated`). Tagging metadata does not rewrite any recorded
+request or response.
+
+### CI and process
+
+`.github/workflows/e2e.yml` is deliberately unchanged: it starts the base
+compose stack, so CI stays in `degraded` mode and asserts the honest gap notice.
+Its checkout already uses `lfs: true`, so switching CI to live geometry is a
+one-line override change if the owner asks for it. No commit, push or merge was
+made; merge remains conditional on green CI. No data file was edited, and no
+temporary scripts were created — all reproduction used committed scripts,
+`docker compose`, and direct API/browser calls.
+
+**STOP: awaiting owner decision before Q2.**

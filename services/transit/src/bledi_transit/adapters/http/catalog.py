@@ -5,7 +5,7 @@ from typing import Any
 from fastapi import APIRouter, Query
 from fastapi.responses import JSONResponse
 
-from bledi_transit.adapters.http.deps import CatalogDep
+from bledi_transit.adapters.http.deps import CatalogDep, ServicesDep
 from bledi_transit.adapters.http.schemas import (
     CityListResponse,
     HealthResponse,
@@ -21,9 +21,17 @@ router = APIRouter(prefix="/api/v1")
 
 
 @router.get("/health", tags=["System"])
-def health(catalog: CatalogDep) -> HealthResponse:
-    net = catalog.network
-    return HealthResponse(seed_file=net.seed_name, stations_count=len(net.stations), lines_count=len(net.lines))
+def health(services: ServicesDep) -> HealthResponse:
+    net = services.catalog.network
+    geom = services.geometry
+    return HealthResponse(
+        seed_file=net.seed_name,
+        stations_count=len(net.stations),
+        lines_count=len(net.lines),
+        road_graph="loaded" if geom.road_loaded else "missing",
+        rail_graph="loaded" if geom.rail_loaded else "missing",
+        geometry_mode="live" if geom.road_loaded else "degraded",
+    )
 
 
 @router.get("/", tags=["System"])

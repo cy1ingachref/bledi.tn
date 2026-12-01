@@ -18,7 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from bledi_transit.adapters.graphs.path_geometry import GraphPathGeometry
 from bledi_transit.adapters.http import catalog as catalog_routes
 from bledi_transit.adapters.http import routing as routing_routes
-from bledi_transit.adapters.http.deps import Services
+from bledi_transit.adapters.http.deps import GeometryStatus, Services
 from bledi_transit.adapters.http.errors import install_error_handlers
 from bledi_transit.adapters.http.rate_limit import install_rate_limit
 from bledi_transit.adapters.nominatim import NominatimGeocoder, contact_from_env
@@ -66,27 +66,56 @@ class Config:
         )
 
 
-def build_router(config: Config, data: SeedFileNetwork, network: Network, **options: Any) -> Router:
+def build_router(
+    config: Config,
+    data: SeedFileNetwork,
+    network: Network,
+    *,
+    paths: GraphPathGeometry | None = None,
+    **options: Any,
+) -> Router:
     return Router(
         network.station_by_id,
         network.lines,
         segments=network.segments,
         walk_segments=data.walk_segments(),
         taxi_segments=data.taxi_segments(),
-        paths=GraphPathGeometry.load(config.road_graph, config.rail_graph),
+        paths=paths or GraphPathGeometry.load(config.road_graph, config.rail_graph),
         louage_stations=network.louage_stations,
         **options,
     )
 
 
+def _warn_missing_graphs(config: Config, geometry: GeometryStatus) -> None:
+    missing = []
+    if not geometry.road_loaded:
+        missing.append(f"road graph {config.road_graph}")
+    if not geometry.rail_loaded:
+        missing.append(f"rail graph {config.rail_graph}")
+    if missing:
+        logging.getLogger("bledi.routing").warning(
+            "geometry degraded: missing %s; legs fall back to cached geometry. "
+            "For live geometry, pull the LFS object (git lfs pull) and start with "
+            "docker compose -f docker-compose.yml -f docker-compose.geometry.yml up -d transit",
+            " and ".join(missing),
+        )
+
+
 def build_services(config: Config) -> Services:
     data = SeedFileNetwork(config.data_dir)
     network = data.load()
-    router = build_router(config, data, network)
+    paths = GraphPathGeometry.load(config.road_graph, config.rail_graph)
+    router = build_router(config, data, network, paths=paths)
+    geometry = GeometryStatus(
+        road_loaded=paths.road_loaded,
+        rail_loaded=paths.rail_loaded,
+    )
+    _warn_missing_graphs(config, geometry)
     return Services(
         catalog=Catalog(network, data, paths=router.paths),
         router=router,
         geocoder=NominatimGeocoder(contact=config.geocode_contact),
+        geometry=geometry,
     )
 
 

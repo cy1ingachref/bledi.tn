@@ -3,8 +3,9 @@
  *
  * Covers the recorded cases from the P0/P0b review, not invented fixtures:
  *   - G01 Tunis Marine -> Marsa Plage: TGM option, complete geometry;
- *   - R08 Tunis Ville -> Sfax: Louage option, geometry notice, no straight
- *     line and no raw line ids;
+ *   - R08 Tunis Ville -> Sfax: Louage option, complete geometry when the road
+ *     graph is loaded, otherwise the honest gap notice and no straight line;
+ *   - the La Marsa popular chip: same geometry-mode-dependent assertion;
  *   - viewports 1280 / 375 / 320, Arabic RTL, keyboard-only planning;
  *   - failure states through request interception: 500, timeout, offline,
  *     empty, malformed JSON, and a slow network with the progress message.
@@ -12,6 +13,10 @@
  * The stack has to be running (docker compose up -d, gateway on :8080). The
  * script only talks to BASE and the map hosts the app already loads. It never
  * plans against the fixtures: the assertions come from the live response.
+ * It reads /api/v1/health first: with geometry_mode "live" (road graph loaded)
+ * R08 and the La Marsa chip must be geometry-complete; in "degraded" mode the
+ * gap notice is asserted instead. Both modes are legitimate; a wrong claim is
+ * not.
  *
  * Usage: node e2e/route-qa.mjs [base url] [--out DIR] [--skip-timeout]
  *   npm run e2e:stack -- [base url]     (from apps/web-react)
@@ -79,6 +84,80 @@ function gitSha() {
   } catch {
     return "unknown";
   }
+}
+
+/** Live health, not a fixture: the road graph decides which assertion is honest. */
+async function readHealth() {
+  const res = await fetch(`${BASE}/api/v1/health`, { signal: AbortSignal.timeout(15000) });
+  check(res.ok, `health endpoint returned HTTP ${res.status}`);
+  const d = await res.json();
+  check(
+    typeof d.geometry_mode === "string" && typeof d.road_graph === "string",
+    `health response has no geometry fields: ${JSON.stringify(d)}`,
+  );
+  return {
+    road_graph: d.road_graph,
+    rail_graph: d.rail_graph,
+    geometry_mode: d.geometry_mode,
+    live: d.geometry_mode === "live" && d.road_graph === "loaded",
+  };
+}
+
+/** Capture the real plan response that the UI is about to render. */
+async function capturePlan(page, trigger) {
+  const pending = page.waitForResponse(
+    (r) => r.url().includes("/api/v1/route/plan") && r.request().method() === "GET",
+    { timeout: 60000 },
+  );
+  await trigger();
+  const response = await pending;
+  check(response.status() === 200, `plan returned HTTP ${response.status()}`);
+  return response.json();
+}
+
+function firstItinerary(plan) {
+  check(Array.isArray(plan.itineraries) && plan.itineraries.length > 0, "plan has no itineraries");
+  return plan.itineraries[0];
+}
+
+/**
+ * R08 and the chip: complete geometry only with the road graph; otherwise the
+ * gap notice is the correct, honest expectation.
+ */
+async function assertGeometryMode(page, plan, { live, label }) {
+  const it = firstItinerary(plan);
+  const notice = await page.locator('[data-testid="geometry-notice"]').count();
+  if (live) {
+    check(
+      it.geometry_complete === true,
+      `${label}: geometry_complete false despite the loaded road graph; gaps: ${JSON.stringify(it.gaps)}`,
+    );
+    check(notice === 0, `${label}: gap notice shown although geometry is complete`);
+    const routeFeats = await sourceFeatures(page, "route", 1);
+    const walkFeats = await sourceFeatures(page, "walks", 0);
+    check(routeFeats + walkFeats > 0, `${label}: no route or walk segments drawn`);
+    return `live geometry complete; ${routeFeats} route + ${walkFeats} walk segments`;
+  }
+  check(it.geometry_complete === false, `${label}: geometry_complete true in degraded mode`);
+  check(notice === 1, `${label}: gap notice missing in degraded mode`);
+  const routeFeats = await sourceFeatures(page, "route");
+  const walkFeats = await sourceFeatures(page, "walks");
+  // Cached geometry is still real for the legs that have it (the chip draws 18
+  // real segments in degraded mode). A gap leg never gets a drawn segment.
+  const legs = Array.isArray(it.legs) ? it.legs : [];
+  const geomLegs = legs.filter(
+    (l) => Array.isArray(l.geometry) && l.geometry.length >= 2,
+  ).length;
+  const walkGeom = legs.filter(
+    (l) => l.type === "walk" && Array.isArray(l.geometry) && l.geometry.length >= 2,
+  ).length;
+  // The map draws every geometry-bearing leg in "route" and repeats walk legs
+  // in "walks"; a gap leg has no geometry and must never be drawn.
+  check(
+    routeFeats === geomLegs && walkFeats === walkGeom,
+    `${label}: drew ${routeFeats}+${walkFeats} segments but the plan has ${geomLegs} geometry legs (${walkGeom} walks); gaps: ${JSON.stringify(it.gaps)}`,
+  );
+  return `degraded notice; ${it.gaps.length} gap(s); ${routeFeats} cached route + ${walkFeats} cached walk segments, none for gaps`;
 }
 
 async function openApp(browser, viewport) {
@@ -215,6 +294,17 @@ async function sourceFeatures(page, id, min = 0) {
   }, id);
 }
 
+let HEALTH;
+try {
+  HEALTH = await readHealth();
+} catch (e) {
+  console.error(`route-qa: cannot read geometry status from health: ${e.message}`);
+  process.exit(2);
+}
+console.log(
+  `Geometry mode: ${HEALTH.geometry_mode} (road_graph=${HEALTH.road_graph}, rail_graph=${HEALTH.rail_graph})`,
+);
+
 const browser = await chromium.launch({ headless: true });
 await mkdir(OUT, { recursive: true });
 
@@ -228,15 +318,17 @@ try {
       "tgm",
     ],
     [
-      "R08 Tunis Ville to Sfax (Louage, geometry gap, no straight line)",
+      "R08 Tunis Ville to Sfax (Louage, geometry per health mode)",
       { query: "Tunis", name: "Tunis Ville" },
       { query: "Sfax", name: "Sfax" },
       "louaj",
     ],
   ]) {
     await runCase(name, { width: 1280, height: 900 }, async ({ page, snap }) => {
-      await pickPlace(page, "Départ", from.query, { name: from.name, station: true });
-      await pickPlace(page, "Arrivée", to.query, { name: to.name, station: true });
+      const plan = await capturePlan(page, async () => {
+        await pickPlace(page, "Départ", from.query, { name: from.name, station: true });
+        await pickPlace(page, "Arrivée", to.query, { name: to.name, station: true });
+      });
       await waitState(page, "ok");
 
       const route = await selectedRoute(page);
@@ -255,6 +347,10 @@ try {
         check(!/Métro/i.test(route.text), `TGM option is labelled Métro: "${route.text}"`);
         check(/Prenez le TGM/.test(steps), "steps do not say 'Prenez le TGM'");
         check(
+          firstItinerary(plan).geometry_complete === true,
+          `G01 geometry_complete false; gaps: ${JSON.stringify(firstItinerary(plan).gaps)}`,
+        );
+        check(
           (await page.locator('[data-testid="geometry-notice"]').count()) === 0,
           "geometry notice shown for a complete route",
         );
@@ -267,18 +363,27 @@ try {
       check(/^Louage\b/.test(route.text), `card label "${route.text}" does not start with Louage`);
       check(/Prenez le louage/.test(steps), "steps do not say 'Prenez le louage'");
       check(/Sfax - Gare Routière/.test(steps), "steps do not name Sfax - Gare Routière");
-      check(
-        (await page.locator('[data-testid="geometry-notice"]').count()) === 1,
-        "geometry notice missing for a route with gaps",
-      );
-      const routeFeats = await sourceFeatures(page, "route");
-      const walkFeats = await sourceFeatures(page, "walks");
-      check(routeFeats === 0, `route source has ${routeFeats} segments, expected none (no straight line)`);
-      check(walkFeats === 0, `walk source has ${walkFeats} segments, expected none`);
-      await snap("louage-gap");
-      return `${route.text}; notice shown; 0 route and 0 walk segments`;
+      const geometry = await assertGeometryMode(page, plan, { live: HEALTH.live, label: "R08" });
+      await snap(HEALTH.live ? "louage-live" : "louage-gap");
+      return `${route.text}; ${geometry}`;
     });
   }
+
+  // --- The literal popular chip: the Q1 case the owner accepted --------------
+  await runCase(
+    "La Marsa chip (Tunis Marine to La Marsa, geometry per health mode)",
+    { width: 1280, height: 900 },
+    async ({ page, snap }) => {
+      const plan = await capturePlan(page, () => clickPopular(page, 0));
+      await waitState(page, "ok");
+      const route = await selectedRoute(page);
+      check(route.count === 1, `expected one selected route option, got ${route.count}`);
+      const it = firstItinerary(plan);
+      const geometry = await assertGeometryMode(page, plan, { live: HEALTH.live, label: "La Marsa chip" });
+      await snap(HEALTH.live ? "la-marsa-live" : "la-marsa-gap");
+      return `${route.text}; ${geometry}; ${it.gaps.length} gap(s)`;
+    },
+  );
 
   // --- Viewports ------------------------------------------------------------
   for (const viewport of [
@@ -512,6 +617,7 @@ const report = {
   commit: gitSha(),
   startedAt: stamp,
   node: process.version,
+  geometry: HEALTH,
   cases: results,
 };
 await writeFile(join(OUT, "results.json"), JSON.stringify(report, null, 2) + "\n");
@@ -523,6 +629,7 @@ await writeFile(
     `- Base: ${BASE}`,
     `- Commit: ${report.commit}`,
     `- Node: ${report.node}`,
+    `- Geometry: ${HEALTH.geometry_mode} (road_graph=${HEALTH.road_graph}, rail_graph=${HEALTH.rail_graph})`,
     `- Result: ${results.length - failed.length}/${results.length} passed`,
     "",
     "| Case | Result | Detail | Screenshot |",
