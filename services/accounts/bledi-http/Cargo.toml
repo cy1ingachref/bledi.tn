@@ -21,4 +21,4 @@ uuid = { workspace = true }
 bledi-application = { path = "../bledi-application", features = ["testing"] }
 http-body-util = "0.1"
 tokio = { workspace = true }
-tower = { version = "0.4", features = ["util"] }
+tower = { version = "0.5", features = ["util"] }
