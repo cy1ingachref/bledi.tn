@@ -33,14 +33,36 @@ def test_record_and_compare_self_zero_diffs():
         def fake(url):
             return (200, b'{"ok": true, "n": 1.0}')
 
-        m = rec.record("http://example", d, requests=reqs, fetcher=fake)
+        geometry = {"mode": "degraded", "road_graph": "missing", "rail_graph": "loaded"}
+        m = rec.record("http://example", d, requests=reqs, fetcher=fake, geometry=geometry)
         assert m["request_count"] == 3
         entries, manifest = cmp.load_corpus(d)
         assert len(entries) == 3 and manifest["base_url"] == "http://example"
+        assert manifest["geometry"] == geometry  # no network, no guessed mode
         replayed = cmp.replay("http://example", entries, fetcher=fake)
         result = cmp.compare_corpora(entries, replayed, 1e-6)
         assert result["identical"] == 3
         assert result["accepted_diff"] == 0 and result["regressions"] == 0
+
+
+def test_geometry_status_reads_real_health_fields():
+    def fake(url):
+        assert url == "http://example/api/v1/health"
+        return (200, json.dumps({"geometry_mode": "live", "road_graph": "loaded",
+                                 "rail_graph": "loaded"}).encode())
+    assert rec.geometry_status("http://example", fetcher=fake) == {
+        "mode": "live", "road_graph": "loaded", "rail_graph": "loaded"}
+
+
+def test_geometry_status_refuses_old_health_shape():
+    def fake(url):
+        return (200, b'{"status": "ok"}')
+    try:
+        rec.geometry_status("http://example", fetcher=fake)
+    except rec.RecordError:
+        pass
+    else:
+        raise AssertionError("recorder must not guess the geometry mode")
 
 
 def test_float_tolerance_explicit():
