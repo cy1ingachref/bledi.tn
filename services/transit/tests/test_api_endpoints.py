@@ -10,9 +10,11 @@ guarantee, exactly as a client sees them.
 from __future__ import annotations
 
 import unittest
+from dataclasses import replace
 
 from support import client, services
 
+from bledi_transit.adapters.http.catalog import health
 from bledi_transit.domain.modes import canonical_mode
 
 TUNIS_A = (36.7961, 10.18055)
@@ -45,7 +47,22 @@ class PlanEndpointTests(unittest.TestCase):
         self.assertEqual(d["road_graph"], "loaded" if geom.road_loaded else "missing")
         self.assertEqual(d["rail_graph"], "loaded" if geom.rail_loaded else "missing")
         self.assertEqual(d["geometry_mode"], "live" if geom.road_loaded else "degraded")
-        self.assertEqual(d["foot_overlay"], "loaded" if geom.foot_overlay_loaded else "missing")
+        self.assertEqual(d["foot_overlay"], "loaded" if geom.foot_overlay_built else "missing")
+
+    def test_foot_overlay_health_waits_for_the_build(self):
+        """A shipped file alone is not enough: health tracks the built graph."""
+        current = services()
+        self.assertTrue(current.geometry.foot_overlay_loaded)  # the file is present
+        ready = replace(
+            current,
+            geometry=replace(current.geometry, foot_overlay_built=True),
+        )
+        waiting = replace(
+            current,
+            geometry=replace(current.geometry, foot_overlay_built=False),
+        )
+        self.assertEqual(health(ready).foot_overlay, "loaded")
+        self.assertEqual(health(waiting).foot_overlay, "missing")
 
     def test_plan_envelope(self):
         r = self.c.get(plan_url())

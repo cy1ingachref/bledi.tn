@@ -31,7 +31,7 @@ def health(services: ServicesDep) -> HealthResponse:
         road_graph="loaded" if geom.road_loaded else "missing",
         rail_graph="loaded" if geom.rail_loaded else "missing",
         geometry_mode="live" if geom.road_loaded else "degraded",
-        foot_overlay="loaded" if geom.foot_overlay_loaded else "missing",
+        foot_overlay="loaded" if geom.foot_overlay_built else "missing",
     )
 
 

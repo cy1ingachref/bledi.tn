@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import logging
 import os
+import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -15,6 +16,7 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
+from bledi_transit.adapters.graphs.overlay_foot import preload_overlay_foot
 from bledi_transit.adapters.graphs.path_geometry import GraphPathGeometry
 from bledi_transit.adapters.http import catalog as catalog_routes
 from bledi_transit.adapters.http import routing as routing_routes
@@ -28,6 +30,7 @@ from bledi_transit.application.network import Network
 from bledi_transit.application.routing.router import Router
 
 REPO_DATA_DIR = Path(__file__).resolve().parents[4] / "data"
+log = logging.getLogger("bledi.routing")
 
 # 8080 is the Flutter web dev server, 5173 the Vite dev server.
 DEFAULT_ORIGINS = (
@@ -86,6 +89,19 @@ def build_router(
     )
 
 
+def _preload_foot_overlay(paths: GraphPathGeometry) -> bool:
+    """Warm the main-road foot graph at startup; never block on a broken overlay."""
+    overlay_path = paths.overlay_path
+    if overlay_path is None:
+        return False
+    started = time.perf_counter()
+    built = preload_overlay_foot(overlay_path)
+    if built:
+        log.info("overlay foot graph preloaded from %s in %.2fs",
+                 overlay_path.name, time.perf_counter() - started)
+    return built
+
+
 def _warn_missing_graphs(config: Config, geometry: GeometryStatus) -> None:
     missing = []
     if not geometry.road_loaded:
@@ -105,11 +121,13 @@ def build_services(config: Config) -> Services:
     data = SeedFileNetwork(config.data_dir)
     network = data.load()
     paths = GraphPathGeometry.load(config.road_graph, config.rail_graph)
+    foot_overlay_built = _preload_foot_overlay(paths)
     router = build_router(config, data, network, paths=paths)
     geometry = GeometryStatus(
         road_loaded=paths.road_loaded,
         rail_loaded=paths.rail_loaded,
         foot_overlay_loaded=paths.foot_overlay_loaded,
+        foot_overlay_built=foot_overlay_built,
     )
     _warn_missing_graphs(config, geometry)
     return Services(

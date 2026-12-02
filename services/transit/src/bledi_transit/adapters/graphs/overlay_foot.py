@@ -1,11 +1,13 @@
-"""Pedestrian paths from the shipped road overlay when the road graph is absent.
+"""Pedestrian paths from the shipped main-road overlay when the road graph is absent.
 
 The 153 MB OSM road graph is opt-in. The transit image already contains the
-smaller ``map_roads.geojson`` overlay, which carries real street centre lines.
-This adapter indexes those lines as a lightweight undirected foot graph so an
-access/egress walk (whose endpoints are not stations) can follow real streets
-instead of falling back to a straight line. It never invents geometry: a pair
-with no nearby connected street returns None and is reported as a gap.
+smaller ``map_roads.geojson`` overlay, which carries main-road centre lines:
+motorway, trunk, primary, secondary and tertiary ways and their links, with no
+residential streets or footways. This adapter indexes those lines as a
+lightweight undirected foot graph so an access/egress walk (whose endpoints are
+not stations) can follow the main-road overlay instead of falling back to a
+straight line. It never invents geometry: a pair with no nearby connected road
+returns None and is reported as a gap.
 
 Only ``foot`` is served here. Car/taxi legs and ride legs still require the full
 road graph, so degraded mode remains degraded.
@@ -13,6 +15,7 @@ road graph, so degraded mode remains degraded.
 from __future__ import annotations
 
 import json
+import logging
 import threading
 from pathlib import Path
 from typing import Any
@@ -29,6 +32,7 @@ WALK_SPEED_MPS = 1.4
 
 _CACHE: dict[str, Graph | None] = {}
 _LOCK = threading.Lock()
+log = logging.getLogger("bledi.routing")
 
 
 def _build(path: Path) -> Graph | None:
@@ -97,12 +101,28 @@ def _graph(path: Path) -> Graph | None:
         return _CACHE[key]
 
 
+def preload_overlay_foot(path: Path | None) -> bool:
+    """Build the main-road overlay graph now, before the first walking request.
+
+    Returns True only when the graph was built (or was already cached). A
+    missing or unreadable overlay returns False so /health can stay honest and
+    the service can continue in degraded mode.
+    """
+    if path is None or not path.is_file():
+        return False
+    try:
+        return _graph(path) is not None
+    except Exception as exc:  # malformed overlay must not stop startup
+        log.warning("could not preload overlay foot graph from %s: %s", path, exc)
+        return False
+
+
 def overlay_foot_route(
     path: Path,
     a_lat: float, a_lon: float, b_lat: float, b_lon: float,
     *, max_snap_m: float = 250.0,
 ) -> RoadRoute | None:
-    """Real street path between two points, or None when none is connected."""
+    """Main-road overlay path between two points, or None when none is connected."""
     graph = _graph(path)
     if graph is None:
         return None

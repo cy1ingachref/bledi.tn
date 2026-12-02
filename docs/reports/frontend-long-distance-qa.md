@@ -242,8 +242,8 @@ two `artifacts/qa/` subdirectories.
 
 ### 4. La Marsa chip with live geometry — no residual defect
 
-The two degraded walk gaps are resolved by the foot graph, with real polylines
-from the API (live response, `max_itineraries=6`):
+The two degraded walk gaps are resolved by the foot graph, with polylines from
+the main-road overlay returned by the API (live response, `max_itineraries=6`):
 
 | Walk leg | Degraded | Live |
 |---|---|---|
@@ -310,7 +310,7 @@ and 846 m (Marsa Plage → `36.8822,10.3240`).
 - `adapters/graphs/overlay_foot.py` (new) indexes the shipped
   `data/map_roads.geojson` as a lightweight undirected **foot** graph using the
   existing snapping/A* and `road_route` code. It excludes motorway/trunk ways,
-  snaps within 250 m, and returns `None` when no connected street exists — no
+  snaps within 250 m, and returns `None` when no connected main road exists — no
   geometry is invented.
 - `GraphPathGeometry.road()` uses this overlay only for `mode == "foot"` and
   only when the full road graph is absent. Car/taxi and ride legs are unchanged;
@@ -323,8 +323,9 @@ and 846 m (Marsa Plage → `36.8822,10.3240`).
 
 ### Verified results
 
-- Real overlay graph from the shipped file: 36,635 LineStrings → 631,606 nodes
-  and 1,310,772 directed edges. It routed both former gaps on real streets:
+- Main-road overlay graph from the shipped file: 36,635 LineStrings → 631,606
+  nodes and 1,310,772 directed edges. It routed both former gaps on the
+  main-road overlay:
   7 points / 555.8 m (snap 46.9 m + 81.3 m) and 14 points / 1327.6 m
   (snap 15.8 m + 56.3 m).
 - Transit suite: **310 passed** (3 new overlay tests, including one using the

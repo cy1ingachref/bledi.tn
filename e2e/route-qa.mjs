@@ -17,7 +17,7 @@
  * R08 and the La Marsa chip must be geometry-complete. In "degraded" mode both
  * keep the honest gap notice for ride legs that need the full road graph, but
  * when foot_overlay is "loaded" the chip must have no WALK gaps and must draw
- * real walk segments from the shipped street overlay. A wrong claim is never
+ * walk segments from the shipped main-road overlay. A wrong claim is never
  * asserted.
  *
  * Usage: node e2e/route-qa.mjs [base url] [--out DIR] [--skip-timeout]
@@ -389,8 +389,8 @@ try {
       });
       let walkDetail = "";
       if (!HEALTH.live && HEALTH.foot_overlay) {
-        // Q2: the chip's access/egress walks must follow real streets even in
-        // degraded mode. A remaining long RIDE gap is reported honestly by the
+        // Q2: the chip's access/egress walks must follow the main-road overlay
+        // even in degraded mode. A remaining long RIDE gap is reported by the
         // notice; it is not a walk defect.
         const walkGaps = it.gaps.filter((g) => g.type === "walk");
         check(walkGaps.length === 0,
