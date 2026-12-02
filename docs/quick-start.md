@@ -13,10 +13,11 @@ Open `http://localhost:8080`. The web gateway serves the app and sends
 
 The default stack is in **degraded geometry mode**: `data/road_graph.npz` is a
 153 MB Git LFS object and is not copied into the transit image, so ride/taxi
-legs use cached geometry. Pedestrian legs still follow real streets from the
-shipped `data/map_roads.geojson`; `/api/v1/health` reports
-`foot_overlay: "loaded"` alongside `road_graph: "missing"` and
-`geometry_mode: "degraded"`. Startup logs a WARNING naming the missing graph.
+legs use cached geometry. Pedestrian legs still follow the main-road overlay
+from the shipped `data/map_roads.geojson`; `/api/v1/health` reports
+`foot_overlay: "loaded"` once that overlay graph is built at startup, alongside
+`road_graph: "missing"` and `geometry_mode: "degraded"`. Startup logs a WARNING
+naming the missing graph.
 For live geometry, pull the object (`git lfs pull`; verify with
 `python scripts/check_lfs.py`) and add the compose override:
 

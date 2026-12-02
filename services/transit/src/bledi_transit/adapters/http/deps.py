@@ -16,6 +16,8 @@ class GeometryStatus:
     road_loaded: bool
     rail_loaded: bool
     foot_overlay_loaded: bool
+    # True only after the overlay graph has actually been built at startup.
+    foot_overlay_built: bool = False
 
 
 @dataclass(frozen=True)

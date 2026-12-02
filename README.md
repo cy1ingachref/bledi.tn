@@ -24,8 +24,9 @@ and the services stay on the compose network. See
 The default compose stack runs in **degraded geometry mode**: the transit image
 does not copy `data/road_graph.npz` (a 153 MB Git LFS object), so ride/taxi legs
 fall back to cached geometry and `/api/v1/health` reports
-`geometry_mode: "degraded"`. Pedestrian legs still follow real streets from the
-shipped `data/map_roads.geojson` (`foot_overlay: "loaded"`). To enable live road
+`geometry_mode: "degraded"`. Pedestrian legs still follow the main-road overlay
+from the shipped `data/map_roads.geojson` (`foot_overlay: "loaded"` once its foot
+graph has been built at startup). To enable live road
 geometry, pull the LFS object (`git lfs pull`, checked by
 `python scripts/check_lfs.py`) and start with:
 

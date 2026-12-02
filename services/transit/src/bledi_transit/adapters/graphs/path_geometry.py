@@ -29,6 +29,10 @@ class GraphPathGeometry:
         return self._rail is not None
 
     @property
+    def overlay_path(self) -> Path | None:
+        return self._overlay_path
+
+    @property
     def foot_overlay_loaded(self) -> bool:
         return self._overlay_path is not None and self._overlay_path.is_file()
 
