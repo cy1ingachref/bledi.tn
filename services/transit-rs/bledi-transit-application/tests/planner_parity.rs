@@ -98,6 +98,7 @@ fn planner_presentation_matches_fixture_metadata_for_sample_pairs() {
     .unwrap();
     let pairs = golden["pairs"].as_array().unwrap();
     let cases = fx["cases"].as_array().unwrap();
+    assert_eq!(cases.len(), pairs.len(), "planner fixture coverage");
     let mut matched = 0usize;
     for (pair, case) in pairs.iter().zip(cases) {
         let a = &pair["from"];
@@ -140,4 +141,11 @@ fn planner_presentation_matches_fixture_metadata_for_sample_pairs() {
     // Recording, not silently accepting: any unmatched case is listed in
     // docs/decisions/0004-rust-migration.md with its reason for owner approval.
     assert!(matched > 0);
+    if std::env::var("BLEDI_REQUIRE_PARITY").as_deref() == Ok("1") {
+        assert_eq!(
+            matched,
+            pairs.len(),
+            "unaccepted Rust presentation differences"
+        );
+    }
 }
