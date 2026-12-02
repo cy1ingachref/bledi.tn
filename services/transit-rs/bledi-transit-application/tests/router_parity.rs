@@ -78,6 +78,7 @@ fn core_paths_match_python_by_station_and_line() {
         "walk_only",
     ] {
         let cases = fixture(strategy);
+        assert_eq!(cases.len(), pairs.len(), "fixture coverage: {strategy}");
         let mut identical = 0usize;
         let mut diffs = 0usize;
         for (pair, case) in pairs.iter().zip(cases.iter()) {
@@ -166,5 +167,8 @@ fn core_paths_match_python_by_station_and_line() {
             "R3B_PARITY {strategy}: identical={identical} diff={diffs} of {}",
             cases.len()
         );
+        if std::env::var("BLEDI_REQUIRE_PARITY").as_deref() == Ok("1") {
+            assert_eq!(diffs, 0, "unaccepted Rust path differences for {strategy}");
+        }
     }
 }
