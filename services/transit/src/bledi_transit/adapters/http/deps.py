@@ -15,6 +15,7 @@ from bledi_transit.application.routing.router import Router
 class GeometryStatus:
     road_loaded: bool
     rail_loaded: bool
+    foot_overlay_loaded: bool
 
 
 @dataclass(frozen=True)

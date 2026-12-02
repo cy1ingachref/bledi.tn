@@ -14,9 +14,11 @@
  * script only talks to BASE and the map hosts the app already loads. It never
  * plans against the fixtures: the assertions come from the live response.
  * It reads /api/v1/health first: with geometry_mode "live" (road graph loaded)
- * R08 and the La Marsa chip must be geometry-complete; in "degraded" mode the
- * gap notice is asserted instead. Both modes are legitimate; a wrong claim is
- * not.
+ * R08 and the La Marsa chip must be geometry-complete. In "degraded" mode both
+ * keep the honest gap notice for ride legs that need the full road graph, but
+ * when foot_overlay is "loaded" the chip must have no WALK gaps and must draw
+ * real walk segments from the shipped street overlay. A wrong claim is never
+ * asserted.
  *
  * Usage: node e2e/route-qa.mjs [base url] [--out DIR] [--skip-timeout]
  *   npm run e2e:stack -- [base url]     (from apps/web-react)
@@ -99,6 +101,7 @@ async function readHealth() {
     road_graph: d.road_graph,
     rail_graph: d.rail_graph,
     geometry_mode: d.geometry_mode,
+    foot_overlay: d.foot_overlay === "loaded",
     live: d.geometry_mode === "live" && d.road_graph === "loaded",
   };
 }
@@ -121,22 +124,22 @@ function firstItinerary(plan) {
 }
 
 /**
- * R08 and the chip: complete geometry only with the road graph; otherwise the
- * gap notice is the correct, honest expectation.
+ * R08 needs the road graph; the chip also succeeds with the street overlay.
+ * `complete` is decided by the caller from real health fields, never guessed.
  */
-async function assertGeometryMode(page, plan, { live, label }) {
+async function assertGeometryMode(page, plan, { complete, label }) {
   const it = firstItinerary(plan);
   const notice = await page.locator('[data-testid="geometry-notice"]').count();
-  if (live) {
+  if (complete) {
     check(
       it.geometry_complete === true,
-      `${label}: geometry_complete false despite the loaded road graph; gaps: ${JSON.stringify(it.gaps)}`,
+      `${label}: geometry_complete false despite the expected complete mode; gaps: ${JSON.stringify(it.gaps)}`,
     );
     check(notice === 0, `${label}: gap notice shown although geometry is complete`);
     const routeFeats = await sourceFeatures(page, "route", 1);
     const walkFeats = await sourceFeatures(page, "walks", 0);
     check(routeFeats + walkFeats > 0, `${label}: no route or walk segments drawn`);
-    return `live geometry complete; ${routeFeats} route + ${walkFeats} walk segments`;
+    return `geometry complete; ${routeFeats} route + ${walkFeats} walk segments`;
   }
   check(it.geometry_complete === false, `${label}: geometry_complete true in degraded mode`);
   check(notice === 1, `${label}: gap notice missing in degraded mode`);
@@ -283,7 +286,9 @@ async function sourceFeatures(page, id, min = 0) {
       return n >= min;
     },
     { id, min },
-    { timeout: min > 0 ? 90000 : 15000 },
+    // The MapLibre style can take ~20 s on a fresh context; wait for the
+    // source itself as well as for its features.
+    { timeout: 90000 },
   );
   return page.evaluate((id) => {
     const src = window.__map?.getSource(id);
@@ -363,7 +368,7 @@ try {
       check(/^Louage\b/.test(route.text), `card label "${route.text}" does not start with Louage`);
       check(/Prenez le louage/.test(steps), "steps do not say 'Prenez le louage'");
       check(/Sfax - Gare Routière/.test(steps), "steps do not name Sfax - Gare Routière");
-      const geometry = await assertGeometryMode(page, plan, { live: HEALTH.live, label: "R08" });
+      const geometry = await assertGeometryMode(page, plan, { complete: HEALTH.live, label: "R08" });
       await snap(HEALTH.live ? "louage-live" : "louage-gap");
       return `${route.text}; ${geometry}`;
     });
@@ -379,9 +384,23 @@ try {
       const route = await selectedRoute(page);
       check(route.count === 1, `expected one selected route option, got ${route.count}`);
       const it = firstItinerary(plan);
-      const geometry = await assertGeometryMode(page, plan, { live: HEALTH.live, label: "La Marsa chip" });
+      const geometry = await assertGeometryMode(page, plan, {
+        complete: HEALTH.live, label: "La Marsa chip",
+      });
+      let walkDetail = "";
+      if (!HEALTH.live && HEALTH.foot_overlay) {
+        // Q2: the chip's access/egress walks must follow real streets even in
+        // degraded mode. A remaining long RIDE gap is reported honestly by the
+        // notice; it is not a walk defect.
+        const walkGaps = it.gaps.filter((g) => g.type === "walk");
+        check(walkGaps.length === 0,
+          `La Marsa chip still has ${walkGaps.length} walk gap(s): ${JSON.stringify(walkGaps)}`);
+        const walkFeats = await sourceFeatures(page, "walks", 1);
+        check(walkFeats > 0, "La Marsa chip drew no real walk segment from the overlay");
+        walkDetail = `; ${walkFeats} real walk segments, 0 walk gaps`;
+      }
       await snap(HEALTH.live ? "la-marsa-live" : "la-marsa-gap");
-      return `${route.text}; ${geometry}; ${it.gaps.length} gap(s)`;
+      return `${route.text}; ${geometry}; ${it.gaps.length} gap(s)${walkDetail}`;
     },
   );
 
@@ -629,7 +648,7 @@ await writeFile(
     `- Base: ${BASE}`,
     `- Commit: ${report.commit}`,
     `- Node: ${report.node}`,
-    `- Geometry: ${HEALTH.geometry_mode} (road_graph=${HEALTH.road_graph}, rail_graph=${HEALTH.rail_graph})`,
+    `- Geometry: ${HEALTH.geometry_mode} (road_graph=${HEALTH.road_graph}, rail_graph=${HEALTH.rail_graph}, foot_overlay=${HEALTH.foot_overlay ? "loaded" : "missing"})`,
     `- Result: ${results.length - failed.length}/${results.length} passed`,
     "",
     "| Case | Result | Detail | Screenshot |",

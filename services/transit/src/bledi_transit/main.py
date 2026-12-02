@@ -109,6 +109,7 @@ def build_services(config: Config) -> Services:
     geometry = GeometryStatus(
         road_loaded=paths.road_loaded,
         rail_loaded=paths.rail_loaded,
+        foot_overlay_loaded=paths.foot_overlay_loaded,
     )
     _warn_missing_graphs(config, geometry)
     return Services(

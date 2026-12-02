@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
+from bledi_transit.adapters.graphs.overlay_foot import overlay_foot_route
 from bledi_transit.adapters.graphs.rail_graph import load_rail_graph, track_between_cached
 from bledi_transit.adapters.graphs.road_graph import load_graph, road_route_cached
 from bledi_transit.adapters.graphs.search import Graph, snap_candidates
@@ -13,9 +14,11 @@ log = logging.getLogger("bledi.routing")
 
 
 class GraphPathGeometry:
-    def __init__(self, road: Graph | None, rail: Graph | None) -> None:
+    def __init__(self, road: Graph | None, rail: Graph | None,
+                 overlay_path: Path | None = None) -> None:
         self._road = road
         self._rail = rail
+        self._overlay_path = Path(overlay_path) if overlay_path is not None else None
 
     @property
     def road_loaded(self) -> bool:
@@ -25,13 +28,39 @@ class GraphPathGeometry:
     def rail_loaded(self) -> bool:
         return self._rail is not None
 
+    @property
+    def foot_overlay_loaded(self) -> bool:
+        return self._overlay_path is not None and self._overlay_path.is_file()
+
     @classmethod
-    def load(cls, road_path: Path, rail_path: Path) -> GraphPathGeometry:
-        """A missing graph file leaves that network unserved; legs fall back to cached geometry."""
-        return cls(load_graph(str(road_path), log=log), load_rail_graph(str(rail_path), log=log))
+    def load(cls, road_path: Path, rail_path: Path, *,
+             overlay_path: Path | None = None) -> GraphPathGeometry:
+        """A missing road graph still serves foot legs from the shipped road overlay."""
+        road = load_graph(str(road_path), log=log)
+        rail = load_rail_graph(str(rail_path), log=log)
+        if overlay_path is None:
+            overlay_path = Path(road_path).parent / "map_roads.geojson"
+        if road is None and overlay_path.is_file():
+            log.info(
+                "road graph absent; pedestrian legs use the shipped %s overlay",
+                overlay_path.name,
+            )
+        return cls(road, rail, overlay_path)
 
     def road(self, a_lat: float, a_lon: float, b_lat: float, b_lon: float, mode: str) -> tuple[Polyline, float] | None:
         if self._road is None:
+            # Only pedestrians: car/taxi and ride legs still require the full
+            # road graph, so degraded mode is not quietly upgraded.
+            if mode == "foot" and self.foot_overlay_loaded:
+                try:
+                    r = overlay_foot_route(
+                        self._overlay_path, a_lat, a_lon, b_lat, b_lon,
+                    )
+                    if r is not None and len(r.geometry) >= 2:
+                        return r.geometry, r.distance_m
+                except Exception as exc:  # pragma: no cover - defensive
+                    log.warning("overlay foot routing failed for %s -> %s: %s",
+                                (a_lat, a_lon), (b_lat, b_lon), exc)
             return None
         try:
             r = road_route_cached(self._road, a_lat, a_lon, b_lat, b_lon, mode)
