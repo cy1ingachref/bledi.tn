@@ -45,6 +45,7 @@ class PlanEndpointTests(unittest.TestCase):
         self.assertEqual(d["road_graph"], "loaded" if geom.road_loaded else "missing")
         self.assertEqual(d["rail_graph"], "loaded" if geom.rail_loaded else "missing")
         self.assertEqual(d["geometry_mode"], "live" if geom.road_loaded else "degraded")
+        self.assertEqual(d["foot_overlay"], "loaded" if geom.foot_overlay_loaded else "missing")
 
     def test_plan_envelope(self):
         r = self.c.get(plan_url())

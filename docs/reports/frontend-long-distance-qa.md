@@ -288,3 +288,54 @@ temporary scripts were created — all reproduction used committed scripts,
 `docker compose`, and direct API/browser calls.
 
 **STOP: awaiting owner decision before Q2.**
+
+## Q2 — degraded-mode La Marsa chip walk gaps
+
+**Owner decision:** fix the walk gaps in the default/degraded stack at code
+level; do not edit data.
+
+### Root cause
+
+Access/egress walks in `application/routing/itinerary.py` called only
+`paths.road(..., "foot")`. Without the road graph that returns `None`, and
+unlike station-to-station walks they never consult a cache or a foot bridge.
+`walk_geometry.json` is keyed by station pairs and has no entry for an arbitrary
+chip coordinate to a stop; `taxi_geometry.json` has only eight coordinate pairs,
+neither of which is one of these walks. The two legs were therefore drawn as
+straight lines and reported as gaps: 416 m (`36.7997,10.1882` → Tunis Marine)
+and 846 m (Marsa Plage → `36.8822,10.3240`).
+
+### Fix (code only)
+
+- `adapters/graphs/overlay_foot.py` (new) indexes the shipped
+  `data/map_roads.geojson` as a lightweight undirected **foot** graph using the
+  existing snapping/A* and `road_route` code. It excludes motorway/trunk ways,
+  snaps within 250 m, and returns `None` when no connected street exists — no
+  geometry is invented.
+- `GraphPathGeometry.road()` uses this overlay only for `mode == "foot"` and
+  only when the full road graph is absent. Car/taxi and ride legs are unchanged;
+  `geometry_mode` stays `degraded`.
+- `/api/v1/health` gained `foot_overlay` (`loaded`/`missing`) so the client and
+  `e2e/route-qa.mjs` can see the capability. Full `geometry-complete` is still
+  asserted only with the road graph; in degraded+overlay mode the chip must have
+  **zero walk gaps** and draw real walk segments, while a remaining ride gap is
+  reported by the honest notice.
+
+### Verified results
+
+- Real overlay graph from the shipped file: 36,635 LineStrings → 631,606 nodes
+  and 1,310,772 directed edges. It routed both former gaps on real streets:
+  7 points / 555.8 m (snap 46.9 m + 81.3 m) and 14 points / 1327.6 m
+  (snap 15.8 m + 56.3 m).
+- Transit suite: **310 passed** (3 new overlay tests, including one using the
+  real chip endpoints and the real overlay file).
+- Browser QA: **14/14 degraded** (`artifacts/qa/q2-degraded/`) and **14/14 live**
+  (`artifacts/qa/q2-live/`).
+  - Degraded chip: `Bus · 1 h 20`, 3 real walk segments, **0 walk gaps**; one
+    remaining *ride* gap on `bus_711_20` (1,441 m) is reported by the notice.
+    The walk fix changed option ranking; the Metro option is now geometry
+    complete, but slower, so the bus option is first. That ride gap needs the
+    full road graph and is not a walk defect.
+  - Live chip: `TGM · 1 h 24`, 20 route + 3 walk segments, 0 gaps (unchanged).
+  - R08: still an honest gap notice in degraded mode; complete in live mode.
+- No file under `data/` was edited; no dependency was added.
