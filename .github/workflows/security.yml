@@ -36,7 +36,8 @@ jobs:
           semgrep scan --config p/security-audit --config p/owasp-top-ten
           --severity ERROR --error --metrics=off
 
-      # Pinned to a commit: trivy-action tags were rewritten in a 2026 supply chain attack.
+      # Pinned to the v0.36.0 commit (d1c95bf / PR #140) so the mutable tag cannot move.
+      # This is a pin, not an audit of the action's contents.
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: fs

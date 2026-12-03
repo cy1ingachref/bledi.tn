@@ -7,7 +7,7 @@ accounts service for memories, favorites and location sharing.
 
 ```bash
 git lfs install && git lfs pull   # data/road_graph.npz is a Git LFS object
-cp .env.example .env              # fill each value with: openssl rand -hex 32
+cp .env.example .env              # generate the three secrets with: openssl rand -hex 32
 docker compose up --build
 ```
 
@@ -25,9 +25,11 @@ The default compose stack runs in **degraded geometry mode**: the transit image
 does not copy `data/road_graph.npz` (a 153 MB Git LFS object), so ride/taxi legs
 fall back to cached geometry and `/api/v1/health` reports
 `geometry_mode: "degraded"`. Pedestrian legs still follow the main-road overlay
-from the shipped `data/map_roads.geojson` (`foot_overlay: "loaded"` once its foot
-graph has been built at startup). To enable live road
-geometry, pull the LFS object (`git lfs pull`, checked by
+from the shipped `data/map_roads.geojson`. `/api/v1/health` reports
+`foot_overlay: "loaded"` once that foot graph is built at startup, `"missing"`
+when the overlay is needed but not built, and `"not_needed"` when the full road
+graph is loaded. To enable live road geometry, pull the LFS object
+(`git lfs pull`, checked by
 `python scripts/check_lfs.py`) and start with:
 
 ```bash
@@ -46,15 +48,19 @@ transit container plus the 153 MB file on disk; CI stays in degraded mode.
    browser ─────▶│ web :8080    │  React + Vite, nginx gateway
    Flutter app ─▶│ (gateway)    │
                  └──────┬───────┘
-          ┌──────────────┼──────────────┐
-          ▼              ▼              ▼
-  transit :8000   accounts :8002   routing :8081
-  Python FastAPI  Rust + Postgres  Rust axum (prototype,
-  (reference)                      being replaced)
+          ┌──────────────┴──────────────┐
+          ▼                             ▼
+  transit :8000                  accounts :3000
+  Python FastAPI                Rust + Postgres
+  (reference)
           └──────────────┬──────────────┘
                          ▼
                     data/ seeds + geometry
 ```
+
+The old `services/routing` router is a prototype behind the compose `prototype`
+profile, not part of the live stack. The gateway returns **410 Gone** for
+`/routing` and `/routing/`.
 
 Python remains the reference transit service while the Rust migration
 (`services/transit-rs`) is built with proven parity. Tracking is planned.
@@ -69,7 +75,7 @@ Python remains the reference transit service while the Rust migration
 | Mobile | `apps/mobile` | Flutter | iOS/Android client |
 | Transit | `services/transit` | Python FastAPI | Reference routing, stations, lines, maps, geocoding |
 | Accounts | `services/accounts` | Rust axum, PostgreSQL | Users, memories, favorites, friendships, location shares |
-| Routing | `services/routing` | Rust axum | Prototype router (see migration plan) |
+| Routing | `services/routing` | Rust axum | Prototype only (`--profile prototype`), not routed by the gateway (410) |
 
 ## API
 

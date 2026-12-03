@@ -4,19 +4,24 @@
 
 ```bash
 git lfs install && git lfs pull   # data/road_graph.npz is a Git LFS object
-cp .env.example .env              # then fill each value with: openssl rand -hex 32
+cp .env.example .env              # generate the three secrets with: openssl rand -hex 32
 docker compose up --build
 ```
 
 Open `http://localhost:8080`. The web gateway serves the app and sends
-`/api/v1/*` to the right service (see [architecture](architecture.md)).
+`/api/v1/*` to the right service (see [architecture](architecture.md)). Accounts
+runs on `:3000`; the old `services/routing` prototype on `:8081` is an opt-in
+compose profile (`--profile prototype`) and is not exposed by the gateway —
+`/routing` and `/routing/` return **410 Gone**.
 
 The default stack is in **degraded geometry mode**: `data/road_graph.npz` is a
 153 MB Git LFS object and is not copied into the transit image, so ride/taxi
 legs use cached geometry. Pedestrian legs still follow the main-road overlay
-from the shipped `data/map_roads.geojson`; `/api/v1/health` reports
-`foot_overlay: "loaded"` once that overlay graph is built at startup, alongside
-`road_graph: "missing"` and `geometry_mode: "degraded"`. Startup logs a WARNING
+from the shipped `data/map_roads.geojson`. `/api/v1/health` reports
+`foot_overlay: "loaded"` once that overlay graph is built at startup, `"missing"`
+when the overlay is needed but not built, and `"not_needed"` when the full road
+graph is loaded. In default degraded mode it appears alongside
+`road_graph: "missing"` and `geometry_mode: "degraded"`; startup logs a WARNING
 naming the missing graph.
 For live geometry, pull the object (`git lfs pull`; verify with
 `python scripts/check_lfs.py`) and add the compose override:
@@ -52,7 +57,7 @@ Tests:
 cd apps/web-react && npm test
 ```
 
-Accounts needs PostgreSQL; see the [README](../README.md#accounts).
+Accounts needs PostgreSQL; see the [README services table](../README.md#services).
 
 ## Routing: modes, objectives, stations and lines
 
@@ -193,7 +198,8 @@ The fastest itinerary, in the `best_fastest` / `legs` envelope the mobile app re
   `rail_graph.npz` in the data directory by default. Without the road graph,
   road legs fall back to the geometry caches or straight lines (degraded mode).
   `/api/v1/health` now also returns `road_graph`, `rail_graph`, `foot_overlay`
-  (`loaded` or `missing`) and `geometry_mode` (`live` or `degraded`).
+  (`loaded` once built, `missing` when needed but unbuilt, `not_needed` with the
+  full road graph) and `geometry_mode` (`live` or `degraded`).
 - `ALLOWED_ORIGINS`: comma separated CORS origins, the local dev and gateway
   origins by default.
 

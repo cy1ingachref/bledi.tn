@@ -4,7 +4,7 @@ Real browser results against the local compose stack, not a fixture-only test.
 
 | | |
 |---|---|
-| Code commit | `3029d1b225bd1df064cf8a62f3fddf4b7bdc817d` |
+| Code commit | `90d53e4ddbe5e0a3930b0f5490f01c3f748ddc5d` |
 | Local run | 2026-11-30T21:31:27Z |
 | Base | `http://127.0.0.1:8080` (gateway -> `bleditn-web-1`) |
 | Node | v22.17.0 |
@@ -124,7 +124,7 @@ FAIL  Failure: slow network shows progress then succeeds — locator.innerText: 
 
 The 4.5 s held response left too small a window to read the 3 s progress
 message before the real response replaced it; the local machine won the race,
-CI did not. The hold is now 9 s (`3029d1b`), and CI at that commit passed
+CI did not. The hold is now 9 s (`90d53e4ddbe5e0a3930b0f5490f01c3f748ddc5d`), and CI at that commit passed
 13/13. This is why the final CI result above is cited separately from the
 initial local run.
 
@@ -143,7 +143,9 @@ Gitignored, on the machine that ran the check:
 ## Scope and limits
 
 - **CI.** The same script runs in the opt-in `End to end` workflow
-  (`csp-browser` job) after the stack is healthy. The run at `3029d1b` passed
+  (`csp-browser` job) after the stack is healthy. The QA work landed on main as
+  squash commit `90d53e4ddbe5e0a3930b0f5490f01c3f748ddc5d` (PR #112); the
+  original branch commit `3029d1b` is not in main's history. The run passed
   13/13; the earlier `dc7247d` failure and its fix are recorded above.
 - **Map hosts.** G01 reports `17 drawn segments` only after MapLibre loads the
   style and tile hosts the app already uses. On this machine the style took
