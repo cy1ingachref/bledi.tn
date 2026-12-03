@@ -1,6 +1,8 @@
 # 0005 — Git LFS in CI (Q1d proposal)
 
-Status: **PROPOSAL, not implemented.** Owner choice pending.
+Status: **LFS checkout trimming implemented (PR #116); the caching proposals,
+release asset and scheduled live-geometry job below are still proposals, owner
+choice pending.**
 
 ## Audit (2026-12-01)
 
@@ -24,6 +26,15 @@ a 153 MB download they never used.
 **Jobs that need the graph today: only `transit.yml` / `check`.** A future
 live-geometry browser job would also need it (see below). Per-PR CI stays
 degraded by design; no live geometry was enabled in this change.
+
+## Implemented (PR #116, commit `71073d1`)
+
+- `actions/checkout` with `lfs: true` is now present in **only** `transit.yml`;
+  the other 12 checkouts listed above were changed to `lfs: false` (default).
+- `transit.yml` still pulls the 153 MB object because pytest checks the real
+  file and loads both graphs. No workflow was switched to live geometry.
+
+Everything below this point is **proposed, not implemented**.
 
 ## Proposal A (recommended) — actions/cache keyed on the LFS pointer oid
 
