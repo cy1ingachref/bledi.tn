@@ -23,6 +23,13 @@
  * Usage: node e2e/route-qa.mjs [base url] [--out DIR] [--skip-timeout]
  *   npm run e2e:stack -- [base url]     (from apps/web-react)
  *
+ * Windows (PowerShell): run `npm ci` in apps/web-react, then once
+ * `npx playwright install chromium` (npm ci does not install browsers). The app
+ * loads Google Fonts, so a machine that blocks fonts.googleapis.com makes
+ * page.screenshot wait 30 s for fonts and time out; pass `--skip-timeout` to
+ * drop the slow-network case. Every case is still recorded as a FAIL row and
+ * results.json / summary.md are written even when a browser call times out.
+ *
  * Screenshots and results.json are artefacts, never committed.
  */
 import { execFileSync } from "node:child_process";
@@ -79,6 +86,9 @@ const results = [];
 const check = (cond, message) => {
   if (!cond) throw new Error(message);
 };
+// Playwright errors carry a multi-line "Call log"; keep the real text so a
+// timeout is diagnosable in summary.md instead of being flattened away.
+const errorMessage = (e) => (e instanceof Error ? e.message : String(e));
 
 function gitSha() {
   try {
@@ -181,16 +191,22 @@ async function openApp(browser, viewport) {
 }
 
 async function runCase(name, viewport, fn, { allowConsole = [] } = {}) {
-  const { ctx, page, errors } = await openApp(browser, viewport);
+  // openApp used to sit outside the try: a navigation timeout aborted the whole
+  // run and no report was written. Keep it inside so every case gets a row.
+  let ctx;
+  let page;
+  let errors = [];
   const shots = [];
   const snap = async (tag) => {
+    if (!page) return null;
     const file = join(OUT, `${slug(name)}--${tag}.png`);
-    await page.screenshot({ path: file, fullPage: false });
+    await page.screenshot({ path: file, fullPage: false, timeout: 15000 });
     shots.push(file);
     return file;
   };
   const started = Date.now();
   try {
+    ({ ctx, page, errors } = await openApp(browser, viewport));
     const detail = await fn({ page, ctx, snap });
     const unexpected = errors.filter((e) => !allowConsole.some((re) => re.test(e)));
     check(unexpected.length === 0, `console errors: ${unexpected.join(" | ")}`);
@@ -198,10 +214,11 @@ async function runCase(name, viewport, fn, { allowConsole = [] } = {}) {
     console.log(`PASS  ${name}${detail ? ` — ${detail}` : ""}`);
   } catch (e) {
     await snap("failure").catch(() => {});
-    results.push({ name, ok: false, detail: e.message, shots, ms: Date.now() - started });
-    console.log(`FAIL  ${name} — ${e.message}`);
+    const detail = errorMessage(e);
+    results.push({ name, ok: false, detail, shots, ms: Date.now() - started });
+    console.log(`FAIL  ${name} — ${detail}`);
   } finally {
-    await ctx.close();
+    if (ctx) await ctx.close().catch(() => {});
   }
 }
 
@@ -300,21 +317,70 @@ async function sourceFeatures(page, id, min = 0) {
   }, id);
 }
 
+/** Always write results.json and summary.md, even after a timeout or runner error. */
+async function writeReport() {
+  const stamp = new Date().toISOString();
+  const failed = results.filter((r) => !r.ok);
+  const report = {
+    base: BASE,
+    commit: gitSha(),
+    startedAt: stamp,
+    node: process.version,
+    geometry: HEALTH,
+    cases: results,
+  };
+  await writeFile(join(OUT, "results.json"), JSON.stringify(report, null, 2) + "\n");
+  await writeFile(
+    join(OUT, "summary.md"),
+    [
+      `# Route QA run ${stamp}`,
+      "",
+      `- Base: ${BASE}`,
+      `- Commit: ${report.commit}`,
+      `- Node: ${report.node}`,
+      `- Geometry: ${HEALTH.geometry_mode} (road_graph=${HEALTH.road_graph}, rail_graph=${HEALTH.rail_graph}, foot_overlay=${HEALTH.foot_overlay_status})`,
+      `- Result: ${results.length - failed.length}/${results.length} passed`,
+      "",
+      "| Case | Result | Detail | Screenshot |",
+      "|---|---|---|---|",
+      ...results.map(
+        (r) =>
+          `| ${r.name} | ${r.ok ? "PASS" : "FAIL"} | ${String(r.detail).replace(/\|/g, "\\|").replace(/\r?\n/g, " ")} | ${
+            r.shots.map((s) => `\`${s}\``).join(", ") || "—"
+          } |`,
+      ),
+      "",
+    ].join("\n"),
+  );
+  console.log(
+    `\n${results.length - failed.length}/${results.length} cases passed; artifacts in ${OUT}`,
+  );
+  return failed.length;
+}
+
+await mkdir(OUT, { recursive: true });
+
 let HEALTH;
 try {
   HEALTH = await readHealth();
 } catch (e) {
-  console.error(`route-qa: cannot read geometry status from health: ${e.message}`);
+  const detail = `health unavailable: ${errorMessage(e)}`;
+  HEALTH = {
+    geometry_mode: "unknown", road_graph: "unknown", rail_graph: "unknown",
+    foot_overlay: false, foot_overlay_status: "unknown", live: false,
+  };
+  results.push({ name: "health", ok: false, detail, shots: [], ms: 0 });
+  console.error(`route-qa: ${detail}`);
+  await writeReport();
   process.exit(2);
 }
 console.log(
   `Geometry mode: ${HEALTH.geometry_mode} (road_graph=${HEALTH.road_graph}, rail_graph=${HEALTH.rail_graph})`,
 );
 
-const browser = await chromium.launch({ headless: true });
-await mkdir(OUT, { recursive: true });
-
+let browser;
 try {
+  browser = await chromium.launch({ headless: true });
   // --- Recorded cases -------------------------------------------------------
   for (const [name, from, to, expected] of [
     [
@@ -626,46 +692,14 @@ try {
       { allowConsole: [/Failed to load resource/i, /net::ERR_/i, /ERR_ABORTED/i] },
     );
   }
+} catch (e) {
+  // A runner-level error (e.g. browser launch) must not lose the case results.
+  const detail = `runner error: ${errorMessage(e)}`;
+  results.push({ name: "route-qa runner", ok: false, detail, shots: [], ms: 0 });
+  console.log(`FAIL  route-qa runner — ${detail}`);
 } finally {
-  await browser.close();
+  if (browser) await browser.close().catch(() => {});
+  await writeReport();
 }
 
-const stamp = new Date().toISOString();
-const failed = results.filter((r) => !r.ok);
-const report = {
-  base: BASE,
-  commit: gitSha(),
-  startedAt: stamp,
-  node: process.version,
-  geometry: HEALTH,
-  cases: results,
-};
-await writeFile(join(OUT, "results.json"), JSON.stringify(report, null, 2) + "\n");
-await writeFile(
-  join(OUT, "summary.md"),
-  [
-    `# Route QA run ${stamp}`,
-    "",
-    `- Base: ${BASE}`,
-    `- Commit: ${report.commit}`,
-    `- Node: ${report.node}`,
-    `- Geometry: ${HEALTH.geometry_mode} (road_graph=${HEALTH.road_graph}, rail_graph=${HEALTH.rail_graph}, foot_overlay=${HEALTH.foot_overlay_status})`,
-    `- Result: ${results.length - failed.length}/${results.length} passed`,
-    "",
-    "| Case | Result | Detail | Screenshot |",
-    "|---|---|---|---|",
-    ...results.map(
-      (r) =>
-        `| ${r.name} | ${r.ok ? "PASS" : "FAIL"} | ${String(r.detail).replace(/\|/g, "\\|")} | ${
-          r.shots.map((s) => `\`${s}\``).join(", ") || "—"
-        } |`,
-    ),
-    "",
-  ].join("\n"),
-);
-
-console.log(
-  `\n${results.length - failed.length}/${results.length} cases passed; ` +
-    `artifacts in ${OUT}`,
-);
-process.exit(failed.length ? 1 : 0);
+process.exit(results.some((r) => !r.ok) ? 1 : 0);
