@@ -11,6 +11,7 @@ export type ModeKey = Mode | "tgm";
 export interface Step {
   kind: Mode | "exit";
   target: Place | { fr: string; ar: string; en: string };
+  from?: string;          // boarding stop of a (grouped) ride leg
   line?: string;
   label?: string;
   minutes: number;
@@ -67,6 +68,11 @@ export function fareEstimate(dinars: number, lang: Lang): string {
   return fmt(T[lang].fareEstimate, { n: dinars });
 }
 
+/** Empty when the API gave no boarding wait; never renders "wait null min". */
+export function waitText(wait: number | null, lang: Lang): string {
+  return wait == null || !Number.isFinite(wait) ? "" : fmt(T[lang].wait, { n: wait });
+}
+
 /** One mode table: API vocabulary in, localisation key + colour + key out. */
 export function modeInfo(raw: string, lineId = ""): { key: ModeKey; labelKey: string; color: string } {
   switch (raw) {
@@ -89,10 +95,60 @@ function validLeg(l: any): boolean {
   return !!l && typeof l === "object" && Number.isFinite(Number(l.distance_m));
 }
 
+/** First boarding wait only: later legs' waits are not additional boarding waits. */
+function firstBoardingWait(legs: any[]): number | null {
+  for (const leg of legs) {
+    if (leg?.wait_min != null && Number.isFinite(Number(leg.wait_min))) {
+      return Math.max(0, Math.round(Number(leg.wait_min)));
+    }
+  }
+  return null;
+}
+
+/**
+ * The API emits one ride leg per stop pair. Merge consecutive rides on the same
+ * line into one displayed step: keep the first wait, sum the driving time and
+ * distance, and count the hops. Geometry and legKinds stay per-leg downstream.
+ */
+function groupedRideLegs(legs: any[]): any[] {
+  const out: any[] = [];
+  let current: any = null;
+  for (const leg of legs) {
+    if (!leg || leg.type !== "ride") {
+      out.push(leg);
+      current = null;
+      continue;
+    }
+    const line = String(leg.line || "");
+    const driving = Math.max(0, Number(leg.duration_min || 0) - Number(leg.wait_min || 0));
+    if (!current || current._line !== line) {
+      const seg = {
+        ...leg,
+        _line: line,
+        _driving_min: driving,
+        from_name: leg.from_name,
+        stops: 1,
+        duration_min: driving + Number(leg.wait_min || 0),
+      };
+      out.push(seg);
+      current = seg;
+      continue;
+    }
+    current.to_name = leg.to_name ?? current.to_name;
+    current.to_id = leg.to_id ?? current.to_id;
+    current.to = leg.to ?? current.to;
+    current.stops = Number(current.stops || 1) + 1;
+    current.distance_m = Number(current.distance_m || 0) + Number(leg.distance_m || 0);
+    current._driving_min += driving;
+    current.duration_min = current._driving_min + Number(current.wait_min || 0);
+  }
+  return out;
+}
+
 export async function planRoutes(
   from: Place,
   to: Place,
-  _now?: Date,
+  now?: Date,
   options: PlanOptions = {},
 ): Promise<PlanResult> {
   if (from.id === to.id) return { kind: "empty", message: "same place" };
@@ -121,7 +177,7 @@ export async function planRoutes(
     if (!its.length) return { kind: "empty", message: String(data.message || "no route") };
     return {
       kind: "ok",
-      routes: its.map((it: any, idx: number) => toRouteOption(to, it, idx)),
+      routes: its.map((it: any, idx: number) => toRouteOption(to, it, idx, now)),
       message: data.message ?? null,
     };
   } finally {
@@ -130,7 +186,7 @@ export async function planRoutes(
   }
 }
 
-function toRouteOption(to: Place, it: any, idx: number): RouteOption {
+function toRouteOption(to: Place, it: any, idx: number, now?: Date): RouteOption {
   const modes: string[] = Array.isArray(it.modes_used) ? it.modes_used : ["walk"];
   const legs = it.legs as any[];
   // The primary mode comes from the first ride leg, not from modes_used: only
@@ -144,14 +200,11 @@ function toRouteOption(to: Place, it: any, idx: number): RouteOption {
   const legKinds: ModeKey[] = [];
   const legGeometries: LatLng[][] = [];
   const walkPaths: LatLng[][] = [];
-  let waitMin: number | null = null;
+  const waitMin = firstBoardingWait(legs);
+  const displayLegs = groupedRideLegs(legs);
 
+  // Geometry stays per raw leg: grouping is display-only, never a polyline merge.
   for (const leg of legs) {
-    if (leg.wait_min != null && Number.isFinite(Number(leg.wait_min))) {
-      const w = Math.max(0, Math.round(Number(leg.wait_min)));
-      waitMin = waitMin == null ? w : Math.min(waitMin, w);
-    }
-    // Per-leg geometry: never concatenate ride legs into one polyline.
     const pts: LatLng[] = Array.isArray(leg.geometry)
       ? leg.geometry.filter((p: any) => Array.isArray(p) && p.length >= 2 && Number.isFinite(Number(p[0])))
           .map((p: any) => [Number(p[0]), Number(p[1])] as LatLng)
@@ -160,15 +213,33 @@ function toRouteOption(to: Place, it: any, idx: number): RouteOption {
       legGeometries.push(pts);
       if (leg.type === "walk") walkPaths.push(pts);
     }
+    if (leg?.type === "ride") legKinds.push(modeInfo(String(leg.mode || "bus"), String(leg.line || "")).key);
+  }
+
+  for (let i = 0; i < displayLegs.length; i++) {
+    const leg = displayLegs[i];
     if (leg.type === "walk") {
-      steps.push({ kind: "walk", target: to, minutes: Math.round(Number(leg.duration_min) || 0), label: leg.label });
+      // A walk leads to the next leg's boarding stop, or to the final
+      // destination when it is the last leg. Never to the trip destination by
+      // default: that is wrong for access walks.
+      const next = displayLegs[i + 1];
+      const boarding = next?.type === "ride" && next.from_name ? String(next.from_name) : null;
+      const target = boarding
+        ? { fr: boarding, ar: boarding, en: boarding }
+        : to;
+      steps.push({ kind: "walk", target, minutes: Math.round(Number(leg.duration_min) || 0), label: leg.label });
     } else if (leg.type === "ride") {
       const raw = String(leg.mode || "bus");
       const mi = modeInfo(raw, String(leg.line || ""));
-      legKinds.push(mi.key);
+      const destination = leg.to_name ? String(leg.to_name) : null;
       steps.push({
         kind: (["bus", "rural", "tram", "metro", "train", "louaj", "taxi"].includes(raw) ? raw : "bus") as Mode,
-        target: { fr: leg.to_name || to.fr, ar: leg.to_name || to.ar, en: leg.to_name || to.en },
+        target: {
+          fr: destination || to.fr,
+          ar: destination || to.ar,
+          en: destination || to.en,
+        },
+        from: leg.from_name ? String(leg.from_name) : undefined,
         line: T.fr[mi.labelKey] || mi.key, // human label in a stable locale, never the raw id
         label: leg.label,
         minutes: Math.round(Number(leg.duration_min) || 0),
@@ -177,6 +248,12 @@ function toRouteOption(to: Place, it: any, idx: number): RouteOption {
     }
   }
   const complete = it.geometry_complete === true;
+  const minutes = Math.round(Number(it.duration_min) || 0);
+  // Arrival is an estimate: plan time + the API's total duration. The clock in
+  // App.tsx ticks every 20 s; this base is captured once per plan so times do
+  // not drift while the option card is on screen.
+  const depart = now instanceof Date && Number.isFinite(now.getTime()) ? now : new Date();
+  const arrive = new Date(depart.getTime() + minutes * 60_000);
   const stable = `${it.id || `opt_${idx + 1}`}|${modes.join(",")}|${legs.map((l: any) => `${l.mode}:${l.line}:${l.from_id || l.from_name}:${l.to_id || l.to_name}`).join(",")}`;
   return {
     id: stable,
@@ -186,16 +263,16 @@ function toRouteOption(to: Place, it: any, idx: number): RouteOption {
     primaryMode: primary.key,
     legKinds,
     legGeometries,
-    minutes: Math.round(Number(it.duration_min) || 0),
-    depart: null,
-    arrive: null,
+    minutes,
+    depart,
+    arrive,
     waitMin,
     price: Number.isFinite(Number(it.fare_estimate_dinars)) ? Number(it.fare_estimate_dinars) : null,
     steps,
     walkPaths,
     stopsOnPath: legGeometries.flat().slice(1, -1),
     headsign: to,
-    estimated: true,
+    estimated: it.estimated === true,
     geometryComplete: complete,
     geometryNotice: complete ? null : T.fr.geometryNotice,
   };

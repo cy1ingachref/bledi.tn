@@ -418,6 +418,9 @@ try {
         check(/^TGM\b/.test(route.text), `card label "${route.text}" does not start with TGM`);
         check(!/Métro/i.test(route.text), `TGM option is labelled Métro: "${route.text}"`);
         check(/Prenez le TGM/.test(steps), "steps do not say 'Prenez le TGM'");
+        const tgmSteps = steps.match(/Prenez le TGM/g) || [];
+        check(tgmSteps.length === 1, `expected one grouped TGM step, got ${tgmSteps.length}`);
+        check(!/Heure non fournie/.test(text), "card still says 'Heure non fournie' instead of an arrival estimate");
         check(
           firstItinerary(plan).geometry_complete === true,
           `G01 geometry_complete false; gaps: ${JSON.stringify(firstItinerary(plan).gaps)}`,
@@ -500,6 +503,11 @@ try {
       await waitState(page, "ok");
       check((await page.locator('[data-testid="route-option"]').count()) > 0, "no route card rendered");
       check((await page.locator('[data-testid="steps"]').innerText()).length > 0, "no steps rendered");
+      const ledText = await bodyText(page);
+      check(
+        !/wait\s+(?:null|undefined)\s+min|انتظار\s+(?:null|undefined)/i.test(ledText),
+        `unresolved wait shown: ${ledText.match(/wait[^|\n]*min|انتظار[^\n]*/i)?.[0]}`,
+      );
       check(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= window.innerWidth + 1,

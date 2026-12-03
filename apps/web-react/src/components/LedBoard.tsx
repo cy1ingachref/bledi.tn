@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { RouteOption } from "../routing";
-import { hhmm } from "../routing";
+import { hhmm, waitText } from "../routing";
 import type { Lang } from "../i18n";
 import { modeWord, formatDuration } from "../labels";
 
@@ -12,7 +12,7 @@ export default function LedBoard({ route, lang, now }: { route?: RouteOption; la
   }, []);
 
   if (!route) return null;
-  const wait = route.waitMin;
+  const wait = waitText(route.waitMin, lang);
   const badgeBg =
     route.primaryMode === "tgm" || route.primaryMode === "metro" ? "bg-brand"
     : route.primaryMode === "train" ? "bg-blue-600"
@@ -42,9 +42,9 @@ export default function LedBoard({ route, lang, now }: { route?: RouteOption; la
         <div className="text-right">
           {/* The big number is the journey duration; wait time is secondary. */}
           <div className="led text-2xl leading-none tabular-nums">{formatDuration(route.minutes, lang)}</div>
-          <div className="led mt-1 text-xs opacity-80">
-            {lang === "ar" ? `انتظار ${wait} دق` : `wait ${wait} min`}
-          </div>
+          {wait && (
+            <div className="led mt-1 text-xs opacity-80" data-testid="wait">{wait}</div>
+          )}
         </div>
       </div>
     </div>

@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
-import { planRoutes, modeInfo, statusMessage, type PlanResult } from "./routing";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { planRoutes, modeInfo, statusMessage, waitText, type PlanResult } from "./routing";
 import g01 from "./__fixtures__/route-plan/G01.json";
 import r05 from "./__fixtures__/route-plan/R05.json";
 import r08 from "./__fixtures__/route-plan/R08.json";
@@ -12,6 +12,15 @@ const to: Place = { id: "b", pos: [33.88, 10.09], fr: "Sfax", ar: "صفاقس", 
 
 function mockFetch(body: unknown, ok = true) {
   return vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok, json: async () => body } as Response);
+}
+
+afterEach(() => vi.restoreAllMocks());
+
+function plan(now?: Date) {
+  return planRoutes(from, to, now).then((r) => {
+    if (!("routes" in r)) throw new Error("expected ok");
+    return r.routes[0];
+  });
 }
 
 describe("P0 routing reliability (real API fixtures)", () => {
@@ -149,5 +158,113 @@ describe("P0b localisation", () => {
       expect(statusMessage("empty", lang).length).toBeGreaterThan(0);
       expect(statusMessage("progress", lang).length).toBeGreaterThan(0);
     }
+  });
+});
+
+describe("3a itinerary step content", () => {
+  it("walks target the next boarding stop, and the last walk the destination", async () => {
+    mockFetch({ itineraries: [{
+      id: "opt_1", label: "Bus · 20 min", duration_min: 20, estimated: true,
+      modes_used: ["bus"], geometry_complete: true, legs: [
+        { type: "walk", from_name: "Point A", to_name: "Arrêt A", duration_min: 5, distance_m: 100 },
+        { type: "ride", mode: "bus", line: "bus_1", from_name: "Arrêt A", to_name: "Arrêt B", wait_min: 7, duration_min: 10, distance_m: 1000 },
+        { type: "walk", from_name: "Arrêt B", to_name: "Sfax", duration_min: 5, distance_m: 100 },
+      ],
+    }] });
+    const route = await plan();
+    expect(route.steps.map((s) => s.kind)).toEqual(["walk", "bus", "walk"]);
+    expect(route.steps[0].target.fr).toBe("Arrêt A");
+    expect(route.steps[1].target.fr).toBe("Arrêt B");
+    expect(route.steps[2].target).toBe(to);
+  });
+
+  it("merges consecutive rides on one line into a single from/to step with a stop count", async () => {
+    mockFetch({ itineraries: [{
+      id: "opt_1", label: "Bus · 20 min", duration_min: 20, estimated: true,
+      modes_used: ["bus"], geometry_complete: true, legs: [
+        { type: "ride", mode: "bus", line: "bus_1", from_name: "A", to_name: "B", wait_min: 7, duration_min: 10, distance_m: 100 },
+        { type: "ride", mode: "bus", line: "bus_1", from_name: "B", to_name: "C", wait_min: 0, duration_min: 5, distance_m: 100 },
+        { type: "ride", mode: "bus", line: "bus_1", from_name: "C", to_name: "D", wait_min: 0, duration_min: 5, distance_m: 100 },
+      ],
+    }] });
+    const route = await plan();
+    expect(route.steps).toHaveLength(1);
+    expect(route.steps[0]).toMatchObject({
+      kind: "bus", from: "A", target: { fr: "D" }, stops: 3, minutes: 20,
+    });
+  });
+
+  it("does not merge rides across a line change or a walk", async () => {
+    mockFetch({ itineraries: [{
+      id: "opt_1", label: "Bus · 20 min", duration_min: 20,
+      modes_used: ["bus"], geometry_complete: true, legs: [
+        { type: "ride", mode: "bus", line: "bus_1", from_name: "A", to_name: "B", duration_min: 5, distance_m: 100 },
+        { type: "ride", mode: "bus", line: "bus_2", from_name: "B", to_name: "C", duration_min: 5, distance_m: 100 },
+        { type: "walk", from_name: "C", to_name: "D", duration_min: 5, distance_m: 100 },
+        { type: "ride", mode: "bus", line: "bus_2", from_name: "D", to_name: "E", duration_min: 5, distance_m: 100 },
+      ],
+    }] });
+    const route = await plan();
+    expect(route.steps.map((s) => s.kind)).toEqual(["bus", "bus", "walk", "bus"]);
+    expect(route.steps.filter((s) => s.kind === "bus")).toHaveLength(3);
+  });
+
+  it("shows the first boarding wait, and hides an unknown one", async () => {
+    mockFetch({ itineraries: [{
+      id: "opt_1", label: "Bus · 20 min", duration_min: 20,
+      modes_used: ["bus"], geometry_complete: true, legs: [
+        { type: "ride", mode: "bus", line: "bus_1", from_name: "A", to_name: "B", wait_min: 7, duration_min: 10, distance_m: 100 },
+        { type: "ride", mode: "bus", line: "bus_2", from_name: "B", to_name: "C", wait_min: 3, duration_min: 10, distance_m: 100 },
+      ],
+    }] });
+    expect((await plan()).waitMin).toBe(7);
+    mockFetch({ itineraries: [{
+      id: "opt_2", label: "Bus · 10 min", duration_min: 10,
+      modes_used: ["bus"], geometry_complete: true, legs: [
+        { type: "ride", mode: "bus", line: "bus_1", from_name: "A", to_name: "B", duration_min: 10, distance_m: 100 },
+      ],
+    }] });
+    expect((await plan()).waitMin).toBeNull();
+    expect(waitText(null, "fr")).toBe("");
+    expect(waitText(null, "ar")).toBe("");
+    expect(waitText(7, "fr")).toContain("7");
+    expect(waitText(7, "ar")).toContain("7");
+  });
+
+  it("takes estimated from the API response, never a hardcoded true", async () => {
+    mockFetch({ itineraries: [{
+      id: "opt_1", label: "Bus · 10 min", duration_min: 10, estimated: true,
+      modes_used: ["bus"], geometry_complete: true, legs: [
+        { type: "ride", mode: "bus", line: "bus_1", from_name: "A", to_name: "B", duration_min: 10, distance_m: 100 },
+      ],
+    }] });
+    expect((await plan()).estimated).toBe(true);
+    mockFetch({ itineraries: [{
+      id: "opt_2", label: "Bus · 10 min", duration_min: 10, estimated: false,
+      modes_used: ["bus"], geometry_complete: true, legs: [
+        { type: "ride", mode: "bus", line: "bus_1", from_name: "A", to_name: "B", duration_min: 10, distance_m: 100 },
+      ],
+    }] });
+    expect((await plan()).estimated).toBe(false);
+    mockFetch({ itineraries: [{
+      id: "opt_3", label: "Bus · 10 min", duration_min: 10,
+      modes_used: ["bus"], geometry_complete: true, legs: [
+        { type: "ride", mode: "bus", line: "bus_1", from_name: "A", to_name: "B", duration_min: 10, distance_m: 100 },
+      ],
+    }] });
+    expect((await plan()).estimated).toBe(false);
+  });
+
+  it("estimates arrival from the plan time plus the API duration", async () => {
+    const base = new Date("2026-01-01T08:00:00Z");
+    mockFetch({ itineraries: [{
+      id: "opt_1", label: "Bus · 1 h 30", duration_min: 90, estimated: true,
+      modes_used: ["bus"], geometry_complete: true, legs: [
+        { type: "ride", mode: "bus", line: "bus_1", from_name: "A", to_name: "B", duration_min: 90, distance_m: 100 },
+      ],
+    }] });
+    const route = await plan(base);
+    expect(route.depart?.getTime()).toBe(base.getTime());
+    expect(route.arrive?.getTime()).toBe(base.getTime() + 90 * 60_000);
   });
 });
