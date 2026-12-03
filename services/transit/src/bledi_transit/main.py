@@ -91,6 +91,11 @@ def build_router(
 
 def _preload_foot_overlay(paths: GraphPathGeometry) -> bool:
     """Warm the main-road foot graph at startup; never block on a broken overlay."""
+    if paths.road_loaded:
+        # Live mode uses the full road graph for walks; the overlay is unused,
+        # so do not pay its ~2.6 s build. /health reports "not_needed".
+        log.info("road graph loaded; main-road overlay foot graph not needed")
+        return False
     overlay_path = paths.overlay_path
     if overlay_path is None:
         return False

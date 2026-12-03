@@ -97,7 +97,13 @@ def _graph(path: Path) -> Graph | None:
     key = str(path.resolve())
     with _LOCK:
         if key not in _CACHE:
-            _CACHE[key] = _build(path)
+            try:
+                _CACHE[key] = _build(path)
+            except Exception as exc:
+                # Cache the failure too: a broken overlay is attempted once,
+                # not rebuilt on every walking request.
+                log.warning("could not build overlay foot graph from %s: %s", path, exc)
+                _CACHE[key] = None
         return _CACHE[key]
 
 
@@ -110,11 +116,7 @@ def preload_overlay_foot(path: Path | None) -> bool:
     """
     if path is None or not path.is_file():
         return False
-    try:
-        return _graph(path) is not None
-    except Exception as exc:  # malformed overlay must not stop startup
-        log.warning("could not preload overlay foot graph from %s: %s", path, exc)
-        return False
+    return _graph(path) is not None
 
 
 def overlay_foot_route(

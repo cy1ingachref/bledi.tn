@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 import json
+import logging
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
+from bledi_transit.adapters.graphs import overlay_foot
 from bledi_transit.adapters.graphs.overlay_foot import preload_overlay_foot
 from bledi_transit.adapters.graphs.path_geometry import GraphPathGeometry
 from bledi_transit.domain.geo import haversine_m
@@ -130,8 +133,32 @@ def test_preload_is_idempotent_and_reports_unusable_overlay(tmp_path):
         assert preload_overlay_foot(overlay)
 
 
-def test_startup_preloads_the_shipped_overlay():
-    """build_services (the lifespan path) warms the graph before requests arrive."""
-    services = build_services(Config.from_env())
+def test_broken_overlay_is_attempted_once(tmp_path, caplog):
+    """A malformed overlay is cached as a failure and logged only once."""
+    broken = tmp_path / "broken.geojson"
+    broken.write_text("{not json", encoding="utf-8")
+    with caplog.at_level(logging.WARNING, logger="bledi.routing"):
+        with patch.object(overlay_foot, "_build", wraps=overlay_foot._build) as build:
+            for _ in range(2):
+                assert overlay_foot.overlay_foot_route(
+                    broken, *CHIP_START, *CHIP_TUNIS_MARINE,
+                ) is None
+            build.assert_called_once()
+    warnings = [r for r in caplog.records if "could not build overlay foot graph" in r.message]
+    assert len(warnings) == 1
+
+
+def test_startup_preloads_only_in_degraded_mode():
+    """The lifespan path warms the overlay only when the road graph is absent."""
+    config = Config.from_env()
+    degraded = replace(config, road_graph=REPO / "data" / "absent_road_graph.npz")
+    services = build_services(degraded)
+    assert not services.geometry.road_loaded
     assert services.geometry.foot_overlay_loaded
     assert services.geometry.foot_overlay_built
+
+    with patch("bledi_transit.main.preload_overlay_foot") as preload:
+        live = build_services(config)
+    preload.assert_not_called()
+    assert live.geometry.road_loaded
+    assert not live.geometry.foot_overlay_built

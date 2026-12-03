@@ -102,6 +102,7 @@ async function readHealth() {
     rail_graph: d.rail_graph,
     geometry_mode: d.geometry_mode,
     foot_overlay: d.foot_overlay === "loaded",
+    foot_overlay_status: d.foot_overlay,
     live: d.geometry_mode === "live" && d.road_graph === "loaded",
   };
 }
@@ -648,7 +649,7 @@ await writeFile(
     `- Base: ${BASE}`,
     `- Commit: ${report.commit}`,
     `- Node: ${report.node}`,
-    `- Geometry: ${HEALTH.geometry_mode} (road_graph=${HEALTH.road_graph}, rail_graph=${HEALTH.rail_graph}, foot_overlay=${HEALTH.foot_overlay ? "loaded" : "missing"})`,
+    `- Geometry: ${HEALTH.geometry_mode} (road_graph=${HEALTH.road_graph}, rail_graph=${HEALTH.rail_graph}, foot_overlay=${HEALTH.foot_overlay_status})`,
     `- Result: ${results.length - failed.length}/${results.length} passed`,
     "",
     "| Case | Result | Detail | Screenshot |",
