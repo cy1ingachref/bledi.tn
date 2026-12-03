@@ -47,22 +47,33 @@ class PlanEndpointTests(unittest.TestCase):
         self.assertEqual(d["road_graph"], "loaded" if geom.road_loaded else "missing")
         self.assertEqual(d["rail_graph"], "loaded" if geom.rail_loaded else "missing")
         self.assertEqual(d["geometry_mode"], "live" if geom.road_loaded else "degraded")
-        self.assertEqual(d["foot_overlay"], "loaded" if geom.foot_overlay_built else "missing")
+        expected_foot = (
+            "not_needed" if geom.road_loaded
+            else "loaded" if geom.foot_overlay_built
+            else "missing"
+        )
+        self.assertEqual(d["foot_overlay"], expected_foot)
 
-    def test_foot_overlay_health_waits_for_the_build(self):
-        """A shipped file alone is not enough: health tracks the built graph."""
+    def test_foot_overlay_health_has_three_states(self):
+        """A shipped file alone is not enough; live mode does not need it at all."""
         current = services()
         self.assertTrue(current.geometry.foot_overlay_loaded)  # the file is present
-        ready = replace(
-            current,
-            geometry=replace(current.geometry, foot_overlay_built=True),
-        )
-        waiting = replace(
-            current,
-            geometry=replace(current.geometry, foot_overlay_built=False),
-        )
-        self.assertEqual(health(ready).foot_overlay, "loaded")
-        self.assertEqual(health(waiting).foot_overlay, "missing")
+        for road_loaded, built, expected in (
+            (False, True, "loaded"),
+            (False, False, "missing"),
+            (True, False, "not_needed"),
+            (True, True, "not_needed"),
+        ):
+            with self.subTest(road_loaded=road_loaded, built=built):
+                case = replace(
+                    current,
+                    geometry=replace(
+                        current.geometry,
+                        road_loaded=road_loaded,
+                        foot_overlay_built=built,
+                    ),
+                )
+                self.assertEqual(health(case).foot_overlay, expected)
 
     def test_plan_envelope(self):
         r = self.c.get(plan_url())

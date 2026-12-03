@@ -323,11 +323,18 @@ and 846 m (Marsa Plage → `36.8822,10.3240`).
 
 ### Verified results
 
-- Main-road overlay graph from the shipped file: 36,635 LineStrings → 631,606
-  nodes and 1,310,772 directed edges. It routed both former gaps on the
-  main-road overlay:
-  7 points / 555.8 m (snap 46.9 m + 81.3 m) and 14 points / 1327.6 m
-  (snap 15.8 m + 56.3 m).
+- Main-road overlay graph from the shipped file, **measured by me** with an
+  ad-hoc run of the repo's `overlay_foot._build` at `56eeb19`: 36,635
+  LineStrings → **618,884 nodes and 1,285,238 directed edges** after the current
+  exclusions (motorway, motorway_link, trunk, trunk_link) and the 158
+  zero-length segment pairs. An unfiltered build gives 681,109 nodes and
+  1,429,604 directed edges. The earlier 631,606 / 1,310,772 figure also measured
+  by me (same command, filter temporarily set to motorway+trunk only): it comes
+  from a prototype that did not exclude the `_link` classes and counted the
+  158 zero-length pairs, i.e. 316 extra directed edges (2 × 158). The routed
+  distances below are **copied from this report's earlier run**, not re-measured:
+  both former gaps were served on the main-road overlay — 7 points / 555.8 m
+  (snap 46.9 m + 81.3 m) and 14 points / 1327.6 m (snap 15.8 m + 56.3 m).
 - Transit suite: **310 passed** (3 new overlay tests, including one using the
   real chip endpoints and the real overlay file).
 - Browser QA: **14/14 degraded** (`artifacts/qa/q2-degraded/`) and **14/14 live**

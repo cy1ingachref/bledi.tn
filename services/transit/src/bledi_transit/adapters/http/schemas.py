@@ -16,8 +16,9 @@ class HealthResponse(BaseModel):
     road_graph: str = "missing"
     rail_graph: str = "missing"
     geometry_mode: str = "degraded"
-    # "loaded" only after the main-road overlay foot graph has been built.
-    # data/map_roads.geojson carries main roads, not residential streets.
+    # "loaded" only after the main-road overlay foot graph has been built;
+    # "missing" when it is needed but absent/unbuilt; "not_needed" when the full
+    # road graph is loaded. data/map_roads.geojson carries main roads only.
     foot_overlay: str = "missing"
 
 
