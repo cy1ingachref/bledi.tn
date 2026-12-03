@@ -144,7 +144,7 @@ export default function App() {
     const progress = setTimeout(() => {
       if (!controller.signal.aborted) setPlanState("progress");
     }, 3000);
-    planRoutes(from, to, undefined, { signal: controller.signal })
+    planRoutes(from, to, now, { signal: controller.signal })
       .then((r) => {
         if (controller.signal.aborted) return;
         if (r.kind === "error") {
@@ -292,13 +292,6 @@ export default function App() {
           </div>
         )}
 
-        {/* Time chip */}
-        <div className="flex items-center gap-2 text-sm">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1.5 font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-            <Icon name="clock" className="h-3.5 w-3.5" /> {t.leaveNow} · <span className="tabular-nums" dir="ltr">{hhmm(now)}</span>
-          </span>
-        </div>
-
         {samePlace && routes.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500 dark:border-slate-700">{t.same}</div>
         ) : !hasRoute ? (
@@ -422,6 +415,9 @@ export default function App() {
                         </span>
                         <div className="min-w-0 flex-1 pt-0.5">
                           <div className="text-[15px] font-medium leading-snug text-slate-800 dark:text-slate-100">{stepText(s)}</div>
+                          {ride && s.from && (
+                            <div className="mt-0.5 truncate text-[11px] text-slate-400" dir="ltr">{s.from} → {name(s.target)}</div>
+                          )}
                           {s.stops && (
                             <div className="mt-0.5 text-xs text-slate-500">{fmt(t.stops, { n: s.stops })}</div>
                           )}
