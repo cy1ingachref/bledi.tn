@@ -6,6 +6,7 @@ on:
   pull_request:
     paths:
       - 'data/**'
+      - 'docs/**'
       - 'scripts/**'
       - 'services/transit/**'
       - '.github/workflows/data-pipeline.yml'
