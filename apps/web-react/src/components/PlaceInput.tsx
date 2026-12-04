@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { PLACES, type Place } from "../data";
+import { PLACES, clearStationCache, loadStations, type Place } from "../data";
 import { T, type Lang } from "../i18n";
 
 const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+const dedupe = (rows: Place[]) => Array.from(new Map(rows.map((p) => [p.id, p])).values());
 
 /** Mode letter for the station badge; the backend sends raw mode strings. */
 const MODE_BADGE: Record<string, string> = {
@@ -58,6 +59,8 @@ export default function PlaceInput({ value, onChange, lang, dot, label, rounded,
   const [q, setQ] = useState<string | null>(null);
   const [active, setActive] = useState(0);
   const [results, setResults] = useState<Place[]>([]);
+  const [stationError, setStationError] = useState<string | null>(null);
+  const [retryCount, setRetryCount] = useState(0);
   const ref = useRef<HTMLInputElement>(null);
   const t = T[lang];
   const open = q !== null;
@@ -74,16 +77,31 @@ export default function PlaceInput({ value, onChange, lang, dot, label, rounded,
         const rows = await searchBackend(raw, ctrl.signal);
         // Dedupe on id: the backend can return the same stop twice under
         // different names, and duplicate React keys break the list.
-        setResults(Array.from(new Map(rows.map((p) => [p.id, p])).values()));
+        setResults(dedupe(rows));
+        setStationError(null);
       } catch (e) {
-        if ((e as Error).name !== "AbortError") setResults(localSearch(raw));
+        if ((e as Error).name !== "AbortError") {
+          // The station list is the honest fallback. If it fails too, show the
+          // error and offer a retry instead of silently emptying the list.
+          try {
+            const stations = await loadStations();
+            const n = norm(raw);
+            setResults(dedupe(stations.filter(
+              (s) => !n || norm(s.fr).includes(n) || norm(s.en).includes(n) || s.ar.includes(raw),
+            )));
+            setStationError(null);
+          } catch (err) {
+            setResults(localSearch(raw));
+            setStationError(String((err as Error).message || err));
+          }
+        }
       }
     }, 200);
     return () => {
       window.clearTimeout(timer);
       ctrl.abort();
     };
-  }, [q]);
+  }, [q, retryCount]);
 
   const pick = (p: Place) => {
     onChange(p);
@@ -131,7 +149,22 @@ export default function PlaceInput({ value, onChange, lang, dot, label, rounded,
       </label>
       {open && (
         <div className="fade-up absolute inset-x-0 top-full z-30 mt-2 max-h-72 overflow-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xl scroll-thin dark:border-slate-700 dark:bg-slate-800">
-          {flat.length === 0 && <div className="p-4 text-center text-sm text-slate-400">{t.noResults}</div>}
+          {stationError && (
+            <div className="flex items-center justify-between gap-2 px-3 py-2 text-xs text-red-600" role="alert">
+              <span>{t.stationError}: {stationError}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  clearStationCache();
+                  setRetryCount((n) => n + 1);
+                }}
+                className="shrink-0 rounded-md bg-red-50 px-2 py-1 font-semibold dark:bg-red-900/30"
+              >
+                {t.statusRetry}
+              </button>
+            </div>
+          )}
+          {flat.length === 0 && !stationError && <div className="p-4 text-center text-sm text-slate-400">{t.noResults}</div>}
           {[
             { title: t.places, items: places },
             { title: t.stations, items: stations },

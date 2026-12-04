@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { RouteOption } from "../routing";
 import { hhmm, waitText } from "../routing";
-import type { Lang } from "../i18n";
+import { T, type Lang } from "../i18n";
 import { modeWord, formatDuration } from "../labels";
 
 export default function LedBoard({ route, lang, now }: { route?: RouteOption; lang: Lang; now: Date }) {
@@ -36,7 +36,7 @@ export default function LedBoard({ route, lang, now }: { route?: RouteOption; la
             )}
           </div>
           <div className="led mt-1 text-xs opacity-70">
-            {route.depart ? hhmm(route.depart) : "—"} → {route.arrive ? hhmm(route.arrive) : "—"} <span className="blink">·</span> {hhmm(now)}
+            ≈ {route.arrive ? hhmm(route.arrive) : "—"} · {T[lang].ifLeaveNow} <span className="blink">·</span> {hhmm(now)}
           </div>
         </div>
         <div className="text-right">
