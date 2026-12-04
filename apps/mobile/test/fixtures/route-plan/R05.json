@@ -1,0 +1,204 @@
+{
+  "available_modes": [
+    "bus",
+    "rural",
+    "tram",
+    "metro",
+    "train",
+    "louaj",
+    "taxi",
+    "walk"
+  ],
+  "itineraries": [
+    {
+      "duration_min": 115.7,
+      "duration_s": 6942.0,
+      "fare_estimate_dinars": 18.42,
+      "gaps": [
+        {
+          "distance_m": 1098,
+          "from": {
+            "lat": 36.794769,
+            "lon": 10.180381
+          },
+          "line": null,
+          "mode": null,
+          "reason": "no_cached_geometry",
+          "straight_m": 1098,
+          "to": {
+            "lat": 36.7905,
+            "lon": 10.1915
+          },
+          "type": "walk"
+        },
+        {
+          "distance_m": 116158,
+          "from": {
+            "lat": 36.7905,
+            "lon": 10.1915
+          },
+          "line": "louage_002_tunis_moncef_sousse_al_law",
+          "mode": "louaj",
+          "reason": "no_cached_geometry",
+          "straight_m": 116158,
+          "to": {
+            "lat": 35.8093,
+            "lon": 10.6363
+          },
+          "type": "ride"
+        },
+        {
+          "distance_m": 1603,
+          "from": {
+            "lat": 35.8093,
+            "lon": 10.6363
+          },
+          "line": null,
+          "mode": null,
+          "reason": "no_cached_geometry",
+          "straight_m": 1603,
+          "to": {
+            "lat": 35.823063,
+            "lon": 10.641593
+          },
+          "type": "walk"
+        }
+      ],
+      "geometry_complete": false,
+      "id": "opt_1",
+      "label": "Louage · 1 h 56 · direct",
+      "legs": [
+        {
+          "distance_m": 1098,
+          "duration_min": 14.6,
+          "from": {
+            "lat": 36.794769,
+            "lon": 10.180381
+          },
+          "geometry": [],
+          "label": "Marcher 1098 m (~15 min) jusqu'à Tunis - Moncef Bey",
+          "straight_m": 1098,
+          "time_seconds": 878.4,
+          "to": {
+            "lat": 36.7905,
+            "lon": 10.1915
+          },
+          "to_name": "Tunis - Moncef Bey",
+          "type": "walk"
+        },
+        {
+          "distance_m": 116158,
+          "duration_min": 79.7,
+          "from": {
+            "lat": 36.7905,
+            "lon": 10.1915
+          },
+          "from_id": "louage_tunis_moncef_bey",
+          "from_name": "Tunis - Moncef Bey",
+          "geometry": [],
+          "label": "louaj — Tunis - Moncef Bey → Sousse - Al Lawajat (Taffala) (~10 min d'attente)",
+          "line": "louage_002_tunis_moncef_sousse_al_law",
+          "mode": "louaj",
+          "needs_geometry": true,
+          "straight_m": 116158,
+          "time_seconds": 4781.7,
+          "to": {
+            "lat": 35.8093,
+            "lon": 10.6363
+          },
+          "to_id": "louage_sousse_al_lawajat_taffala",
+          "to_name": "Sousse - Al Lawajat (Taffala)",
+          "type": "ride",
+          "wait_min": 10.0
+        },
+        {
+          "distance_m": 1603,
+          "duration_min": 21.4,
+          "from": {
+            "lat": 35.8093,
+            "lon": 10.6363
+          },
+          "geometry": [],
+          "label": "Marcher 1603 m (~21 min) jusqu'a destination",
+          "straight_m": 1603,
+          "time_seconds": 1282.5,
+          "to": {
+            "lat": 35.823063,
+            "lon": 10.641593
+          },
+          "type": "walk"
+        }
+      ],
+      "mode": "transit",
+      "modes_used": [
+        "louaj"
+      ],
+      "rank_reason": "le plus rapide · 1 h 56",
+      "searched_for": "fastest",
+      "steps": [
+        {
+          "distance_m": 1098,
+          "duration_min": 14.6,
+          "from": {
+            "lat": 36.794769,
+            "lon": 10.180381
+          },
+          "geometry": [],
+          "label": "Marcher 1098 m (~15 min) jusqu'à Tunis - Moncef Bey",
+          "straight_m": 1098,
+          "time_seconds": 878.4,
+          "to": {
+            "lat": 36.7905,
+            "lon": 10.1915
+          },
+          "to_name": "Tunis - Moncef Bey",
+          "type": "walk"
+        },
+        {
+          "distance_m": 116158,
+          "duration_min": 79.7,
+          "from": {
+            "lat": 36.7905,
+            "lon": 10.1915
+          },
+          "from_id": "louage_tunis_moncef_bey",
+          "from_name": "Tunis - Moncef Bey",
+          "geometry": [],
+          "label": "louaj — Tunis - Moncef Bey → Sousse - Al Lawajat (Taffala) (~10 min d'attente)",
+          "line": "louage_002_tunis_moncef_sousse_al_law",
+          "mode": "louaj",
+          "needs_geometry": true,
+          "straight_m": 116158,
+          "time_seconds": 4781.7,
+          "to": {
+            "lat": 35.8093,
+            "lon": 10.6363
+          },
+          "to_id": "louage_sousse_al_lawajat_taffala",
+          "to_name": "Sousse - Al Lawajat (Taffala)",
+          "type": "ride",
+          "wait_min": 10.0
+        },
+        {
+          "distance_m": 1603,
+          "duration_min": 21.4,
+          "from": {
+            "lat": 35.8093,
+            "lon": 10.6363
+          },
+          "geometry": [],
+          "label": "Marcher 1603 m (~21 min) jusqu'a destination",
+          "straight_m": 1603,
+          "time_seconds": 1282.5,
+          "to": {
+            "lat": 35.823063,
+            "lon": 10.641593
+          },
+          "type": "walk"
+        }
+      ],
+      "transfers": 0
+    }
+  ],
+  "message": null
+}

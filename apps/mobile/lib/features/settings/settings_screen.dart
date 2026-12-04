@@ -61,7 +61,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             keyboardType: TextInputType.url,
             autocorrect: false,
             decoration: InputDecoration(
-              hintText: 'http://localhost:8000',
+              hintText: 'http://localhost:8080',
               suffixIcon: IconButton(
                 icon: const Icon(Icons.save),
                 onPressed: _save,
@@ -69,7 +69,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
             onSubmitted: (_) => _save(),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
+          Text(
+            'backend_url_hint'.tr(),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 12),
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(

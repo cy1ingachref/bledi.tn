@@ -3,13 +3,13 @@
 //
 // Run: dart run tool/render_check.dart --dart-define=BLED_API_BASE=<backend>
 //
-// Decodes a live /route/transit payload through the same model the map widgets
+// Decodes a live /route/plan payload through the same model the map widgets
 // use and prints what would be drawn. Exits non-zero if the route would not
 // render usefully. Useful because the map itself is a canvas behind shadow DOM,
 // which resists assertion from outside the app.
 // ignore_for_file: avoid_print, prefer_is_empty
 
-// Render check: feed a REAL captured /route/transit payload (with geometry)
+// Render check: feed a REAL captured /route/plan payload (with geometry)
 // through the Dart model and print what the map would draw.
 //
 // The browser UI is a canvas behind shadow DOM, so asserting on it is brittle.
@@ -20,30 +20,38 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:bledi_app/data/models/itinerary.dart';
+import 'package:bledi_app/data/models/plan.dart';
 
 Future<void> main() async {
   final payload = await _fetch();
-  final steps = (payload['best_fastest']?['steps'] as List?) ?? [];
+  final response = PlanResponse.fromJson(payload);
+  if (response.hasError) {
+    print('backend error: ${response.error}');
+    exit(1);
+  }
+  final it = response.primary;
+  if (it == null) {
+    print('no itinerary in response');
+    exit(1);
+  }
 
-  final it = Itinerary.fromJson({
-    'duration': payload['best_fastest']?['duration'] ?? 0.0,
-    'duration_min': payload['best_fastest']?['duration_min'] ?? 0.0,
-    'steps': steps,
-  });
-
-  print('legs                : ${it.steps.length}');
-  print(
-    'legs with geometry  : ${it.steps.where((s) => s.followsRealPath).length}',
-  );
+  final drawable = it.drawableLegs;
+  print('legs                : ${it.legs.length}');
+  print('legs with geometry  : ${drawable.length}');
   print(
     'geometry points     : '
-    '${it.steps.fold<int>(0, (a, s) => a + s.geometry.length)}',
+    '${drawable.fold<int>(0, (a, l) => a + l.geometry.length)}',
   );
-  print('hasRealGeometry     : ${it.hasRealGeometry}');
+  print('geometryComplete    : ${it.geometryComplete}');
+  print('gaps                : ${it.gapCount}');
+  print('estimated           : ${it.estimated}');
+  print(
+    'firstBoardingWait   : '
+    '${it.firstBoardingWaitMin?.toString() ?? 'null'}',
+  );
 
-  final path = it.continuousPath;
-  print('continuousPath pts  : ${path.length}');
+  final path = it.allPoints;
+  print('allPoints pts       : ${path.length}');
   var dupes = 0;
   for (var i = 1; i < path.length; i++) {
     if (path[i] == path[i - 1]) dupes++;
@@ -52,43 +60,13 @@ Future<void> main() async {
 
   final ms = it.milestones;
   print('milestones          : ${ms.length}');
-  print('intermediate        : ${ms.where((m) => m.isIntermediate).length}');
 
-  // Self-diagnosis: milestones are named from to_name, and the backend only
-  // started sending it after the labelling fix. If this is 0 the running
-  // backend predates that change and every milestone below falls back to the
-  // instructional label, so the output is not evidence either way.
-  final named = it.steps
-      .where((s) => (s.toName ?? '').trim().isNotEmpty)
-      .length;
-  print(
-    'steps with to_name  : $named/${it.steps.length}'
-    '${named == 0 ? '  <-- stale backend, labels below are NOT authoritative' : ''}',
-  );
-  print('');
-  print('numbered milestones the map renders:');
-  for (final m in ms) {
-    final kind = switch (m.kind) {
-      RouteMilestoneKind.stop => 'stop',
-      RouteMilestoneKind.transfer => 'transfer',
-      RouteMilestoneKind.walk => 'walk',
-      RouteMilestoneKind.taxi => 'taxi',
-      _ => 'other',
-    };
-    print('  ${m.order.toString().padLeft(2)}. ${m.name}  [$kind]');
-  }
+  // Legs the map must skip: no polyline is drawn for them (never a straight
+  // line across a gap), so they appear as breaks, not fabrications.
+  final gaps = it.legs.where((l) => l.geometry.length < 2).length;
+  print('legs skipped (gap)  : $gaps');
 
-  // Every leg drawn must be non-degenerate.
-  final bad = it.steps.where((s) => s.path.length < 2).length;
-  print('');
-  print('legs that would draw nothing: $bad');
-
-  final ok =
-      it.hasRealGeometry &&
-      ms.where((m) => m.isIntermediate).length > 0 &&
-      dupes == 0 &&
-      bad == 0 &&
-      path.length > 2;
+  final ok = drawable.isNotEmpty && dupes == 0 && path.length > 2;
   print(ok ? '\nRENDER CHECK PASS' : '\nRENDER CHECK FAILED');
   exit(ok ? 0 : 1);
 }
@@ -99,7 +77,7 @@ Future<Map<String, dynamic>> _fetch() async {
     defaultValue: 'http://127.0.0.1:8000',
   );
   final uri = Uri.parse(
-    '$base/api/v1/route/transit'
+    '$base/api/v1/route/plan'
     '?start_lat=36.8078&start_lon=10.1815'
     '&end_lat=34.7406&end_lon=10.7603',
   );

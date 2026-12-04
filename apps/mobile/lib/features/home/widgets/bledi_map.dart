@@ -9,7 +9,7 @@ import 'package:latlong2/latlong.dart';
 import '../../../core/constants.dart';
 import '../../../core/theme.dart';
 import '../../../core/utils/state.dart';
-import '../../../data/models/itinerary.dart';
+import '../../../data/models/plan.dart';
 import '../../../providers/providers.dart';
 import '../../stations/station_map_layer.dart';
 import '../../stations/station_map_model.dart';
@@ -24,47 +24,49 @@ TileLayer buildOsmTileLayer() => TileLayer(
   maxNativeZoom: 19,
 );
 
-/// Renders the selected route as polylines plus stop markers.
+/// Renders the selected route as per-leg polylines plus stop markers.
+///
+/// Only legs that carry real geometry are drawn. A leg without geometry is
+/// skipped entirely -- it is never connected to its neighbours by a straight
+/// line, so a geometry gap (`geometry_complete: false`) renders as a visible
+/// break instead of a fabricated segment. The panel shows a notice explaining
+/// the break.
 class RouteOverlay extends ConsumerWidget {
   const RouteOverlay({super.key, required this.itinerary});
 
-  final Itinerary itinerary;
+  final PlanItinerary itinerary;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final steps = itinerary.steps;
-    if (steps.isEmpty) return const SizedBox.shrink();
+    final drawable = itinerary.drawableLegs;
+    if (drawable.isEmpty) return const SizedBox.shrink();
 
     return PolylineLayer(
       polylines: [
-        // A soft casing drawn under the whole route. One continuous path means
-        // the line reads as a single journey from departure to destination
-        // instead of a row of disconnected two-point segments with visible
-        // seams at every transfer.
-        if (itinerary.continuousPath.length >= 2)
-          Polyline(
-            points: itinerary.continuousPath,
-            strokeWidth: 11,
-            color: Colors.white.withValues(alpha: 0.55),
-            borderColor: Colors.white.withValues(alpha: 0.0),
-            borderStrokeWidth: 0,
-            strokeCap: StrokeCap.round,
-            strokeJoin: StrokeJoin.round,
-          ),
-        // Then each leg on top, keeping its own mode colour and dash pattern so
-        // walking legs still read as walking.
-        for (final step in steps)
-          if (step.start != step.end)
+        // A soft casing under each leg that has geometry. Drawing the casing per
+        // leg (rather than one concatenated path) means a gap cannot be bridged:
+        // a leg with no geometry simply has no casing or line.
+        for (final leg in drawable)
+          if (leg.geometry.length >= 2)
             Polyline(
-              points: step.path,
-              strokeWidth: step.isWalk ? 4 : 7,
-              color: _colorFor(
-                context,
-                step,
-              ).withValues(alpha: step.isWalk ? 0.9 : 1.0),
+              points: leg.geometry,
+              strokeWidth: 11,
+              color: Colors.white.withValues(alpha: 0.55),
+              borderColor: Colors.white.withValues(alpha: 0.0),
+              borderStrokeWidth: 0,
+              strokeCap: StrokeCap.round,
+              strokeJoin: StrokeJoin.round,
+            ),
+        for (final leg in drawable)
+          if (leg.geometry.length >= 2)
+            Polyline(
+              points: leg.geometry,
+              strokeWidth: leg.isWalk ? 4 : 7,
+              color: planStepColor(leg)
+                  .withValues(alpha: leg.isWalk ? 0.9 : 1.0),
               borderColor: Colors.white.withValues(alpha: 0.9),
-              borderStrokeWidth: step.isWalk ? 0.8 : 1.4,
-              pattern: step.isWalk
+              borderStrokeWidth: leg.isWalk ? 0.8 : 1.4,
+              pattern: leg.isWalk
                   ? StrokePattern.dashed(segments: const [10, 8])
                   : const StrokePattern.solid(),
               strokeCap: StrokeCap.round,
@@ -76,82 +78,63 @@ class RouteOverlay extends ConsumerWidget {
 
   /// Markers for the route: every station it passes, in travel order.
   ///
-  /// The previous rule drew a dot only where two consecutive steps failed to
-  /// meet, which meant the intermediate stops of a long ride were never
-  /// rendered at all -- Tunis -> Sfax reported Rades, Hammam Lif and
-  /// Grombalia in the step list and showed none of them. Milestones now come
-  /// from every leg, so each of those stops gets a numbered dot.
-  static List<Marker> buildMarkers(Itinerary itinerary) {
-    final steps = itinerary.steps;
-    final lastIndex = steps.length - 1;
-    final milestones = itinerary.milestones;
-    // Map each milestone back to the step that produced it, so a marker can
-    // borrow that step's mode colour.
-    final stepForMilestone = <int, RouteStep>{};
-    var mi = 0;
-    for (var i = 0; i < steps.length; i++) {
-      final step = steps[i];
-      if (step.start == step.end) continue;
-      if (step.endLabel.isEmpty) continue;
-      stepForMilestone[mi] = step;
-      mi++;
+  /// Built from the legs themselves so every stop of a long ride gets a dot
+  /// (the old rule only marked where consecutive steps failed to meet). Legs
+  /// without a destination label or with zero length are skipped.
+  static List<Marker> buildMarkers(PlanItinerary itinerary) {
+    final markers = <Marker>[];
+    var order = 0;
+    for (final leg in itinerary.legs) {
+      if (leg.from == leg.to) continue;
+      final name =
+          leg.toName ??
+          (leg.label?.isNotEmpty == true ? leg.label : null) ??
+          leg.fromName;
+      if (name == null || name.trim().isEmpty) continue;
+      order++;
+      if (leg == itinerary.legs.last) {
+        markers.add(routeEndpointMarker(leg.to, leg));
+      } else {
+        markers.add(
+          routeMilestoneMarker(
+            order,
+            leg.to,
+            name,
+            leg.type,
+            planStepColor(leg),
+          ),
+        );
+      }
     }
-
-    return [
-      for (var i = 0; i < milestones.length; i++)
-        if (milestones[i].point == steps[lastIndex].end)
-          routeEndpointMarker(
-            milestones[i].point,
-            stepForMilestone[i] ?? steps[lastIndex],
-          )
-        else
-          routeMilestoneMarker(milestones[i], stepForMilestone[i]),
-    ];
-  }
-
-  static Color _colorFor(BuildContext context, RouteStep step) {
-    final hex = step.hexColor;
-    if (hex != null) {
-      final parsed = _parseHex(hex);
-      if (parsed != null) return parsed;
-    }
-    return AppTheme.stepColor(step.isRide ? step.mode : step.type);
-  }
-
-  static Color? _parseHex(String hex) {
-    final value = hex.replaceFirst('#', '');
-    if (value.length != 6) return null;
-    final parsed = int.tryParse(value, radix: 16);
-    if (parsed == null) return null;
-    return Color(0xFF000000 | parsed);
+    return markers;
   }
 }
 
 /// A numbered milestone dot for a station along the route.
 ///
-/// The number is the station's order along the journey, so the sequence reads
-/// left-to-right down the line and the rider can match it against the step list.
-/// Size encodes importance: transfers are largest, plain intermediate stops
-/// smaller, and walk/taxi touches are the smallest so they do not compete with
-/// the transit stops they sit between.
-Marker routeMilestoneMarker(RouteMilestone milestone, RouteStep? step) {
-  final color = step == null
-      ? const Color(0xFF6B7280)
-      : _colorFor2(step).withValues(alpha: 0.95);
-  final diameter = switch (milestone.kind) {
-    RouteMilestoneKind.transfer => 22.0,
-    RouteMilestoneKind.stop => 17.0,
-    RouteMilestoneKind.walk || RouteMilestoneKind.taxi => 13.0,
+/// The number is the stop's order along the journey. Size encodes importance:
+/// transfers largest, plain intermediate stops smaller, walk/taxi touches the
+/// smallest so they do not compete with the transit stops they sit between.
+Marker routeMilestoneMarker(
+  int order,
+  LatLng point,
+  String name,
+  String type,
+  Color color,
+) {
+  final diameter = switch (type) {
+    'transfer' => 22.0,
+    'walk' || 'taxi' => 13.0,
     _ => 17.0,
   };
   return Marker(
-    point: milestone.point,
+    point: point,
     width: diameter,
     height: diameter,
     alignment: Alignment.center,
     child: Container(
       decoration: BoxDecoration(
-        color: color,
+        color: color.withValues(alpha: 0.95),
         shape: BoxShape.circle,
         border: Border.all(color: Colors.white, width: 2.5),
         boxShadow: const [
@@ -164,7 +147,7 @@ Marker routeMilestoneMarker(RouteMilestone milestone, RouteStep? step) {
       ),
       alignment: Alignment.center,
       child: Text(
-        '${milestone.order}',
+        '$order',
         style: TextStyle(
           color: Colors.white,
           fontSize: diameter <= 13 ? 8 : (diameter <= 17 ? 9.5 : 10.5),
@@ -176,36 +159,61 @@ Marker routeMilestoneMarker(RouteMilestone milestone, RouteStep? step) {
   );
 }
 
-/// Colour helper that tolerates a null step (unlike the private [_colorFor],
-/// which needs a BuildContext).
-Color _colorFor2(RouteStep step) {
-  final hex = step.hexColor;
-  if (hex != null) {
-    final parsed = int.tryParse(hex.replaceFirst('#', ''), radix: 16);
-    if (parsed != null) return Color(0xFF000000 | parsed);
-  }
-  return AppTheme.stepColor(step.isRide ? (step.mode ?? 'bus') : step.type);
-}
-
 /// Larger mode-coloured pin for the final destination.
-Marker routeEndpointMarker(LatLng point, RouteStep step) => Marker(
+Marker routeEndpointMarker(LatLng point, PlanLeg leg) => Marker(
   point: point,
   width: 30,
   height: 30,
   child: DecoratedBox(
     decoration: BoxDecoration(
-      color: AppTheme.stepColor(step.isRide ? step.mode : step.type),
+      color: planStepColor(leg),
       shape: BoxShape.circle,
       border: Border.all(color: Colors.white, width: 3),
       boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 6)],
     ),
     child: Icon(
-      step.isRide ? Icons.directions_bus : Icons.place,
+      leg.isRide ? Icons.directions_bus : Icons.place,
       size: 14,
       color: Colors.white,
     ),
   ),
 );
+
+/// Mode colour for a plan leg. The `/route/plan` leg does not carry a line
+/// colour, so the per-mode theme colour is used (distinct per transport).
+Color planStepColor(PlanLeg leg) =>
+    AppTheme.stepColor(leg.isRide ? (leg.mode ?? 'bus') : leg.type);
+
+/// Localised label for a plan leg's mode or type.
+String planStepLabel(BuildContext context, PlanLegDisplay step) {
+  final key = step.isRide ? step.mode : step.type;
+  return switch (key) {
+    'walk' => 'walk'.tr(),
+    'ride' => 'ride'.tr(),
+    'transfer' => 'transfer'.tr(),
+    'taxi' => 'taxi'.tr(),
+    'bus' => 'bus'.tr(),
+    'metro' => 'metro'.tr(),
+    'tram' => 'tram'.tr(),
+    'train' || 'rfr' => 'train'.tr(),
+    _ => key,
+  };
+}
+
+/// Icon for a plan leg's mode or type.
+IconData planStepIcon(PlanLegDisplay step) {
+  final key = step.isRide ? step.mode : step.type;
+  return switch (key) {
+    'walk' => Icons.directions_walk,
+    'taxi' => Icons.local_taxi,
+    'transfer' => Icons.swap_horiz,
+    'metro' => Icons.subway,
+    'tram' => Icons.tram,
+    'train' || 'rfr' => Icons.train,
+    'bus' => Icons.directions_bus,
+    _ => Icons.directions_bus,
+  };
+}
 
 /// The interactive map: OSM tiles, the route overlay, and the origin /
 /// destination pins.
@@ -299,7 +307,7 @@ class _BlediMapState extends ConsumerState<BlediMap> {
             onStationTap: widget.onStationTap,
             onCityTap: widget.onCityTap,
           ),
-        if (itinerary != null && itinerary.steps.isNotEmpty) ...[
+        if (itinerary != null && itinerary.legs.isNotEmpty) ...[
           RouteOverlay(itinerary: itinerary),
           MarkerLayer(markers: RouteOverlay.buildMarkers(itinerary)),
         ],
@@ -411,36 +419,6 @@ String formatDuration(BuildContext context, double minutes) {
 String formatDistance(double meters) {
   if (meters < 1000) return '${meters.round()} m';
   return '${(meters / 1000).toStringAsFixed(1)} km';
-}
-
-/// Localised label for a step type or transport mode.
-String stepLabel(BuildContext context, RouteStep step) {
-  final key = step.isRide ? (step.mode ?? 'bus') : step.type;
-  return switch (key) {
-    'walk' => 'walk'.tr(),
-    'ride' => 'ride'.tr(),
-    'transfer' => 'transfer'.tr(),
-    'taxi' => 'taxi'.tr(),
-    'bus' => 'bus'.tr(),
-    'metro' => 'metro'.tr(),
-    'train' => 'train'.tr(),
-    'rfr' => 'rfr'.tr(),
-    _ => key,
-  };
-}
-
-/// Icon for a step type or transport mode.
-IconData stepIcon(RouteStep step) {
-  final key = step.isRide ? (step.mode ?? 'bus') : step.type;
-  return switch (key) {
-    'walk' => Icons.directions_walk,
-    'taxi' => Icons.local_taxi,
-    'transfer' => Icons.swap_horiz,
-    'metro' => Icons.subway,
-    'train' || 'rfr' => Icons.train,
-    'bus' => Icons.directions_bus,
-    _ => Icons.directions_bus,
-  };
 }
 
 /// Debounces text input — used by the station search field.

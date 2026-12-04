@@ -11,6 +11,7 @@
   "search_route": "Rechercher un itinéraire",
   "routing": "Recherche d'itinéraire…",
   "no_route": "Aucun itinéraire trouvé",
+  "too_close": "L'origine et la destination sont trop proches pour planifier un trajet",
   "retry": "Réessayer",
   "close": "Fermer",
   "cancel": "Annuler",
@@ -28,6 +29,7 @@
   "taxi": "Taxi",
   "bus": "Bus",
   "metro": "Métro",
+  "tram": "Tram",
   "train": "Train",
   "rfr": "Train express",
   "no_stations": "Aucune station",
@@ -35,6 +37,7 @@
   "location_permission_denied": "Autorisation de localisation refusée",
   "location_unavailable": "Position indisponible",
   "backend_url": "Adresse du serveur",
+  "backend_url_hint": "Par défaut : la passerelle compose :8080. Émulateur Android : 10.0.2.2:8080. Appareil physique : http://<IP-LAN>:8080. Garder :8000 uniquement pour un backend uvicorn local.",
   "backend_healthy": "Serveur connecté",
   "backend_unreachable": "Serveur injoignable",
   "check_connection": "Vérifier la connexion",
@@ -52,5 +55,8 @@
   "filter": "Filtrer",
   "show_all": "Tout afficher",
   "lines_here": "Lignes depuis cet arrêt",
-  "no_lines": "Aucune ligne pour cet arrêt"
+  "no_lines": "Aucune ligne pour cet arrêt",
+  "boarding_wait": "Attente",
+  "estimated": "Estimé",
+  "geometry_incomplete": "Une partie de cet itinéraire n'est pas cartographiée. La carte montre une rupture là où la géométrie manque au lieu de tracer une ligne droite."
 }
