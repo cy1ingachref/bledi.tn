@@ -67,12 +67,14 @@ missing from the locale files; the other four are a test-isolation artefact).
 
 - `wait_min` is not in the model or code (grep clean): the app never parses or
   shows a boarding wait. **[read]**
-- Per-step duration: `estimatedDurationMin` (`itinerary.dart:185-191`) returns
-  `durationMin` when > 0, else straight-line distance at
+- Per-step duration: the app's `estimatedDurationMin` (`itinerary.dart:185-191`)
+  returns `durationMin` when > 0, else straight-line distance at
   `_assumedSpeedKmh` (walk 4.5, metro 32, train/rfr 70, bus 18 km/h;
-  `:167-178`). The backend populates `duration_min` on the itinerary, not per step
-  (`:70-73` comment), so **every** per-step figure is a straight-line estimate,
-  shown with a `~` prefix in the UI (`routing_panel.dart:181-188`).
+  `:167-178`), shown with a `~` prefix in the UI (`routing_panel.dart:181-188`).
+  That fallback exists only because the app calls the legacy `/route/transit`,
+  which carries no per-leg duration. `/route/plan` already provides per-leg
+  `duration_min` (and `wait_min`), so the estimates are invented today only
+  because the app never reads the endpoint that has them.
 - null/NaN: `Itinerary.durationMin` is a required non-nullable double; a null/
   missing value throws during decode and is caught as an error state
   (`providers.dart:340-343`) rather than rendered as NaN. The estimate returns 0
@@ -89,10 +91,11 @@ missing from the locale files; the other four are a test-isolation artefact).
   `step.estimatedDurationMin()` with the default). **[read]**
 - When the backend gives a duration it is used for the **total**
   (`routing_panel.dart:104` shows `itinerary.durationMin`, the backend
-  `duration_min`). Per-step the backend gives none, so the estimate always applies —
-  but it is marked `~` (not presented as a timetable fact). The honest caveat is
-  that the estimate is straight-line distance, not road geometry, so it can be far
-  off on winding routes; the code concedes this at `itinerary.dart:182-184`.
+  `duration_min`). Per-leg durations come from `/route/plan` (`duration_min`), but
+  the app never reads that endpoint, so today every per-step figure is the
+  straight-line estimate, marked `~` (not presented as a timetable fact). The
+  estimate is straight-line distance, not road geometry, so it can be far off on
+  winding routes; the code concedes this at `itinerary.dart:182-184`.
 
 ## 5. Steps — one ride leg per step; walk-step endpoint — **Medium / backend-check**
 
@@ -126,20 +129,20 @@ missing from the locale files; the other four are a test-isolation artefact).
   the notifier or routing widgets, so a late response can overwrite a newer one.
   **[read]**
 
-## 7. Base URL — owner decision
+## 7. Base URL — default `:8080` (the compose gateway)
 
-- Default `apiBaseUrl = http://localhost:8000` — the **transit routing backend**,
-  not the web gateway `:8080` (`constants.dart:16-19`); the settings hint is the
-  hardcoded `http://localhost:8000` (`settings_screen.dart:64`). **[read]**
-- Android emulator needs `http://10.0.2.2:8000`; a physical device needs the LAN
-  IP on `:8000`. Neither is surfaced in the hint. **[read]**
-- Recommendation (owner to confirm): keep the default on `:8000` (the routing
-  service the app actually consumes) rather than the `:8080` web gateway — the
-  gateway is the web proxy and mobile should hit the routing API directly. At the
-  same time the hint should mention the emulator `10.0.2.2` and LAN-IP cases.
-  Trade-off: `:8000` = direct routing, fewer hops, but bypasses any gateway auth
-  or rate-limiting; `:8080` = one path for web and mobile, but adds the gateway
-  in the middle and may not expose what the mobile client needs.
+- The documented stack publishes only the nginx gateway on `:8080`
+  (`docker-compose.yml:86`); the transit backend on `:8000` is reachable only as
+  the internal `transit:8000` service (`docker-compose.yml:88`), never on the
+  host. The gateway also applies the per-IP rate limit on `/api/`
+  (`apps/web-react/nginx.conf:42-45` with `rate-limit.conf`). So the default
+  `apiBaseUrl` should be `http://localhost:8080` (`constants.dart:16-19`), and
+  the settings hint should show the emulator address `http://10.0.2.2:8080` and
+  the physical-device form `http://<LAN-IP>:8080`. Keep `:8000` only as a
+  documented option for a local uvicorn dev backend. Currently the default is
+  `http://localhost:8000` and the hint hardcodes `http://localhost:8000`
+  (`settings_screen.dart:64`), neither of which matches the documented stack.
+  **[read + compose/nginx verified]**
 
 ## 8. i18n — **Medium**
 
@@ -170,14 +173,16 @@ missing from the locale files; the other four are a test-isolation artefact).
 | 7 | Base URL default `:8000`, no emulator hint (owner decision) | Medium | `constants.dart:16-19`, `settings_screen.dart:64` |
 | 8 | `tram` missing from all locales; error strings not i18n'd | Medium | `assets/l10n/*.json`, `transport_mode_l10n.dart:16` |
 
-## Backend asks (no code change in this PR)
+## No backend change needed (the fix is a client migration to `/route/plan`)
 
-1. Confirm `/route/transit` default mode set matches the five selectable
-   transports, or expose the mode filter on the endpoint the app actually calls.
-2. Publish per-leg `geometry_complete`/`gaps` (or equivalent) on the itinerary
-   the app consumes, and state the walk-leg `to_name` contract.
-3. Decide the canonical wait field name (`wait_min`) and whether the itinerary
-   carries it for the app to display.
+`/route/plan` already provides everything the app is missing: `modes_include` /
+`modes_exclude`, up to 3 itineraries, and per-leg `duration_min` / `wait_min` /
+`from_name` / `to_name` / `geometry`, plus itinerary-level `geometry_complete`,
+`gaps` and `estimated`. The web app uses all of these. The defect is on the
+client: it calls the legacy `/route/transit` (coordinates only) and ignores
+`fetchRoutePlan`, which already exists and is tested but has no typed model.
+So the fix for items 1-5 is a client migration to `/route/plan`, not a backend
+change.
 
 ## Not verified in this audit
 
