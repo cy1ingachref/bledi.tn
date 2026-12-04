@@ -35,6 +35,19 @@ List<LatLng> planGeometryFromJson(List<dynamic>? json) {
   return out;
 }
 
+/// Converts a [LatLng] to the `{lat, lon}` object `/route/plan` emits, so
+/// [PlanLeg.toJson] round-trips through the wire shape instead of a GeoJSON
+/// default (`{coordinates: [lon, lat]}`), which the decoder would reject.
+Map<String, double> planLatLngToJson(LatLng point) => {
+  'lat': point.latitude,
+  'lon': point.longitude,
+};
+
+/// Converts a leg's `[LatLng, ...]` geometry to the `[[lat, lon], ...]` array.
+List<List<double>> planGeometryToJson(List<LatLng> points) => [
+  for (final p in points) [p.latitude, p.longitude],
+];
+
 /// One leg of a `/route/plan` itinerary.
 ///
 /// Mirrors a leg of `GET /api/v1/route/plan`. Unlike the retired
@@ -50,15 +63,17 @@ abstract class PlanLeg with _$PlanLeg {
     required String type,
 
     /// `{"lat": .., "lon": ..}` — leg origin.
-    @JsonKey(fromJson: planLatLngFromJson) required LatLng from,
+    @JsonKey(fromJson: planLatLngFromJson, toJson: planLatLngToJson)
+    required LatLng from,
 
     /// `{"lat": .., "lon": ..}` — leg destination.
-    @JsonKey(fromJson: planLatLngFromJson) required LatLng to,
+    @JsonKey(fromJson: planLatLngFromJson, toJson: planLatLngToJson)
+    required LatLng to,
 
     /// Ordered `[lat, lon]` real geometry, when the backend has it. Empty means
     /// "no geometry" — the caller must NOT substitute a straight line across a
     /// gap; see [PlanItinerary.geometryComplete].
-    @JsonKey(fromJson: planGeometryFromJson)
+    @JsonKey(fromJson: planGeometryFromJson, toJson: planGeometryToJson)
     @Default(<LatLng>[])
     List<LatLng> geometry,
 

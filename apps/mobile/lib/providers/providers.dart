@@ -348,6 +348,9 @@ class RoutingNotifier extends Notifier<RoutingResult> {
 
       state = RoutingResult(itinerary: itinerary);
       return true;
+    } on RouteTooCloseException {
+      state = const RoutingResult(errorMessage: 'too_close');
+      return false;
     } on Object catch (e) {
       state = RoutingResult(errorMessage: _message(e));
       return false;

@@ -28,9 +28,9 @@ _PlanLeg _$PlanLegFromJson(Map<String, dynamic> json) => _PlanLeg(
 
 Map<String, dynamic> _$PlanLegToJson(_PlanLeg instance) => <String, dynamic>{
   'type': instance.type,
-  'from': instance.from,
-  'to': instance.to,
-  'geometry': instance.geometry,
+  'from': planLatLngToJson(instance.from),
+  'to': planLatLngToJson(instance.to),
+  'geometry': planGeometryToJson(instance.geometry),
   'to_name': instance.toName,
   'from_name': instance.fromName,
   'line': instance.line,

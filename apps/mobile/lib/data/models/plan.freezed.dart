@@ -18,11 +18,11 @@ mixin _$PlanLeg {
 
 /// `walk` | `ride` | `taxi` | `transfer`.
  String get type;/// `{"lat": .., "lon": ..}` — leg origin.
-@JsonKey(fromJson: planLatLngFromJson) LatLng get from;/// `{"lat": .., "lon": ..}` — leg destination.
-@JsonKey(fromJson: planLatLngFromJson) LatLng get to;/// Ordered `[lat, lon]` real geometry, when the backend has it. Empty means
+@JsonKey(fromJson: planLatLngFromJson, toJson: planLatLngToJson) LatLng get from;/// `{"lat": .., "lon": ..}` — leg destination.
+@JsonKey(fromJson: planLatLngFromJson, toJson: planLatLngToJson) LatLng get to;/// Ordered `[lat, lon]` real geometry, when the backend has it. Empty means
 /// "no geometry" — the caller must NOT substitute a straight line across a
 /// gap; see [PlanItinerary.geometryComplete].
-@JsonKey(fromJson: planGeometryFromJson) List<LatLng> get geometry;@JsonKey(name: 'to_name') String? get toName;@JsonKey(name: 'from_name') String? get fromName; String? get line; String? get mode;/// Backend duration in **minutes** for this leg. Present on `/route/plan`;
+@JsonKey(fromJson: planGeometryFromJson, toJson: planGeometryToJson) List<LatLng> get geometry;@JsonKey(name: 'to_name') String? get toName;@JsonKey(name: 'from_name') String? get fromName; String? get line; String? get mode;/// Backend duration in **minutes** for this leg. Present on `/route/plan`;
 /// null only if the API omits it, in which case the UI must show unknown.
 @JsonKey(name: 'duration_min') double? get durationMin;/// Backend first-booking wait in **minutes**, when the API provides one.
 @JsonKey(name: 'wait_min') double? get waitMin;@JsonKey(name: 'distance_m') double? get distanceMeters; String? get label;@JsonKey(name: 'from_id') String? get fromId;@JsonKey(name: 'to_id') String? get toId;/// True when the backend flagged that geometry is missing for this leg.
@@ -64,7 +64,7 @@ abstract mixin class $PlanLegCopyWith<$Res>  {
   factory $PlanLegCopyWith(PlanLeg value, $Res Function(PlanLeg) _then) = _$PlanLegCopyWithImpl;
 @useResult
 $Res call({
- String type,@JsonKey(fromJson: planLatLngFromJson) LatLng from,@JsonKey(fromJson: planLatLngFromJson) LatLng to,@JsonKey(fromJson: planGeometryFromJson) List<LatLng> geometry,@JsonKey(name: 'to_name') String? toName,@JsonKey(name: 'from_name') String? fromName, String? line, String? mode,@JsonKey(name: 'duration_min') double? durationMin,@JsonKey(name: 'wait_min') double? waitMin,@JsonKey(name: 'distance_m') double? distanceMeters, String? label,@JsonKey(name: 'from_id') String? fromId,@JsonKey(name: 'to_id') String? toId,@JsonKey(name: 'needs_geometry') bool needsGeometry
+ String type,@JsonKey(fromJson: planLatLngFromJson, toJson: planLatLngToJson) LatLng from,@JsonKey(fromJson: planLatLngFromJson, toJson: planLatLngToJson) LatLng to,@JsonKey(fromJson: planGeometryFromJson, toJson: planGeometryToJson) List<LatLng> geometry,@JsonKey(name: 'to_name') String? toName,@JsonKey(name: 'from_name') String? fromName, String? line, String? mode,@JsonKey(name: 'duration_min') double? durationMin,@JsonKey(name: 'wait_min') double? waitMin,@JsonKey(name: 'distance_m') double? distanceMeters, String? label,@JsonKey(name: 'from_id') String? fromId,@JsonKey(name: 'to_id') String? toId,@JsonKey(name: 'needs_geometry') bool needsGeometry
 });
 
 
@@ -183,7 +183,7 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String type, @JsonKey(fromJson: planLatLngFromJson)  LatLng from, @JsonKey(fromJson: planLatLngFromJson)  LatLng to, @JsonKey(fromJson: planGeometryFromJson)  List<LatLng> geometry, @JsonKey(name: 'to_name')  String? toName, @JsonKey(name: 'from_name')  String? fromName,  String? line,  String? mode, @JsonKey(name: 'duration_min')  double? durationMin, @JsonKey(name: 'wait_min')  double? waitMin, @JsonKey(name: 'distance_m')  double? distanceMeters,  String? label, @JsonKey(name: 'from_id')  String? fromId, @JsonKey(name: 'to_id')  String? toId, @JsonKey(name: 'needs_geometry')  bool needsGeometry)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String type, @JsonKey(fromJson: planLatLngFromJson, toJson: planLatLngToJson)  LatLng from, @JsonKey(fromJson: planLatLngFromJson, toJson: planLatLngToJson)  LatLng to, @JsonKey(fromJson: planGeometryFromJson, toJson: planGeometryToJson)  List<LatLng> geometry, @JsonKey(name: 'to_name')  String? toName, @JsonKey(name: 'from_name')  String? fromName,  String? line,  String? mode, @JsonKey(name: 'duration_min')  double? durationMin, @JsonKey(name: 'wait_min')  double? waitMin, @JsonKey(name: 'distance_m')  double? distanceMeters,  String? label, @JsonKey(name: 'from_id')  String? fromId, @JsonKey(name: 'to_id')  String? toId, @JsonKey(name: 'needs_geometry')  bool needsGeometry)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _PlanLeg() when $default != null:
 return $default(_that.type,_that.from,_that.to,_that.geometry,_that.toName,_that.fromName,_that.line,_that.mode,_that.durationMin,_that.waitMin,_that.distanceMeters,_that.label,_that.fromId,_that.toId,_that.needsGeometry);case _:
@@ -204,7 +204,7 @@ return $default(_that.type,_that.from,_that.to,_that.geometry,_that.toName,_that
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String type, @JsonKey(fromJson: planLatLngFromJson)  LatLng from, @JsonKey(fromJson: planLatLngFromJson)  LatLng to, @JsonKey(fromJson: planGeometryFromJson)  List<LatLng> geometry, @JsonKey(name: 'to_name')  String? toName, @JsonKey(name: 'from_name')  String? fromName,  String? line,  String? mode, @JsonKey(name: 'duration_min')  double? durationMin, @JsonKey(name: 'wait_min')  double? waitMin, @JsonKey(name: 'distance_m')  double? distanceMeters,  String? label, @JsonKey(name: 'from_id')  String? fromId, @JsonKey(name: 'to_id')  String? toId, @JsonKey(name: 'needs_geometry')  bool needsGeometry)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String type, @JsonKey(fromJson: planLatLngFromJson, toJson: planLatLngToJson)  LatLng from, @JsonKey(fromJson: planLatLngFromJson, toJson: planLatLngToJson)  LatLng to, @JsonKey(fromJson: planGeometryFromJson, toJson: planGeometryToJson)  List<LatLng> geometry, @JsonKey(name: 'to_name')  String? toName, @JsonKey(name: 'from_name')  String? fromName,  String? line,  String? mode, @JsonKey(name: 'duration_min')  double? durationMin, @JsonKey(name: 'wait_min')  double? waitMin, @JsonKey(name: 'distance_m')  double? distanceMeters,  String? label, @JsonKey(name: 'from_id')  String? fromId, @JsonKey(name: 'to_id')  String? toId, @JsonKey(name: 'needs_geometry')  bool needsGeometry)  $default,) {final _that = this;
 switch (_that) {
 case _PlanLeg():
 return $default(_that.type,_that.from,_that.to,_that.geometry,_that.toName,_that.fromName,_that.line,_that.mode,_that.durationMin,_that.waitMin,_that.distanceMeters,_that.label,_that.fromId,_that.toId,_that.needsGeometry);case _:
@@ -224,7 +224,7 @@ return $default(_that.type,_that.from,_that.to,_that.geometry,_that.toName,_that
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String type, @JsonKey(fromJson: planLatLngFromJson)  LatLng from, @JsonKey(fromJson: planLatLngFromJson)  LatLng to, @JsonKey(fromJson: planGeometryFromJson)  List<LatLng> geometry, @JsonKey(name: 'to_name')  String? toName, @JsonKey(name: 'from_name')  String? fromName,  String? line,  String? mode, @JsonKey(name: 'duration_min')  double? durationMin, @JsonKey(name: 'wait_min')  double? waitMin, @JsonKey(name: 'distance_m')  double? distanceMeters,  String? label, @JsonKey(name: 'from_id')  String? fromId, @JsonKey(name: 'to_id')  String? toId, @JsonKey(name: 'needs_geometry')  bool needsGeometry)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String type, @JsonKey(fromJson: planLatLngFromJson, toJson: planLatLngToJson)  LatLng from, @JsonKey(fromJson: planLatLngFromJson, toJson: planLatLngToJson)  LatLng to, @JsonKey(fromJson: planGeometryFromJson, toJson: planGeometryToJson)  List<LatLng> geometry, @JsonKey(name: 'to_name')  String? toName, @JsonKey(name: 'from_name')  String? fromName,  String? line,  String? mode, @JsonKey(name: 'duration_min')  double? durationMin, @JsonKey(name: 'wait_min')  double? waitMin, @JsonKey(name: 'distance_m')  double? distanceMeters,  String? label, @JsonKey(name: 'from_id')  String? fromId, @JsonKey(name: 'to_id')  String? toId, @JsonKey(name: 'needs_geometry')  bool needsGeometry)?  $default,) {final _that = this;
 switch (_that) {
 case _PlanLeg() when $default != null:
 return $default(_that.type,_that.from,_that.to,_that.geometry,_that.toName,_that.fromName,_that.line,_that.mode,_that.durationMin,_that.waitMin,_that.distanceMeters,_that.label,_that.fromId,_that.toId,_that.needsGeometry);case _:
@@ -239,15 +239,15 @@ return $default(_that.type,_that.from,_that.to,_that.geometry,_that.toName,_that
 @JsonSerializable()
 
 class _PlanLeg extends PlanLeg {
-  const _PlanLeg({required this.type, @JsonKey(fromJson: planLatLngFromJson) required this.from, @JsonKey(fromJson: planLatLngFromJson) required this.to, @JsonKey(fromJson: planGeometryFromJson)  List<LatLng> geometry = const <LatLng>[], @JsonKey(name: 'to_name') this.toName, @JsonKey(name: 'from_name') this.fromName, this.line, this.mode, @JsonKey(name: 'duration_min') this.durationMin, @JsonKey(name: 'wait_min') this.waitMin, @JsonKey(name: 'distance_m') this.distanceMeters, this.label, @JsonKey(name: 'from_id') this.fromId, @JsonKey(name: 'to_id') this.toId, @JsonKey(name: 'needs_geometry') this.needsGeometry = false}): _geometry = geometry,super._();
+  const _PlanLeg({required this.type, @JsonKey(fromJson: planLatLngFromJson, toJson: planLatLngToJson) required this.from, @JsonKey(fromJson: planLatLngFromJson, toJson: planLatLngToJson) required this.to, @JsonKey(fromJson: planGeometryFromJson, toJson: planGeometryToJson)  List<LatLng> geometry = const <LatLng>[], @JsonKey(name: 'to_name') this.toName, @JsonKey(name: 'from_name') this.fromName, this.line, this.mode, @JsonKey(name: 'duration_min') this.durationMin, @JsonKey(name: 'wait_min') this.waitMin, @JsonKey(name: 'distance_m') this.distanceMeters, this.label, @JsonKey(name: 'from_id') this.fromId, @JsonKey(name: 'to_id') this.toId, @JsonKey(name: 'needs_geometry') this.needsGeometry = false}): _geometry = geometry,super._();
   factory _PlanLeg.fromJson(Map<String, dynamic> json) => _$PlanLegFromJson(json);
 
 /// `walk` | `ride` | `taxi` | `transfer`.
 @override final  String type;
 /// `{"lat": .., "lon": ..}` — leg origin.
-@override@JsonKey(fromJson: planLatLngFromJson) final  LatLng from;
+@override@JsonKey(fromJson: planLatLngFromJson, toJson: planLatLngToJson) final  LatLng from;
 /// `{"lat": .., "lon": ..}` — leg destination.
-@override@JsonKey(fromJson: planLatLngFromJson) final  LatLng to;
+@override@JsonKey(fromJson: planLatLngFromJson, toJson: planLatLngToJson) final  LatLng to;
 /// Ordered `[lat, lon]` real geometry, when the backend has it. Empty means
 /// "no geometry" — the caller must NOT substitute a straight line across a
 /// gap; see [PlanItinerary.geometryComplete].
@@ -255,7 +255,7 @@ class _PlanLeg extends PlanLeg {
 /// Ordered `[lat, lon]` real geometry, when the backend has it. Empty means
 /// "no geometry" — the caller must NOT substitute a straight line across a
 /// gap; see [PlanItinerary.geometryComplete].
-@override@JsonKey(fromJson: planGeometryFromJson) List<LatLng> get geometry {
+@override@JsonKey(fromJson: planGeometryFromJson, toJson: planGeometryToJson) List<LatLng> get geometry {
   if (_geometry is EqualUnmodifiableListView) return _geometry;
   // ignore: implicit_dynamic_type
   return EqualUnmodifiableListView(_geometry);
@@ -312,7 +312,7 @@ abstract mixin class _$PlanLegCopyWith<$Res> implements $PlanLegCopyWith<$Res> {
   factory _$PlanLegCopyWith(_PlanLeg value, $Res Function(_PlanLeg) _then) = __$PlanLegCopyWithImpl;
 @override @useResult
 $Res call({
- String type,@JsonKey(fromJson: planLatLngFromJson) LatLng from,@JsonKey(fromJson: planLatLngFromJson) LatLng to,@JsonKey(fromJson: planGeometryFromJson) List<LatLng> geometry,@JsonKey(name: 'to_name') String? toName,@JsonKey(name: 'from_name') String? fromName, String? line, String? mode,@JsonKey(name: 'duration_min') double? durationMin,@JsonKey(name: 'wait_min') double? waitMin,@JsonKey(name: 'distance_m') double? distanceMeters, String? label,@JsonKey(name: 'from_id') String? fromId,@JsonKey(name: 'to_id') String? toId,@JsonKey(name: 'needs_geometry') bool needsGeometry
+ String type,@JsonKey(fromJson: planLatLngFromJson, toJson: planLatLngToJson) LatLng from,@JsonKey(fromJson: planLatLngFromJson, toJson: planLatLngToJson) LatLng to,@JsonKey(fromJson: planGeometryFromJson, toJson: planGeometryToJson) List<LatLng> geometry,@JsonKey(name: 'to_name') String? toName,@JsonKey(name: 'from_name') String? fromName, String? line, String? mode,@JsonKey(name: 'duration_min') double? durationMin,@JsonKey(name: 'wait_min') double? waitMin,@JsonKey(name: 'distance_m') double? distanceMeters, String? label,@JsonKey(name: 'from_id') String? fromId,@JsonKey(name: 'to_id') String? toId,@JsonKey(name: 'needs_geometry') bool needsGeometry
 });
 
 

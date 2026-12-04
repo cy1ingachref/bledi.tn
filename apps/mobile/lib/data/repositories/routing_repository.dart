@@ -1,7 +1,40 @@
+import 'dart:math';
+
+import '../datasources/api_client.dart';
 import '../models/health.dart';
 import '../models/plan.dart';
 import '../models/line.dart';
-import '../datasources/api_client.dart';
+
+/// The great-circle distance in metres between two WGS84 points (haversine).
+double routeDistanceMetres(
+  double startLat,
+  double startLon,
+  double endLat,
+  double endLon,
+) {
+  const double earthRadius = 6371000.0;
+  double toRad(double d) => d * pi / 180.0;
+  final dLat = toRad(endLat - startLat);
+  final dLon = toRad(endLon - startLon);
+  final a =
+      sin(dLat / 2) * sin(dLat / 2) +
+      cos(toRad(startLat)) * cos(toRad(endLat)) * sin(dLon / 2) * sin(dLon / 2);
+  return 2 * earthRadius * asin(sqrt(a.clamp(0.0, 1.0)));
+}
+
+/// The largest origin/destination separation (in metres) still treated as a
+/// single point: identical or within a few dozen metres is not a useful trip.
+const double kTooCloseMetres = 30;
+
+/// Thrown by [RoutingRepository.findPlanRoute] before the API is called when
+/// the origin and destination are identical or within [kTooCloseMetres], so the
+/// client can show a localized "too close" message instead of routing.
+class RouteTooCloseException implements Exception {
+  const RouteTooCloseException();
+
+  @override
+  String toString() => 'too_close';
+}
 
 /// Calls the local multi-modal transit router.
 ///
@@ -80,18 +113,24 @@ class RoutingRepository {
     int? maxTransfers,
     double? maxWalkM,
     int maxItineraries = 3,
-  }) => _remote.fetchRoutePlan(
-    startLat: startLat,
-    startLon: startLon,
-    endLat: endLat,
-    endLon: endLon,
-    include: include,
-    exclude: exclude,
-    objective: objective,
-    maxTransfers: maxTransfers,
-    maxWalkM: maxWalkM,
-    maxItineraries: maxItineraries,
-  );
+  }) async {
+    if (routeDistanceMetres(startLat, startLon, endLat, endLon) <=
+        kTooCloseMetres) {
+      throw const RouteTooCloseException();
+    }
+    return _remote.fetchRoutePlan(
+      startLat: startLat,
+      startLon: startLon,
+      endLat: endLat,
+      endLon: endLon,
+      include: include,
+      exclude: exclude,
+      objective: objective,
+      maxTransfers: maxTransfers,
+      maxWalkM: maxWalkM,
+      maxItineraries: maxItineraries,
+    );
+  }
 }
 
 /// Raw line/health calls.

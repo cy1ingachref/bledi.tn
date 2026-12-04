@@ -59,8 +59,9 @@ class RoutingPanel extends ConsumerWidget {
 
   static String _errorText(BuildContext context, String? raw) {
     if (raw == null || raw.isEmpty) return 'no_route'.tr();
-    // The backend sends English messages; pass them through rather than
-    // showing a bare key.
+    // Localized keys set by the notifier ('no_route', 'too_close'); anything
+    // else is a backend English message passed through rather than a bare key.
+    if (raw == 'no_route' || raw == 'too_close') return raw.tr();
     return raw;
   }
 }

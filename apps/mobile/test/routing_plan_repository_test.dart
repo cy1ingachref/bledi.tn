@@ -119,4 +119,51 @@ void main() {
       throwsA(isA<ApiException>()),
     );
   });
+
+  test('rejects identical origin/destination before the API', () async {
+    client.payload = const {'itineraries': <dynamic>[]};
+    await expectLater(
+      repo.findPlanRoute(
+        startLat: 36.8065,
+        startLon: 10.1815,
+        endLat: 36.8065,
+        endLon: 10.1815,
+      ),
+      throwsA(isA<RouteTooCloseException>()),
+    );
+    expect(client.capturedPath, isNull); // guard short-circuited: no request
+  });
+
+  test('rejects a near-identical ~20 m pair before the API', () async {
+    client.payload = const {'itineraries': <dynamic>[]};
+    await expectLater(
+      repo.findPlanRoute(
+        startLat: 36.8065,
+        startLon: 10.1815,
+        endLat: 36.8065,
+        endLon: 10.1815 + 0.00022, // ~20 m at this latitude
+      ),
+      throwsA(isA<RouteTooCloseException>()),
+    );
+    expect(client.capturedPath, isNull);
+  });
+
+  test('still routes a normal (far) pair', () async {
+    client.payload = const {'itineraries': <dynamic>[]};
+    await repo.findPlanRoute(
+      startLat: 36.8065,
+      startLon: 10.1815,
+      endLat: 36.8190,
+      endLon: 10.1650, // ~1.7 km
+    );
+    expect(client.capturedPath, '/api/v1/route/plan');
+  });
+
+  test(
+    'routeDistanceMetres is 0 for identical points and grows with distance',
+    () {
+      expect(routeDistanceMetres(36.8, 10.1, 36.8, 10.1), 0.0);
+      expect(routeDistanceMetres(36.8, 10.1, 36.9, 10.1), greaterThan(10000));
+    },
+  );
 }

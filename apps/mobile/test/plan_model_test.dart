@@ -279,6 +279,76 @@ void main() {
       ); // flag is independent; legs all have geom
     });
   });
+
+  group('toJson/fromJson round trip keeps every leg field', () {
+    void expectLegRoundTrips(PlanLeg leg) {
+      final back = PlanLeg.fromJson(leg.toJson());
+      expect(back.type, leg.type);
+      expect(back.from.latitude, leg.from.latitude);
+      expect(back.from.longitude, leg.from.longitude);
+      expect(back.to.latitude, leg.to.latitude);
+      expect(back.to.longitude, leg.to.longitude);
+      expect(back.geometry.length, leg.geometry.length);
+      for (var i = 0; i < leg.geometry.length; i++) {
+        expect(back.geometry[i].latitude, leg.geometry[i].latitude);
+        expect(back.geometry[i].longitude, leg.geometry[i].longitude);
+      }
+      expect(back.toName, leg.toName);
+      expect(back.fromName, leg.fromName);
+      expect(back.line, leg.line);
+      expect(back.mode, leg.mode);
+      expect(back.durationMin, leg.durationMin);
+      expect(back.waitMin, leg.waitMin);
+      expect(back.distanceMeters, leg.distanceMeters);
+      expect(back.label, leg.label);
+      expect(back.fromId, leg.fromId);
+      expect(back.toId, leg.toId);
+      expect(back.needsGeometry, leg.needsGeometry);
+    }
+
+    test(
+      'G01: every leg round-trips with geometry length and points intact',
+      () {
+        final it = PlanResponse.fromJson(jsonDecodeMap(fixture('G01.json')))
+            .itineraries
+            .single;
+        expect(it.legs, isNotEmpty);
+        for (final leg in it.legs) {
+          expectLegRoundTrips(leg);
+        }
+        final gap = it.legs.firstWhere((l) => l.geometry.isEmpty);
+        expect(PlanLeg.fromJson(gap.toJson()).geometry, isEmpty);
+        final drawn = it.legs.firstWhere((l) => l.geometry.length >= 2);
+        expect(
+          PlanLeg.fromJson(drawn.toJson()).geometry,
+          hasLength(drawn.geometry.length),
+        );
+      },
+    );
+
+    test('degraded_gap: every leg round-trips and gaps stay empty', () {
+      final it = PlanResponse.fromJson(
+        jsonDecodeMap(fixture('degraded_gap.json')),
+      ).itineraries.single;
+      expect(it.legs, isNotEmpty);
+      for (final leg in it.legs) {
+        expectLegRoundTrips(leg);
+      }
+      final gaps = it.legs.where((l) => l.geometry.isEmpty).toList();
+      final drawn = it.legs.where((l) => l.geometry.length >= 2).toList();
+      expect(gaps, isNotEmpty);
+      expect(drawn, isNotEmpty);
+      for (final gap in gaps) {
+        expect(PlanLeg.fromJson(gap.toJson()).geometry, isEmpty);
+      }
+      for (final leg in drawn) {
+        final back = PlanLeg.fromJson(leg.toJson());
+        expect(back.geometry, hasLength(leg.geometry.length));
+        expect(back.geometry.first, leg.geometry.first);
+        expect(back.geometry.last, leg.geometry.last);
+      }
+    });
+  });
 }
 
 Map<String, dynamic> jsonDecodeMap(String source) =>
