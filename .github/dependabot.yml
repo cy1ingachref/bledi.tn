@@ -4,6 +4,8 @@ updates:
     directory: /
     schedule: {interval: weekly}
     open-pull-requests-limit: 3
+    cooldown:
+      default-days: 14
     groups:
       minor-and-patch:
         patterns:
@@ -15,6 +17,8 @@ updates:
     directory: /apps/web-react
     schedule: {interval: weekly}
     open-pull-requests-limit: 3
+    cooldown:
+      default-days: 14
     groups:
       minor-and-patch:
         patterns:
@@ -26,6 +30,8 @@ updates:
     directory: /services/transit
     schedule: {interval: weekly}
     open-pull-requests-limit: 3
+    cooldown:
+      default-days: 14
     groups:
       minor-and-patch:
         patterns:
@@ -37,36 +43,44 @@ updates:
     directory: /services/accounts
     schedule: {interval: weekly}
     open-pull-requests-limit: 3
+    cooldown:
+      default-days: 14
+    # sqlx 0.9 needs a migration and review. The 0.8.6 pin from #103 is an
+    # advisory-fixed minimum, not a ceiling on later versions.
+    ignore:
+      - dependency-name: "sqlx"
+        versions: [">=0.9"]
     groups:
-      minor-and-patch:
+      patch-only:
         patterns:
           - "*"
         update-types:
-          - "minor"
           - "patch"
   - package-ecosystem: cargo
     directory: /services/common
     schedule: {interval: weekly}
     open-pull-requests-limit: 3
+    cooldown:
+      default-days: 14
     groups:
-      minor-and-patch:
+      patch-only:
         patterns:
           - "*"
         update-types:
-          - "minor"
           - "patch"
   - package-ecosystem: cargo
     directory: /services/transit-rs
     schedule: {interval: weekly}
     open-pull-requests-limit: 3
+    cooldown:
+      default-days: 14
     groups:
-      minor-and-patch:
+      patch-only:
         patterns:
           - "*"
         update-types:
-          - "minor"
           - "patch"
-  # apps/mobile is owned by the parallel mobile track: no grouping change here.
+  # apps/mobile is owned by the parallel mobile track: no changes here.
   - package-ecosystem: pub
     directory: /apps/mobile
     schedule: {interval: weekly}
