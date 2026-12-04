@@ -28,6 +28,7 @@
   "taxi": "Taxi",
   "bus": "Bus",
   "metro": "Metro",
+  "tram": "Tram",
   "train": "Train",
   "rfr": "Express train",
   "no_stations": "No stations",
@@ -35,6 +36,7 @@
   "location_permission_denied": "Location permission denied",
   "location_unavailable": "Location unavailable",
   "backend_url": "Backend URL",
+  "backend_url_hint": "Default is the compose gateway :8080. Android emulator: 10.0.2.2:8080. Physical device: http://<LAN-IP>:8080. Keep :8000 only for a local uvicorn dev backend.",
   "backend_healthy": "Backend connected",
   "backend_unreachable": "Backend unreachable",
   "check_connection": "Check connection",
@@ -52,5 +54,8 @@
   "filter": "Filter",
   "show_all": "Show all",
   "lines_here": "Lines from this stop",
-  "no_lines": "No lines listed for this stop"
+  "no_lines": "No lines listed for this stop",
+  "boarding_wait": "Boarding wait",
+  "estimated": "Estimated",
+  "geometry_incomplete": "Some parts of this route are not mapped. The map shows a break where geometry is missing instead of drawing a straight line."
 }

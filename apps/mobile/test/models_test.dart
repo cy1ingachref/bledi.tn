@@ -1,11 +1,9 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:latlong2/latlong.dart';
 
 import 'package:bledi_app/core/theme.dart';
 import 'package:bledi_app/data/models/health.dart';
-import 'package:bledi_app/data/models/itinerary.dart';
 import 'package:bledi_app/data/models/line.dart';
 import 'package:bledi_app/data/models/station.dart';
 
@@ -14,152 +12,13 @@ import 'package:bledi_app/data/models/station.dart';
 /// Every fixture below is copied from a live `curl` against
 /// the transit service @ 1711 stations / 232 lines, so a backend contract
 /// drift fails these tests instead of silently mis-placing the map.
+///
+/// The `/route/plan` (live routing) contract is covered by
+/// `test/plan_model_test.dart` (parsing, grouping, geometry gaps) and, against
+/// a running backend, `test/integration/live_backend_test.dart`. The retired
+/// `/route/transit` envelope and its per-step estimation lived in
+/// `itinerary.dart`, which the `/route/plan` migration replaced.
 void main() {
-  group('RouteResponse', () {
-    // Captured from: GET /api/v1/route/transit (bus itinerary, Tunis).
-    final busItinerary = '''
-    {
-      "best_fastest": {
-        "duration": 900.0,
-        "duration_min": 15.0,
-        "transfers": 0,
-        "has_walk_transfer": false,
-        "steps": [
-          {"type":"walk","start":[36.8065,10.1815],"end":[36.8075,10.1825],
-           "color":"#8b949e","stop_name":"Marcher 432 m (~6 min) jusqu'au Jardin Thameur",
-           "mode":"walk","line":null},
-          {"type":"ride","start":[36.8075,10.1825],"end":[36.8190,10.1650],
-           "color":"#e03131","stop_name":"Mechtel","mode":"bus","line":"bus_705_12"},
-          {"type":"walk","start":[36.8190,10.1650],"end":[36.8200,10.1660],
-           "color":"#8b949e","stop_name":"Marcher 170 m (~2 min) jusqu'a destination",
-           "mode":"walk","line":null}
-        ],
-        "fare_dinars": null
-      },
-      "best_less_walk": null,
-      "alternatives": [],
-      "source": "local-router"
-    }
-    ''';
-
-    test('parses the bus itinerary envelope', () {
-      final response = RouteResponse.fromJson(jsonDecodeCompat(busItinerary));
-
-      expect(response.hasError, isFalse);
-      expect(response.source, 'local-router');
-
-      final itinerary = response.primary!;
-      expect(itinerary.duration, 900.0);
-      expect(itinerary.durationMin, 15.0);
-      expect(itinerary.transfers, 0);
-      expect(itinerary.steps, hasLength(3));
-      expect(itinerary.fareDinars, isNull);
-      expect(itinerary.hasFare, isFalse);
-    });
-
-    test('decodes [lat, lon] pairs in the Tunisia orientation', () {
-      final response = RouteResponse.fromJson(jsonDecodeCompat(busItinerary));
-      final first = response.primary!.steps.first;
-
-      // Tunis is ~36.8 N / ~10.2 E. A swapped decoder would put this near
-      // lat 10.18, lon 36.80 (the Indian Ocean / Gulf of Aden).
-      expect(first.start.latitude, closeTo(36.8065, 1e-9));
-      expect(first.start.longitude, closeTo(10.1815, 1e-9));
-      expect(first.start.latitude, greaterThan(30));
-      expect(first.start.longitude, lessThan(12));
-    });
-
-    test('exposes step types, modes and line labels', () {
-      final steps = RouteResponse.fromJson(jsonDecodeCompat(busItinerary))
-          .primary!
-          .steps;
-
-      expect(steps[0].type, 'walk');
-      expect(steps[0].isWalk, isTrue);
-      expect(steps[1].type, 'ride');
-      expect(steps[1].isRide, isTrue);
-      expect(steps[1].mode, 'bus');
-      expect(steps[2].isWalk, isTrue);
-
-      expect(
-        RouteResponse.fromJson(jsonDecodeCompat(busItinerary))
-            .primary!
-            .lineLabels,
-        ['bus_705_12'],
-      );
-    });
-
-    test('keeps backend hex colours, validating the format', () {
-      final steps = RouteResponse.fromJson(jsonDecodeCompat(busItinerary))
-          .primary!
-          .steps;
-
-      expect(steps[0].hexColor, '#8b949e');
-      expect(steps[1].hexColor, '#e03131');
-    });
-
-    test('parses the taxi single-step payload', () {
-      // Captured from: GET /api/v1/route/transit (taxi fallback).
-      const taxiJson = '''
-      {
-        "best_fastest": {
-          "duration": 510.0,
-          "duration_min": 8.5,
-          "transfers": 0,
-          "has_walk_transfer": false,
-          "steps": [
-            {"type":"taxi","start":[36.8065,10.1815],"end":[36.8628,10.1957],
-             "color":"#8b949e","stop_name":"Taxi — 6.4 km (~9 min, 3.92 DT)",
-             "mode":"taxi","line":null}
-          ],
-          "fare_dinars": 3.92
-        },
-        "best_less_walk": null,
-        "alternatives": [],
-        "source": "local-router"
-      }
-      ''';
-      final itinerary = RouteResponse.fromJson(jsonDecodeCompat(taxiJson))
-          .primary!;
-
-      expect(itinerary.steps.single.isTaxi, isTrue);
-      expect(itinerary.hasFare, isTrue);
-      expect(itinerary.fareDinars, 3.92);
-      expect(itinerary.lineLabels, isEmpty);
-    });
-
-    test('surfaces the HTTP-200 error envelope', () {
-      // The router reports "no route" with status 200 + an error field.
-      const errorJson =
-          '{"error": "No transit route found", '
-          '"source": "local-router"}';
-      final response = RouteResponse.fromJson(jsonDecodeCompat(errorJson));
-
-      expect(response.hasError, isTrue);
-      expect(response.error, 'No transit route found');
-      expect(response.primary, isNull);
-    });
-
-    test('falls back to less-walk when fastest is null', () {
-      const json = '''
-      {
-        "best_fastest": null,
-        "best_less_walk": {
-          "duration": 1200.0, "duration_min": 20.0, "transfers": 1,
-          "has_walk_transfer": true, "steps": [], "fare_dinars": 2.0
-        },
-        "alternatives": [],
-        "source": "local-router"
-      }
-      ''';
-      final response = RouteResponse.fromJson(jsonDecodeCompat(json));
-
-      expect(response.primary, isNotNull);
-      expect(response.primary!.durationMin, 20.0);
-      expect(response.options, hasLength(1));
-    });
-  });
-
   group('Station', () {
     test('parses a GeoJSON feature the way the datasource does', () {
       // Captured from: GET /api/v1/stations (first feature).
@@ -251,70 +110,6 @@ void main() {
     });
   });
 
-  group('per-step duration estimation', () {
-    // The backend fills `duration_min` on the itinerary but NOT per step, so
-    // the app estimates from straight-line distance. Getting the assumed speed
-    // wrong made a real 19-minute taxi ride display as "3 h 06".
-    RouteStep stepOf(String type, {String? mode, double km = 14.0}) {
-      // 1 degree of latitude ~ 111.32 km.
-      final dLat = km / 111.32;
-      return RouteStep(
-        type: type,
-        start: const LatLng(36.8065, 10.1815),
-        end: LatLng(36.8065 + dLat, 10.1815),
-        mode: mode,
-      );
-    }
-
-    test('a taxi leg is not estimated at walking speed', () {
-      final taxi = stepOf('taxi', mode: 'taxi');
-      final minutes = taxi.estimatedDurationMin();
-
-      // 14 km at ~45 km/h ~ 19 min. At walking speed it would be ~3 hours.
-      expect(minutes, lessThan(30));
-      expect(minutes, greaterThan(12));
-    });
-
-    test('a walk leg uses walking speed', () {
-      final walk = stepOf('walk', mode: 'walk');
-      // 14 km at 4.5 km/h is ~3 h 07.
-      expect(walk.estimatedDurationMin(), greaterThan(150));
-    });
-
-    test('rail is faster than road, metro faster than bus', () {
-      final train = stepOf('ride', mode: 'train').estimatedDurationMin();
-      final bus = stepOf('ride', mode: 'bus').estimatedDurationMin();
-      final metro = stepOf('ride', mode: 'metro').estimatedDurationMin();
-
-      expect(train, lessThan(bus));
-      expect(metro, lessThan(bus));
-      expect(
-        bus,
-        lessThan(stepOf('walk', mode: 'walk').estimatedDurationMin()),
-      );
-    });
-
-    test('a backend-provided duration always wins over the estimate', () {
-      const step = RouteStep(
-        type: 'taxi',
-        start: LatLng(36.8065, 10.1815),
-        end: LatLng(36.93, 10.1815),
-        durationMin: 19,
-      );
-      expect(step.estimatedDurationMin(), 19);
-    });
-
-    test('a zero-length step estimates zero', () {
-      const step = RouteStep(
-        type: 'walk',
-        start: LatLng(36.8065, 10.1815),
-        end: LatLng(36.8065, 10.1815),
-      );
-      expect(step.estimatedDurationMin(), 0);
-      expect(step.distanceMeters, 0);
-    });
-  });
-
   group('TransportMode classification', () {
     test('maps backend mode names to categories', () {
       expect(TransportMode.fromName('bus'), TransportMode.bus);
@@ -327,6 +122,10 @@ void main() {
       expect(TransportMode.fromName('taxi'), TransportMode.louage);
       expect(TransportMode.fromName('louage'), TransportMode.louage);
       expect(TransportMode.fromName('louage_red'), TransportMode.louage);
+      // The wire value round-trips through modes_include / modes_exclude.
+      expect(TransportMode.louage.apiValue, 'louaj');
+      expect(TransportMode.rail.apiValue, 'train');
+      expect(TransportMode.tram.apiValue, 'tram');
     });
 
     test('infers mode from seed line ids when mode is absent', () {

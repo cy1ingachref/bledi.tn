@@ -9,13 +9,16 @@ library;
 class AppConstants {
   const AppConstants._();
 
-  /// Base URL of the BLEDI.TN FastAPI backend.
+  /// Base URL of the BLEDI.TN backend.
   ///
-  /// Override with `--dart-define=BLED_API_BASE=<url>`.
-  /// Note: no trailing slash.
+  /// Defaults to the nginx gateway published by docker compose (:8080), which is
+  /// what the documented stack exposes; the API itself (:8000) is not reachable
+  /// through the gateway, and the gateway also applies the per-IP rate limit.
+  /// Override with `--dart-define=BLED_API_BASE=<url>`; keep `:8000` only for a
+  /// local uvicorn dev backend. Note: no trailing slash.
   static const String apiBaseUrl = String.fromEnvironment(
     'BLED_API_BASE',
-    defaultValue: 'http://localhost:8000',
+    defaultValue: 'http://localhost:8080',
   );
 
   /// API version prefix used by every endpoint.

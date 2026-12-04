@@ -11,7 +11,7 @@ import '../data/datasources/api_client.dart';
 import '../data/datasources/stations_data_source.dart';
 import '../data/models/city.dart';
 import '../data/models/health.dart';
-import '../data/models/itinerary.dart';
+import '../data/models/plan.dart';
 import '../data/models/station.dart';
 import '../data/repositories/routing_repository.dart';
 
@@ -227,15 +227,15 @@ class RoutingResult {
     this.isLoading = false,
   });
 
-  final Itinerary? itinerary;
+  final PlanItinerary? itinerary;
   final String? errorMessage;
   final bool isLoading;
 
-  bool get hasItinerary => itinerary != null && itinerary!.steps.isNotEmpty;
+  bool get hasItinerary => itinerary != null && itinerary!.legs.isNotEmpty;
   bool get hasError => errorMessage != null;
 
   RoutingResult copyWith({
-    Itinerary? itinerary,
+    PlanItinerary? itinerary,
     String? errorMessage,
     bool? isLoading,
     bool clearError = false,
@@ -287,7 +287,7 @@ final transportSelectionProvider =
       TransportSelectionNotifier.new,
     );
 
-/// Drives `/api/v1/route/transit` for the selected origin/destination.
+/// Drives `/api/v1/route/plan` for the selected origin/destination.
 class RoutingNotifier extends Notifier<RoutingResult> {
   @override
   RoutingResult build() => const RoutingResult();
@@ -295,21 +295,31 @@ class RoutingNotifier extends Notifier<RoutingResult> {
   /// Requests a route for the current selection.
   ///
   /// Returns false when the selection is incomplete or the request failed.
+  ///
+  /// The user's transport selection is sent as `modes_include`, applied inside
+  /// the backend search so a deselected mode cannot appear in any leg.
   Future<bool> routeCurrentSelection() async {
     final selection = ref.read(routeSelectionProvider);
     final origin = selection.origin;
     final destination = selection.destination;
     if (origin == null || destination == null) return false;
 
+    final include = ref
+        .read(transportSelectionProvider)
+        .map((mode) => mode.apiValue)
+        .where((value) => value.isNotEmpty)
+        .toList(growable: false);
+
     state = const RoutingResult(isLoading: true);
     try {
       final response = await ref
           .read(routingRepositoryProvider)
-          .findTransitRoute(
+          .findPlanRoute(
             startLat: origin.lat,
             startLon: origin.lon,
             endLat: destination.lat,
             endLon: destination.lon,
+            include: include,
           );
 
       if (response.hasError) {
@@ -318,18 +328,19 @@ class RoutingNotifier extends Notifier<RoutingResult> {
       }
 
       final itinerary = response.primary;
-      if (itinerary == null || itinerary.steps.isEmpty) {
+      if (itinerary == null || itinerary.legs.isEmpty) {
         state = const RoutingResult(errorMessage: 'no_route');
         return false;
       }
 
-      // The router always answers, degrading to a taxi (or, for an identical
-      // origin/destination pair, a 0 m walk). A degenerate route is not a
-      // usable itinerary, so it is reported as "no route" instead of drawing
-      // an invisible polyline and a misleading "0 min" summary.
+      // An identical endpoint pair, a zero duration or a route with no spread
+      // is not a usable itinerary: report "no route" instead of drawing an
+      // invisible polyline and a misleading "0 min" summary.
+      final points = itinerary.allPoints;
       final isDegenerate =
-          itinerary.allPoints.every((p) => p == itinerary.steps.first.start) ||
-          itinerary.durationMin <= 0;
+          points.isEmpty ||
+          itinerary.durationMin <= 0 ||
+          (points.length > 1 && points.every((p) => p == points.first));
       if (isDegenerate) {
         state = const RoutingResult(errorMessage: 'no_route');
         return false;

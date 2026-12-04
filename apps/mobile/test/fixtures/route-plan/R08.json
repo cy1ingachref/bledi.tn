@@ -1,0 +1,204 @@
+{
+  "available_modes": [
+    "bus",
+    "rural",
+    "tram",
+    "metro",
+    "train",
+    "louaj",
+    "taxi",
+    "walk"
+  ],
+  "itineraries": [
+    {
+      "duration_min": 175.2,
+      "duration_s": 10512.0,
+      "fare_estimate_dinars": 20.0,
+      "gaps": [
+        {
+          "distance_m": 1098,
+          "from": {
+            "lat": 36.794769,
+            "lon": 10.180381
+          },
+          "line": null,
+          "mode": null,
+          "reason": "no_cached_geometry",
+          "straight_m": 1098,
+          "to": {
+            "lat": 36.7905,
+            "lon": 10.1915
+          },
+          "type": "walk"
+        },
+        {
+          "distance_m": 233775,
+          "from": {
+            "lat": 36.7905,
+            "lon": 10.1915
+          },
+          "line": "louage_003_tunis_moncef_sfax_gare_rou",
+          "mode": "louaj",
+          "reason": "no_cached_geometry",
+          "straight_m": 233775,
+          "to": {
+            "lat": 34.7394,
+            "lon": 10.7604
+          },
+          "type": "ride"
+        },
+        {
+          "distance_m": 775,
+          "from": {
+            "lat": 34.7394,
+            "lon": 10.7604
+          },
+          "line": null,
+          "mode": null,
+          "reason": "no_cached_geometry",
+          "straight_m": 775,
+          "to": {
+            "lat": 34.735151,
+            "lon": 10.767124
+          },
+          "type": "walk"
+        }
+      ],
+      "geometry_complete": false,
+      "id": "opt_1",
+      "label": "Louage · 2 h 55 · direct",
+      "legs": [
+        {
+          "distance_m": 1098,
+          "duration_min": 14.6,
+          "from": {
+            "lat": 36.794769,
+            "lon": 10.180381
+          },
+          "geometry": [],
+          "label": "Marcher 1098 m (~15 min) jusqu'à Tunis - Moncef Bey",
+          "straight_m": 1098,
+          "time_seconds": 878.4,
+          "to": {
+            "lat": 36.7905,
+            "lon": 10.1915
+          },
+          "to_name": "Tunis - Moncef Bey",
+          "type": "walk"
+        },
+        {
+          "distance_m": 233775,
+          "duration_min": 150.3,
+          "from": {
+            "lat": 36.7905,
+            "lon": 10.1915
+          },
+          "from_id": "louage_tunis_moncef_bey",
+          "from_name": "Tunis - Moncef Bey",
+          "geometry": [],
+          "label": "louaj — Tunis - Moncef Bey → Sfax - Gare Routière (~10 min d'attente)",
+          "line": "louage_003_tunis_moncef_sfax_gare_rou",
+          "mode": "louaj",
+          "needs_geometry": true,
+          "straight_m": 233775,
+          "time_seconds": 9015.9,
+          "to": {
+            "lat": 34.7394,
+            "lon": 10.7604
+          },
+          "to_id": "louage_sfax_gare_routière",
+          "to_name": "Sfax - Gare Routière",
+          "type": "ride",
+          "wait_min": 10.0
+        },
+        {
+          "distance_m": 775,
+          "duration_min": 10.3,
+          "from": {
+            "lat": 34.7394,
+            "lon": 10.7604
+          },
+          "geometry": [],
+          "label": "Marcher 775 m (~10 min) jusqu'a destination",
+          "straight_m": 775,
+          "time_seconds": 620.1,
+          "to": {
+            "lat": 34.735151,
+            "lon": 10.767124
+          },
+          "type": "walk"
+        }
+      ],
+      "mode": "transit",
+      "modes_used": [
+        "louaj"
+      ],
+      "rank_reason": "le plus rapide · 2 h 55",
+      "searched_for": "fastest",
+      "steps": [
+        {
+          "distance_m": 1098,
+          "duration_min": 14.6,
+          "from": {
+            "lat": 36.794769,
+            "lon": 10.180381
+          },
+          "geometry": [],
+          "label": "Marcher 1098 m (~15 min) jusqu'à Tunis - Moncef Bey",
+          "straight_m": 1098,
+          "time_seconds": 878.4,
+          "to": {
+            "lat": 36.7905,
+            "lon": 10.1915
+          },
+          "to_name": "Tunis - Moncef Bey",
+          "type": "walk"
+        },
+        {
+          "distance_m": 233775,
+          "duration_min": 150.3,
+          "from": {
+            "lat": 36.7905,
+            "lon": 10.1915
+          },
+          "from_id": "louage_tunis_moncef_bey",
+          "from_name": "Tunis - Moncef Bey",
+          "geometry": [],
+          "label": "louaj — Tunis - Moncef Bey → Sfax - Gare Routière (~10 min d'attente)",
+          "line": "louage_003_tunis_moncef_sfax_gare_rou",
+          "mode": "louaj",
+          "needs_geometry": true,
+          "straight_m": 233775,
+          "time_seconds": 9015.9,
+          "to": {
+            "lat": 34.7394,
+            "lon": 10.7604
+          },
+          "to_id": "louage_sfax_gare_routière",
+          "to_name": "Sfax - Gare Routière",
+          "type": "ride",
+          "wait_min": 10.0
+        },
+        {
+          "distance_m": 775,
+          "duration_min": 10.3,
+          "from": {
+            "lat": 34.7394,
+            "lon": 10.7604
+          },
+          "geometry": [],
+          "label": "Marcher 775 m (~10 min) jusqu'a destination",
+          "straight_m": 775,
+          "time_seconds": 620.1,
+          "to": {
+            "lat": 34.735151,
+            "lon": 10.767124
+          },
+          "type": "walk"
+        }
+      ],
+      "transfers": 0
+    }
+  ],
+  "message": null
+}

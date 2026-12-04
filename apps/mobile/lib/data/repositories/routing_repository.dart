@@ -1,5 +1,5 @@
 import '../models/health.dart';
-import '../models/itinerary.dart';
+import '../models/plan.dart';
 import '../models/line.dart';
 import '../datasources/api_client.dart';
 
@@ -12,43 +12,19 @@ class RoutingDataSource {
 
   final ApiClient _client;
 
-  /// `GET /api/v1/route/transit`.
-  ///
-  /// Returns the envelope even when the backend reports an error, because the
-  /// router signals "no route found" with HTTP 200 + an `error` field.
-  Future<RouteResponse> fetchTransitRoute({
-    required double startLat,
-    required double startLon,
-    required double endLat,
-    required double endLon,
-  }) async {
-    final data = await _client.getJson(
-      '/api/v1/route/transit',
-      query: {
-        'start_lat': startLat,
-        'start_lon': startLon,
-        'end_lat': endLat,
-        'end_lon': endLon,
-      },
-    );
-
-    if (data is! Map<String, dynamic>) {
-      throw const ApiException('Unexpected transit response shape');
-    }
-    return RouteResponse.fromJson(data);
-  }
-
   /// `GET /api/v1/route/plan` -- multi-objective, mode-filtered routing.
   ///
-  /// [include] / [exclude] are the user's transport selection. They are sent
-  /// straight through to the backend, which applies them INSIDE the search, so
-  /// an excluded mode cannot appear in any leg. Both are comma-separated lists
-  /// of user-facing mode names (`bus`, `metro`, `tram`, `train`, `louaj`).
+  /// [include] / [exclude] are the user's transport selection, sent as
+  /// `modes_include` / `modes_exclude`. The backend applies them INSIDE the
+  /// search, so an excluded mode cannot appear in any leg (a client-side filter
+  /// would only hide it while the router still priced it). Values are the
+  /// backend wire names (`bus`, `metro`, `tram`, `train`, `louaj`) via
+  /// [TransportMode.apiValue].
   ///
-  /// Returns [RoutePlan.fromJson]-shaped data. Throws [ApiException] on HTTP
-  /// 400, which the backend returns for an unknown mode name -- the detail
-  /// message lists the valid modes so the UI can show it.
-  Future<Map<String, dynamic>> fetchRoutePlan({
+  /// Returns the typed [PlanResponse] -- itineraries, per-leg geometry/durations,
+  /// `geometry_complete`/`gaps` and `estimated` -- or throws [ApiException] on an
+  /// HTTP 400 (unknown mode name; the message lists the valid modes).
+  Future<PlanResponse> fetchRoutePlan({
     required double startLat,
     required double startLon,
     required double endLat,
@@ -78,7 +54,7 @@ class RoutingDataSource {
     if (data is! Map<String, dynamic>) {
       throw const ApiException('Unexpected route plan response shape');
     }
-    return data;
+    return PlanResponse.fromJson(data);
   }
 }
 
@@ -88,20 +64,33 @@ class RoutingRepository {
 
   final RoutingDataSource _remote;
 
-  /// Requests an itinerary between two coordinates.
+  /// Requests the plan for the current selection.
   ///
-  /// Returns `null` when the backend found no route; a thrown [ApiException]
-  /// means the request itself failed.
-  Future<RouteResponse> findTransitRoute({
+  /// Returns the [PlanResponse] as-is (it may carry `error` or an empty
+  /// itinerary list); the caller decides between a result, "no route" and a
+  /// transport-level failure. Throws [ApiException] on a transport/HTTP error.
+  Future<PlanResponse> findPlanRoute({
     required double startLat,
     required double startLon,
     required double endLat,
     required double endLon,
-  }) => _remote.fetchTransitRoute(
+    List<String>? include,
+    List<String>? exclude,
+    String objective = 'fastest',
+    int? maxTransfers,
+    double? maxWalkM,
+    int maxItineraries = 3,
+  }) => _remote.fetchRoutePlan(
     startLat: startLat,
     startLon: startLon,
     endLat: endLat,
     endLon: endLon,
+    include: include,
+    exclude: exclude,
+    objective: objective,
+    maxTransfers: maxTransfers,
+    maxWalkM: maxWalkM,
+    maxItineraries: maxItineraries,
   );
 }
 
