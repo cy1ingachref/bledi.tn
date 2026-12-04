@@ -44,33 +44,45 @@ const TGM_ID: Record<string, string> = {
   "marsa_plage": "marsa-plage",
 };
 
+/** Map station features to Place, collapsing TGM aliases to one canonical id. */
+export function canonicalStations(features: any[]): Place[] {
+  const seen = new Set<string>();
+  const out: Place[] = [];
+  for (const f of features) {
+    if (f?.geometry?.type !== "Point") continue;
+    const coords = f.geometry.coordinates as [number, number];
+    const p = f.properties || {};
+    const name = String(p.name || p.name_en || "");
+    const id = TGM_ID[String(p.id)] ?? `st_${String(p.id)}`;
+    // "tunis_marine" and "tunis_marine_nord" both map to "tunis-marine";
+    // without this dedupe React keys and lookups collide.
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push({
+      id,
+      fr: name,
+      ar: name,
+      en: String(p.name_en || name),
+      pos: [Number(coords[1]), Number(coords[0])] as LatLng,
+      kind: "station" as const,
+      mode: p.mode || p.mode_raw || "unknown",
+      operator: p.operator || "",
+    });
+  }
+  return out;
+}
+
+/** Errors propagate; a failure is never cached as an empty station list. */
 export async function loadStations(): Promise<Place[]> {
   if (_stations) return _stations;
-  try {
-    const geojson = await api("/stations?limit=10000");
-    const features = Array.isArray(geojson?.features) ? geojson.features : [];
-    _stations = features
-      .filter((f: any) => f?.geometry?.type === "Point")
-      .map((f: any) => {
-        const coords = f.geometry.coordinates as [number, number];
-        const p = f.properties || {};
-        const name = String(p.name || p.name_en || "");
-        const id = TGM_ID[String(p.id)] ?? `st_${String(p.id)}`;
-        return {
-          id,
-          fr: name,
-          ar: name,
-          en: String(p.name_en || name),
-          pos: [Number(coords[1]), Number(coords[0])] as LatLng,
-          kind: "station" as const,
-          mode: p.mode || p.mode_raw || "unknown",
-          operator: p.operator || "",
-        };
-      });
-  } catch {
-    _stations = [];
-  }
-  return _stations ?? [];
+  const geojson = await api("/stations?limit=10000");
+  const features = Array.isArray(geojson?.features) ? geojson.features : [];
+  _stations = canonicalStations(features);
+  return _stations;
+}
+
+export function clearStationCache(): void {
+  _stations = null;
 }
 
 
@@ -107,6 +119,7 @@ export const PLACES: Place[] = [
   { id: "gammarth", fr: "Gammarth", ar: "قمرت", en: "Gammarth", pos: [36.9180, 10.2870], kind: "place" },
 ];
 
-export function byId(id: string): Place {
-  return PLACES.find((p) => p.id === id) ?? { id, fr: id, ar: id, en: id, pos: [0, 0], kind: "place" };
+/** Unknown ids stay unknown: never invent a place at [0, 0]. */
+export function byId(id: string): Place | undefined {
+  return PLACES.find((p) => p.id === id);
 }

@@ -105,10 +105,24 @@ function firstBoardingWait(legs: any[]): number | null {
   return null;
 }
 
+/** Only a real continuation of the same ride becomes one displayed step. */
+function continuesRide(current: any, leg: any, line: string): boolean {
+  if (!line || line !== current._line) return false;
+  if (String(leg.mode || "bus") !== current._mode) return false;
+  if (leg.from_id != null && current.to_id != null) {
+    return String(leg.from_id) === String(current.to_id);
+  }
+  if (leg.from_name != null && current.to_name != null) {
+    return String(leg.from_name) === String(current.to_name);
+  }
+  return false; // no way to prove contiguity: keep the legs separate
+}
+
 /**
- * The API emits one ride leg per stop pair. Merge consecutive rides on the same
- * line into one displayed step: keep the first wait, sum the driving time and
- * distance, and count the hops. Geometry and legKinds stay per-leg downstream.
+ * The API emits one ride leg per stop pair. Merge only consecutive rides on
+ * the same line AND mode that actually continue at the previous stop: keep the
+ * first wait, sum driving time and distance, and count the hops. Geometry and
+ * legKinds stay per-leg downstream.
  */
 function groupedRideLegs(legs: any[]): any[] {
   const out: any[] = [];
@@ -121,10 +135,11 @@ function groupedRideLegs(legs: any[]): any[] {
     }
     const line = String(leg.line || "");
     const driving = Math.max(0, Number(leg.duration_min || 0) - Number(leg.wait_min || 0));
-    if (!current || current._line !== line) {
+    if (!current || !continuesRide(current, leg, line)) {
       const seg = {
         ...leg,
         _line: line,
+        _mode: String(leg.mode || "bus"),
         _driving_min: driving,
         from_name: leg.from_name,
         stops: 1,

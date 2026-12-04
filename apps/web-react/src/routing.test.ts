@@ -268,3 +268,41 @@ describe("3a itinerary step content", () => {
     expect(route.arrive?.getTime()).toBe(base.getTime() + 90 * 60_000);
   });
 });
+
+describe("3b grouped ride contiguity", () => {
+  const itinerary = (legs: any[]) => ({ itineraries: [{
+    id: "opt_1", label: "Trip", duration_min: 20, estimated: true,
+    modes_used: ["bus"], geometry_complete: true, legs,
+  }] });
+
+  it("keeps empty-line louage legs with a real transfer separate", async () => {
+    mockFetch(itinerary([
+      { type: "ride", mode: "louaj", line: "", from_name: "Tunis", to_name: "Sfax", from_id: "a", to_id: "b", duration_min: 10, distance_m: 100 },
+      { type: "ride", mode: "louaj", line: "", from_name: "Sfax Gare Routière", to_name: "Djerba", from_id: "c", to_id: "d", duration_min: 10, distance_m: 100 },
+    ]));
+    const route = await plan();
+    expect(route.steps).toHaveLength(2);
+    expect(route.steps[0].target.fr).toBe("Sfax");
+    expect(route.steps[1].from).toBe("Sfax Gare Routière");
+  });
+
+  it("merges only contiguous legs with the same line and mode", async () => {
+    mockFetch(itinerary([
+      { type: "ride", mode: "bus", line: "bus_1", from_name: "A", to_name: "B", from_id: "a", to_id: "b", duration_min: 10, wait_min: 5, distance_m: 100 },
+      { type: "ride", mode: "bus", line: "bus_1", from_name: "B", to_name: "C", from_id: "b", to_id: "c", duration_min: 10, wait_min: 0, distance_m: 100 },
+    ]));
+    expect((await plan()).steps).toMatchObject([{ from: "A", target: { fr: "C" }, stops: 2, minutes: 20 }]);
+
+    mockFetch(itinerary([
+      { type: "ride", mode: "bus", line: "bus_1", from_name: "A", to_name: "B", from_id: "a", to_id: "b", duration_min: 10, distance_m: 100 },
+      { type: "ride", mode: "bus", line: "bus_1", from_name: "C", to_name: "D", from_id: "c", to_id: "d", duration_min: 10, distance_m: 100 },
+    ]));
+    expect((await plan()).steps).toHaveLength(2);
+
+    mockFetch(itinerary([
+      { type: "ride", mode: "bus", line: "bus_1", from_name: "A", to_name: "B", from_id: "a", to_id: "b", duration_min: 10, distance_m: 100 },
+      { type: "ride", mode: "train", line: "bus_1", from_name: "B", to_name: "C", from_id: "b", to_id: "c", duration_min: 10, distance_m: 100 },
+    ]));
+    expect((await plan()).steps).toHaveLength(2);
+  });
+});

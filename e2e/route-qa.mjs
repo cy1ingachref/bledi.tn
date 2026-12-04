@@ -421,6 +421,11 @@ try {
         const tgmSteps = steps.match(/Prenez le TGM/g) || [];
         check(tgmSteps.length === 1, `expected one grouped TGM step, got ${tgmSteps.length}`);
         check(!/Heure non fournie/.test(text), "card still says 'Heure non fournie' instead of an arrival estimate");
+        check(/≈/.test(text), `no estimated-arrival marker on card/LED/footer: ${text.slice(0, 200)}`);
+        check(!/CO₂ économisé/.test(text), "unsupported CO2 badge is still shown");
+        if (firstItinerary(plan).estimated === true) {
+          check(/Horaires et tarifs estimés/.test(text), "API estimated=true but no estimated badge is shown");
+        }
         check(
           firstItinerary(plan).geometry_complete === true,
           `G01 geometry_complete false; gaps: ${JSON.stringify(firstItinerary(plan).gaps)}`,

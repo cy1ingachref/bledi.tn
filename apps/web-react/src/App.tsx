@@ -9,18 +9,9 @@ import { byId, type Place } from "./data";
 import { T, fmt, type Lang } from "./i18n";
 import { cardLabel, formatDuration } from "./labels";
 import { hhmm, planRoutes, statusMessage, type Mode, type RouteOption, type Step } from "./routing";
+import { sheetHeight, useViewport } from "./viewport";
 
 const SIDEBAR_W = 440;
-
-function useIsMobile() {
-  const [m, setM] = useState(() => window.innerWidth < 768);
-  useEffect(() => {
-    const f = () => setM(window.innerWidth < 768);
-    window.addEventListener("resize", f);
-    return () => window.removeEventListener("resize", f);
-  }, []);
-  return m;
-}
 
 const POPULAR: [string, string][] = [
   ["tunis-marine", "la-marsa"],
@@ -28,6 +19,13 @@ const POPULAR: [string, string][] = [
   ["aeroport", "medina"],
   ["lac2", "salammbo"],
 ];
+
+// Unknown ids are skipped, not invented at [0, 0].
+const POPULAR_PLACES = POPULAR.flatMap(([a, b]): [Place, Place][] => {
+  const fromPlace = byId(a);
+  const toPlace = byId(b);
+  return fromPlace && toPlace ? [[fromPlace, toPlace]] : [];
+});
 
 const modeStyle: Record<Mode, { bg: string; text: string; ring: string }> = {
   bus: { bg: "bg-emerald-600", text: "text-emerald-600", ring: "ring-emerald-600" },
@@ -80,7 +78,7 @@ export default function App() {
   const [view, setView] = useState<"plan" | "lines">("plan");
   const [catalogLine, setCatalogLine] = useState<string | null>(null);
   const [lineDetail, setLineDetail] = useState<LineDetail | null>(null);
-  const isMobile = useIsMobile();
+  const { isMobile, height: viewportHeight } = useViewport();
   const t = T[lang];
   const rtl = lang === "ar";
 
@@ -207,7 +205,7 @@ export default function App() {
     return "";
   };
 
-  const sheetH = isMobile ? (sheetOpen ? Math.round(window.innerHeight * 0.62) : 150) : 0;
+  const sheetH = sheetHeight(isMobile, sheetOpen, viewportHeight);
 
   const panel = (
     <div dir={rtl ? "rtl" : "ltr"} className="flex h-full flex-col">
@@ -360,7 +358,7 @@ export default function App() {
                         {formatDuration(r.minutes, lang)}
                       </div>
                       <div className="text-[11px] tabular-nums text-slate-500" dir="ltr">
-                        {r.depart ? `${hhmm(r.depart)}–${r.arrive ? hhmm(r.arrive) : "?"}` : "Heure non fournie"}
+                        ≈ {r.arrive ? hhmm(r.arrive) : "—"} · {t.ifLeaveNow}
                       </div>
                       <div className="mt-1 text-xs font-semibold text-slate-700 dark:text-slate-300">
                         {r.price == null ? "Tarif non fourni" : `${r.price.toFixed(r.price < 1 ? 3 : 1)} ${t.dt} (est.)`}
@@ -387,11 +385,6 @@ export default function App() {
                         {t.estimated}
                       </span>
                     )}
-                    {route.id !== "taxi" && (
-                    <div className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
-                      <Icon name="leaf" className="h-3 w-3" /> {t.co2} · {Math.round(route.minutes * 0.09 * 10) / 10} kg
-                    </div>
-                  )}
                   </div>
                 </div>
                 <ol data-testid="steps" className="relative">
@@ -431,7 +424,9 @@ export default function App() {
                 </ol>
                 <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-sm dark:border-slate-700">
                   <span className="text-slate-500">{t.arrival}</span>
-                  <span className="font-bold tabular-nums text-slate-900 dark:text-white" dir="ltr">{route.arrive ? hhmm(route.arrive) : "—"}</span>
+                  <span className="font-bold tabular-nums text-slate-900 dark:text-white" dir="ltr">
+                    ≈ {route.arrive ? hhmm(route.arrive) : "—"} <span className="text-xs font-normal text-slate-500">{t.ifLeaveNow}</span>
+                  </span>
                 </div>
               </div>
             )}
@@ -442,17 +437,17 @@ export default function App() {
         <div>
           <div className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-400">{t.recent}</div>
           <div className="flex flex-wrap gap-2">
-            {POPULAR.map(([a, b]) => (
+            {POPULAR_PLACES.map(([a, b]) => (
               <button
-                key={a + b}
+                key={a.id + b.id}
                 data-testid="popular-trip"
                 onClick={() => {
-                  setFrom(byId(a));
-                  setTo(byId(b));
+                  setFrom(a);
+                  setTo(b);
                 }}
                 className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:border-brand hover:text-brand dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
               >
-                {byId(a)[lang]} {rtl ? "←" : "→"} {byId(b)[lang]}
+                {a[lang]} {rtl ? "←" : "→"} {b[lang]}
               </button>
             ))}
           </div>
