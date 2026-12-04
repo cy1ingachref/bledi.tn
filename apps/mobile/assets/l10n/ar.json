@@ -37,7 +37,7 @@
   "location_permission_denied": "تم رفض إذن الموقع",
   "location_unavailable": "تعذر تحديد الموقع",
   "backend_url": "عنوان الخادم",
-  "backend_url_hint": "الافتراضي: بوابة compose :8080. محاكاة أندرويد: 10.0.2.2:8080. جهاز حقيقي: http://<IP-الشبكة>:8080. احتفظ بـ :8000 لخادم uvicorn المحلي فقط.",
+  "backend_url_hint": "الافتراضي: بوابة compose :8080. محاكاة أندرويد: 10.0.2.2:8080. جهاز حقيقي: http://<IP-الشبكة>:8080. احتفظ بـ :8000 لخادم uvicorn المحلي فقط. في الإنتاج يجب استخدام عنوان URL https.",
   "backend_healthy": "الخادم متصل",
   "backend_unreachable": "تعذر الاتصال بالخادم",
   "check_connection": "فحص الاتصال",
