@@ -4,26 +4,69 @@ updates:
     directory: /
     schedule: {interval: weekly}
     open-pull-requests-limit: 3
+    groups:
+      minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
   - package-ecosystem: npm
     directory: /apps/web-react
     schedule: {interval: weekly}
     open-pull-requests-limit: 3
+    groups:
+      minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
   - package-ecosystem: pip
     directory: /services/transit
     schedule: {interval: weekly}
     open-pull-requests-limit: 3
+    groups:
+      minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
   - package-ecosystem: cargo
     directory: /services/accounts
     schedule: {interval: weekly}
     open-pull-requests-limit: 3
+    groups:
+      minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
   - package-ecosystem: cargo
     directory: /services/common
     schedule: {interval: weekly}
     open-pull-requests-limit: 3
+    groups:
+      minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
   - package-ecosystem: cargo
     directory: /services/transit-rs
     schedule: {interval: weekly}
     open-pull-requests-limit: 3
+    groups:
+      minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+  # apps/mobile is owned by the parallel mobile track: no grouping change here.
   - package-ecosystem: pub
     directory: /apps/mobile
     schedule: {interval: weekly}
