@@ -41,6 +41,7 @@ results and QA runs are under [reports/](reports/).
 - [design-issues.md](reports/design-issues.md) — design review status.
 - [fix_report.md](reports/fix_report.md) — tunables/fares, shared IDs and re-verification.
 - [frontend-long-distance-qa.md](reports/frontend-long-distance-qa.md) — browser QA for long-distance trips.
+- [geofabrik-vs-overpass-source.md](reports/geofabrik-vs-overpass-source.md) — read-only PBF vs Overpass area/bbox comparison.
 - [open-data-coverage.md](reports/open-data-coverage.md) — coverage of open data sources.
 - [osm-bbox-route-diff.md](reports/osm-bbox-route-diff.md) — OSM bbox vs export route relations.
 - [perf-baseline-python.md](reports/perf-baseline-python.md) — Python transit API performance baseline.
