@@ -32,15 +32,18 @@ flutter run --dart-define=BLED_API_BASE=http://localhost:8000
 ### Pointing at a different backend
 
 `BLED_API_BASE` is compile-time configurable and defaults to
-`http://localhost:8000`.
+`http://localhost:8080` (the compose/nginx gateway; `:8000` is the internal
+transit service, not published on the host).
 
 ```bash
-# A phone on the same Wi-Fi — use the host machine's LAN IP, not localhost.
-flutter run --dart-define=BLED_API_BASE=http://192.168.1.20:8000
-
 # Android emulator reaching the host loopback.
-flutter run --dart-define=BLED_API_BASE=http://10.0.2.2:8000
+flutter run --dart-define=BLED_API_BASE=http://10.0.2.2:8080
+
+# A physical phone on the same Wi-Fi — use the host machine's LAN IP, not localhost.
+flutter run --dart-define=BLED_API_BASE=http://192.168.1.20:8080
 ```
+
+For a local uvicorn dev backend only, point at `http://localhost:8000`.
 
 It is also editable at runtime from the Settings screen, and persisted with
 `shared_preferences`, so you can repoint a debug build without rebuilding.
@@ -165,9 +168,10 @@ their key set.
 
 ## Known limitations
 
-- Per-step durations in the instruction list are **estimates** derived from
-  straight-line distance (prefixed with `~`). The backend populates
-  `duration_min` on the itinerary, not per step, and real road geometry lives on
+- Per-leg durations come from `/route/plan` (`duration_min`); the app no longer
+  estimates them from straight-line distance. The client was migrated to
+  `/route/plan` (M2a), so per-leg `duration_min` is used directly and unknown
+  values show as unknown rather than fabricated. Real road geometry lives on
   the backend.
 - `Other` groups stations further than 60 km from any governorate seat. Border
   cases such as Maknassy and Sened are really Sfax-area; correcting that needs

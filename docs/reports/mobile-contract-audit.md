@@ -139,9 +139,9 @@ missing from the locale files; the other four are a test-isolation artefact).
   `apiBaseUrl` should be `http://localhost:8080` (`constants.dart:16-19`), and
   the settings hint should show the emulator address `http://10.0.2.2:8080` and
   the physical-device form `http://<LAN-IP>:8080`. Keep `:8000` only as a
-  documented option for a local uvicorn dev backend. Currently the default is
-  `http://localhost:8000` and the hint hardcodes `http://localhost:8000`
-  (`settings_screen.dart:64`), neither of which matches the documented stack.
+  documented option for a local uvicorn dev backend. The default is now
+  `http://localhost:8080` and the hint shows the emulator/physical forms
+  (`settings_screen.dart`), implemented by the M2a client migration.
   **[read + compose/nginx verified]**
 
 ## 8. i18n — **Medium**
