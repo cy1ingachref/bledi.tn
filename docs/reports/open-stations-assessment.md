@@ -46,7 +46,9 @@ The lead file declares 9,031 stations, all with `tn-#####` ids, and 3,585 statio
 | Old Arena AI package PBF | 4,060 | 85 |
 | Overpass area export (Nov 28) | 4,065 | 80 |
 
-All 4,065 matching refs are in the **intersection** of the fresh PBF and the Nov 28 Overpass area export (fresh-only 0, area-only 0). The old package PBF misses 5 of those 4,065. The lead file is therefore not derived from the old package snapshot; node-id overlap alone cannot separate a Geofabrik daily extract from the Overpass area export. The lead's declared OSM date (2 Dec 2026) predates this fresh PBF header (4 Dec 2026), so the fresh download cannot itself be the lead's source.
+All 4,065 matching refs are in the **intersection** of the fresh PBF and the Nov 28 Overpass area export (fresh-only 0, area-only 0). The old package PBF misses 5 of those 4,065. The lead's OSM part therefore overlaps both the Overpass area export and the fresh PBF in the **same 4,065 nodes**, and its declared date (2 Dec 2026) predates the fresh PBF header (4 Dec 2026) — the fresh download cannot itself be its source. Its "Geofabrik as of 2 Dec 2026" label is **unverified and probably wrong**; node-id overlap alone cannot distinguish a Geofabrik daily extract from the Overpass area export.
+
+The remaining **80** of the 4,145 refs match none of the three stop-node sets. All 80 are still present in the fresh PBF as OSM nodes, but no longer carry the stop tags used in this comparison (0 are ways or relations, 0 are absent from the extract). This is consistent with tag changes or a wider definition in the lead, not with objects being deleted.
 
 ## Assessment 1 — sources, declared licences and merge questions
 
@@ -63,7 +65,7 @@ Counts are per-source tags and overlap, so they sum to more than 9,031.
 | `srtm_2018` | 150 | "Attribution (portal terms)" | Unverified; hold pending terms |
 | `geonames` | 183 | CC BY 4.0 | Candidate if attribution requirements are met and compatibility is verified |
 | `wikidata` | 159 | CC0 | Candidate if attribution expectations are documented |
-| `djerba_2017` | **223** | **CC BY-SA 4.0** | **Excluded unless the owner says otherwise** |
+| `djerba_2017` | **223** | **CC BY-SA 4.0** | **Excluded (owner decision)** |
 
 This is **not** a legal conclusion. What must be verified before any merge: the exact ministry-portal terms and whether they permit redistribution/combining; each Transtu/SRT dataset's portal terms and archive date; whether CC BY 4.0 and CC0 records are attributed in the shipped product; whether ODbL share-alike would attach to the combined database; and the owner's decision on the excluded 223 CC BY-SA 4.0 records.
 
@@ -82,24 +84,32 @@ Steps to obtain and archive the ministry portal terms (not done here): identify 
 | Current open seed (`data/seed_open_source.json`) — baseline re-run | 23.9% (1,783 / 7,452) | 49.1% (912 / 1,857) |
 | External lead file, in-memory `lat`/`lon` mapping | **80.6%** (6,007 / 7,452) | **75.5%** (1,402 / 1,857) |
 
-The lead's wider name coverage (9,031 stations vs 4,103 in the current open seed) explains the large difference; this is a measurement of that file, not a proposed cutover.
+Split by criterion (legacy stations, lead file):
 
-## Assessment 4 — rebuildable Transtu line-direction data
+| Criterion | Legacy stations | Note |
+|---|---:|---|
+| Any open station within 150 m, names/modes ignored | 7,173 | coordinate proximity only |
+| Matcher criterion: name (any of four fields) + same/equivalent mode + within 150 m | 6,007 | the reported match |
+| Of those 6,007, normalized name agreement present | 6,007 | name match is a prerequisite in the matcher |
+| Random sample of 100 matched pairs (seed 42) with name agreement | 100 / 100 | counts only, no records |
 
-| Measure | Count |
-|---|---:|
-| Stations carrying `transtu_lines_2019` | 1,451 |
-| Unique 2019 line-direction pairs | 1,451 |
-| Unique 2019 line refs | 216 |
-| Unique 2019 sequence values | 49 |
-| Stations carrying `transtu_lines_2022` | 911 |
-| Unique 2022 line-direction pairs | 911 (a subset of the 2019 pairs) |
-| Union of line-direction pairs | 1,451 |
-| Union of unique line refs | 216 |
-| Open seed lines | 19 |
-| Legacy seed lines | 379 |
+The lead's wider name coverage (9,031 stations vs 4,103 in the current open seed) explains the large difference; this is a measurement of that file, not a proposed cutover. **Caveat:** the legacy seed may share upstream sources (notably OSM and ministry data) with the lead file, so this overlap is **not independent validation** of either dataset.
 
-The lead could rebuild 1,451 line-direction pairs from 2019 data, with the 2022 data adding none. Both are 2019/2022 vintages. Winter 2026-27 poster timetables (first/last service and headway) are still needed on top before any timetable claim can be made; the lead does not supply them.
+## Assessment 4 — Transtu line-direction data in the lead (corrected)
+
+Each station carries **one** `transtu_lines_2019` or `transtu_lines_2022` entry, not one entry per line served. The earlier "1,451 line-direction pairs" figure was the number of stations carrying a 2019 entry; it is withdrawn.
+
+| Measure | 2019 | 2022 |
+|---|---:|---:|
+| Stations with an entry | 1,451 | 911 |
+| Distinct line-direction strings | **216** | **121** |
+| Stations per line — median / mean / max | 5 / 6.72 / 38 | 5 / 7.53 / 38 |
+| Maximum `seq` per line — median / max | 19 / 49 | 19 / 48 |
+| Coverage = stations present / max seq — median | 0.2857 | 0.3529 |
+| Lines with coverage ≥ 90% | 15 / 216 | 12 / 121 |
+| `seq` value types | all int | all str (numeric strings) |
+
+The 2022 `seq` values are strings while the 2019 values are integers, so the two vintages need explicit type normalisation before comparison. Only 15 of 216 (2019) and 12 of 121 (2022) line-directions have at least 90% of their sequence positions present; the median coverage is about 29% / 35%. Because each station holds only one Transtu line entry, **multi-line stops were collapsed in the lead** and it cannot rebuild complete ordered line sequences. The primary Transtu line files are needed for that. Both lead vintages are 2019/2022. Winter 2026-27 poster timetables (first/last service and headway) are still needed on top before any timetable claim; the lead does not supply them. Open seed lines: 19; legacy seed lines: 379.
 
 ## Assessment 5 — id remap plan for golden routes and parity corpora
 
@@ -109,9 +119,17 @@ The lead could rebuild 1,451 line-direction pairs from 2019 data, with the 2022 
 - `compare_parity.py` compares id strings exactly (no id allowlist; only geometry and derived timing get tolerance). Any silent id rewrite would therefore be a regression.
 - Recommended plan, pending approval: keep the canonical corpora untouched for now; publish an explicit `tn-#####` ↔ legacy-slug mapping as a separate reviewed artifact; if a remap is approved, re-record **both** degraded and live `DATA_PROFILE=legacy` corpora from one pinned commit with both sides using the same scheme, retain the current corpora as the historical baseline, and require a 93/93 self-replay before any parity claim. Do not change `DATA_PROFILE` defaults as part of this step.
 
-## Could not verify / decisions requested
+## Owner decisions recorded
 
-- No legal conclusion is made; licence compatibility must be verified as listed above.
+- **Exclude** `djerba_2017` (223 records, CC BY-SA 4.0).
+- **Candidates for the merged set:** `osm`, `geonames`, `wikidata` (subject to the attribution/compatibility verification listed above).
+- **`ministry_2022`, all Transtu datasets and `srtm_2018` wait** for licence text before any merge.
+- **Always strip** the 3,425 photo URL fields before any use.
+- **No corpus re-record and no id-scheme change** as part of this work.
+
+## Could not verify
+
+- No legal conclusion is made; the remaining licence questions are listed above.
 - The lead file was read from the only available copy; the path supplied in the task did not exist. No copy was placed in the repo.
 - Old package PBF checksums for `261002`/`261003` could not be checked because Geofabrik does not publish those `.md5` files.
-- Approval is requested before: excluding/including the 223 CC BY-SA 4.0 records, any source merge, removal of photo fields, a corpus re-record, or an id-scheme change.
+- The "Geofabrik as of 2 Dec 2026" label for the lead's OSM part is unverified and probably wrong; the source extract cannot be identified from ids alone.
