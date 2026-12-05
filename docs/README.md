@@ -44,6 +44,7 @@ results and QA runs are under [reports/](reports/).
 - [geofabrik-vs-overpass-source.md](reports/geofabrik-vs-overpass-source.md) — read-only PBF vs Overpass area/bbox comparison.
 - [mobile-contract-audit.md](reports/mobile-contract-audit.md) — mobile app routing-contract audit.
 - [open-data-coverage.md](reports/open-data-coverage.md) — coverage of open data sources.
+- [open-stations-assessment.md](reports/open-stations-assessment.md) — read-only lead-file, licence and matcher assessment.
 - [open-data-coverage.json](reports/open-data-coverage.json) — machine-readable coverage data.
 - [osm-bbox-route-diff.md](reports/osm-bbox-route-diff.md) — OSM bbox vs export route relations.
 - [osm-bbox-route-diff.json](reports/osm-bbox-route-diff.json) — machine-readable relation diff.
