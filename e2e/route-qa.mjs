@@ -24,11 +24,14 @@
  *   npm run e2e:stack -- [base url]     (from apps/web-react)
  *
  * Windows (PowerShell): run `npm ci` in apps/web-react, then once
- * `npx playwright install chromium` (npm ci does not install browsers). The app
- * loads Google Fonts, so a machine that blocks fonts.googleapis.com makes
- * page.screenshot wait 30 s for fonts and time out; pass `--skip-timeout` to
- * drop the slow-network case. Every case is still recorded as a FAIL row and
- * results.json / summary.md are written even when a browser call times out.
+ * `npx playwright install chromium` (npm ci does not install browsers). The
+ * font wait affects the page.screenshot calls, not the slow-network case:
+ * `--skip-timeout` only drops the "slow network shows progress" case, it does
+ * NOT avoid the font wait. The real workaround is to allow fonts.googleapis.com
+ * (and fonts.gstatic.com). Optionally, openApp can stub the Google Fonts
+ * stylesheet with a route that fulfills it as an empty `text/css` body. Every
+ * case is still recorded as a FAIL row and results.json / summary.md are
+ * written even when a browser call times out.
  *
  * Screenshots and results.json are artefacts, never committed.
  */
@@ -182,12 +185,18 @@ async function openApp(browser, viewport) {
     if (m.type() === "error") errors.push(m.text());
   });
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
-  await page.goto(BASE, { waitUntil: "domcontentloaded", timeout: 30000 });
-  // The map object exists immediately; its style (and the route sources) can
-  // take much longer. Only the geometry assertions wait for those.
-  await page.waitForFunction(() => !!window.__map, null, { timeout: 30000 });
-  await page.waitForSelector('[data-testid="plan-state"]', { state: "attached", timeout: 15000 });
-  return { ctx, page, errors };
+  try {
+    await page.goto(BASE, { waitUntil: "domcontentloaded", timeout: 30000 });
+    // The map object exists immediately; its style (and the route sources) can
+    // take much longer. Only the geometry assertions wait for those.
+    await page.waitForFunction(() => !!window.__map, null, { timeout: 30000 });
+    await page.waitForSelector('[data-testid="plan-state"]', { state: "attached", timeout: 15000 });
+  } catch (openError) {
+    // Do not throw before returning: runCase needs the live page for a failure
+    // screenshot and the ctx for its finally-block close.
+    return { ctx, page, errors, openError };
+  }
+  return { ctx, page, errors, openError: null };
 }
 
 async function runCase(name, viewport, fn, { allowConsole = [] } = {}) {
@@ -196,6 +205,7 @@ async function runCase(name, viewport, fn, { allowConsole = [] } = {}) {
   let ctx;
   let page;
   let errors = [];
+  let openError = null;
   const shots = [];
   const snap = async (tag) => {
     if (!page) return null;
@@ -206,7 +216,8 @@ async function runCase(name, viewport, fn, { allowConsole = [] } = {}) {
   };
   const started = Date.now();
   try {
-    ({ ctx, page, errors } = await openApp(browser, viewport));
+    ({ ctx, page, errors, openError } = await openApp(browser, viewport));
+    if (openError) throw openError; // recorded as a FAIL row; finally closes ctx
     const detail = await fn({ page, ctx, snap });
     const unexpected = errors.filter((e) => !allowConsole.some((re) => re.test(e)));
     check(unexpected.length === 0, `console errors: ${unexpected.join(" | ")}`);
