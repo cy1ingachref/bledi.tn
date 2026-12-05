@@ -37,7 +37,7 @@
   "location_permission_denied": "Autorisation de localisation refusée",
   "location_unavailable": "Position indisponible",
   "backend_url": "Adresse du serveur",
-  "backend_url_hint": "Par défaut : la passerelle compose :8080. Émulateur Android : 10.0.2.2:8080. Appareil physique : http://<IP-LAN>:8080. Garder :8000 uniquement pour un backend uvicorn local.",
+  "backend_url_hint": "Par défaut : la passerelle compose :8080. Émulateur Android : 10.0.2.2:8080. Appareil physique : http://<IP-LAN>:8080. Garder :8000 uniquement pour un backend uvicorn local. En production, utilisez une URL https.",
   "backend_healthy": "Serveur connecté",
   "backend_unreachable": "Serveur injoignable",
   "check_connection": "Vérifier la connexion",

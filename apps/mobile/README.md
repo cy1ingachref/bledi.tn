@@ -45,6 +45,9 @@ flutter run --dart-define=BLED_API_BASE=http://192.168.1.20:8080
 
 For a local uvicorn dev backend only, point at `http://localhost:8000`.
 
+Production builds must use an **https** base URL; plain `http://` is
+development-only (debug builds permit cleartext so the emulator/LAN hints work).
+
 It is also editable at runtime from the Settings screen, and persisted with
 `shared_preferences`, so you can repoint a debug build without rebuilding.
 

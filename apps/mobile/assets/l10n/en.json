@@ -37,7 +37,7 @@
   "location_permission_denied": "Location permission denied",
   "location_unavailable": "Location unavailable",
   "backend_url": "Backend URL",
-  "backend_url_hint": "Default is the compose gateway :8080. Android emulator: 10.0.2.2:8080. Physical device: http://<LAN-IP>:8080. Keep :8000 only for a local uvicorn dev backend.",
+  "backend_url_hint": "Default is the compose gateway :8080. Android emulator: 10.0.2.2:8080. Physical device: http://<LAN-IP>:8080. Keep :8000 only for a local uvicorn dev backend. Production must use an https base URL.",
   "backend_healthy": "Backend connected",
   "backend_unreachable": "Backend unreachable",
   "check_connection": "Check connection",
