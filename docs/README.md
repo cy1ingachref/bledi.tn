@@ -42,8 +42,11 @@ results and QA runs are under [reports/](reports/).
 - [fix_report.md](reports/fix_report.md) — tunables/fares, shared IDs and re-verification.
 - [frontend-long-distance-qa.md](reports/frontend-long-distance-qa.md) — browser QA for long-distance trips.
 - [geofabrik-vs-overpass-source.md](reports/geofabrik-vs-overpass-source.md) — read-only PBF vs Overpass area/bbox comparison.
+- [mobile-contract-audit.md](reports/mobile-contract-audit.md) — mobile app routing-contract audit.
 - [open-data-coverage.md](reports/open-data-coverage.md) — coverage of open data sources.
+- [open-data-coverage.json](reports/open-data-coverage.json) — machine-readable coverage data.
 - [osm-bbox-route-diff.md](reports/osm-bbox-route-diff.md) — OSM bbox vs export route relations.
+- [osm-bbox-route-diff.json](reports/osm-bbox-route-diff.json) — machine-readable relation diff.
 - [perf-baseline-python.md](reports/perf-baseline-python.md) — Python transit API performance baseline.
 - [phase1_report.md](reports/phase1_report.md) — resource gathering and station geolocation.
 - [phase2_report.md](reports/phase2_report.md) — ordered stop tables per line.

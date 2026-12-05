@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "check": "tsc --noEmit",
+    "check": "npm run typecheck",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "e2e:stack": "node ../../e2e/route-qa.mjs"
