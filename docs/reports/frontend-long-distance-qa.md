@@ -12,7 +12,7 @@ Real browser results against the local compose stack, not a fixture-only test.
 | Script | `e2e/route-qa.mjs` (Playwright, Chromium, headless) |
 | Local result | **13/13 passed** |
 | CI result | **13/13 passed** (`csp-browser` job, [run 46517676473](https://github.com/cy1ingachref/bledi.tn/actions/runs/46517676473)) |
-| Q1b result | **14/14 degraded** and **14/14 live geometry** (see [Q1b](#q1b--live-geometry-in-the-compose-stack)) |
+| Q1b result | **14/14 degraded** and **14/14 live geometry** (see [Q1b](#q1b-live-geometry-in-the-compose-stack)) |
 
 The stack was already running (`docker compose` services `web`, `transit`,
 `transit-routing`, `accounts`, `db` all healthy). The script never reads the
@@ -277,7 +277,7 @@ classifies every difference (`intermediate_points_differ`, `geometry-derived`,
 were resampled intermediate vertices with matching endpoints and length plus a
 0.1 s derived-timing rounding drift. Full corrected completeness figures and the
 note that the earlier "27 of 54" figure was a degraded-mode artifact are in
-[decision 0004](../decisions/0004-rust-migration.md#q1c--two-geometry-tagged-corpora-2026-12-01).
+[decision 0004](../decisions/0004-rust-migration.md#q1c-two-geometry-tagged-corpora-2026-12-01).
 
 ### CI and process
 

@@ -114,7 +114,7 @@ python scripts/compare_parity.py --base-url http://127.0.0.1:8000 --corpus tests
 
 The mode is read from the manifest; in `live` mode polylines are compared by
 exact endpoints and path length within 1%, not point-by-point, and differences
-are classified. See [decision 0004](docs/decisions/0004-rust-migration.md#q1c--two-geometry-tagged-corpora-2026-12-01).
+are classified. See [decision 0004](docs/decisions/0004-rust-migration.md#q1c-two-geometry-tagged-corpora-2026-12-01).
 
 ## Data profiles
 

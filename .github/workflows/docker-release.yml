@@ -85,8 +85,8 @@ jobs:
           cache-to: type=gha,mode=max,scope=${{ matrix.component }}
 
       # The scan runs before the push: a vulnerable image never reaches the registry.
-      # Pinned to the v0.36.0 commit (d1c95bf / PR #140) so the mutable tag cannot move.
-      # This is a pin, not an audit of the action's contents.
+      # This action is pinned to commit ed142fd0673e97e23eac54620cfb913e5ce36c25 (v0.36.0).
+      # This repo's PR #140 added the pin; d1c95bf is that PR's merge commit, not the action's commit.
       # metadata-action's `tags` output is newline-separated, and Trivy takes one
       # reference, so index the first tag out of its JSON form.
       - name: Scan
