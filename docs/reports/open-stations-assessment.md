@@ -48,7 +48,7 @@ The lead file declares 9,031 stations, all with `tn-#####` ids, and 3,585 statio
 
 All 4,065 matching refs are in the **intersection** of the fresh PBF and the Nov 28 Overpass area export (fresh-only 0, area-only 0). The old package PBF misses 5 of those 4,065. The lead's OSM part therefore overlaps both the Overpass area export and the fresh PBF in the **same 4,065 nodes**, and its declared date (2 Dec 2026) predates the fresh PBF header (4 Dec 2026) — the fresh download cannot itself be its source. Its "Geofabrik as of 2 Dec 2026" label is **unverified and probably wrong**; node-id overlap alone cannot distinguish a Geofabrik daily extract from the Overpass area export.
 
-The remaining **80** of the 4,145 refs match none of the three stop-node sets. All 80 are still present in the fresh PBF as OSM nodes, but no longer carry the stop tags used in this comparison (0 are ways or relations, 0 are absent from the extract). This is consistent with tag changes or a wider definition in the lead, not with objects being deleted.
+The remaining **80** of the 4,145 refs match none of the three stop-node sets. All 80 are still present in the fresh PBF as OSM nodes, but no longer carry the stop tags used in this comparison (0 are ways or relations, 0 are absent from the extract, 0 untagged). Their current tag keys are predominantly `amenity` (72), `train` (8) and `share_taxi` (5). This is consistent with tag changes or a wider definition in the lead, not with objects being deleted.
 
 ## Assessment 1 — sources, declared licences and merge questions
 
