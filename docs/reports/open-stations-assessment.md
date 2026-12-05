@@ -48,7 +48,7 @@ The lead file declares 9,031 stations, all with `tn-#####` ids, and 3,585 statio
 
 All 4,065 matching refs are in the **intersection** of the fresh PBF and the Nov 28 Overpass area export (fresh-only 0, area-only 0). The old package PBF misses 5 of those 4,065. The lead's OSM part therefore overlaps both the Overpass area export and the fresh PBF in the **same 4,065 nodes**, and its declared date (2 Dec 2026) predates the fresh PBF header (4 Dec 2026) — the fresh download cannot itself be its source. Its "Geofabrik as of 2 Dec 2026" label is **unverified and probably wrong**; node-id overlap alone cannot distinguish a Geofabrik daily extract from the Overpass area export.
 
-The remaining **80** of the 4,145 refs match none of the three stop-node sets. All 80 are still present in the fresh PBF as OSM nodes, but no longer carry the stop tags used in this comparison (0 are ways or relations, 0 are absent from the extract, 0 untagged). Their current tag keys are predominantly `amenity` (72), `train` (8) and `share_taxi` (5). This is consistent with tag changes or a wider definition in the lead, not with objects being deleted.
+The remaining **80** of the 4,145 refs match none of the three stop-node sets. All 80 are present in the fresh PBF as OSM nodes but lie **outside the stop-tag set used in this comparison** (0 are ways or relations, 0 are absent from the extract, 0 untagged). Their tag keys are predominantly `amenity` (72), `train` (8) and `share_taxi` (5). No change over time is shown by this comparison: the cause could be a wider stop definition in the lead or a tag-set difference, not necessarily a later deletion or retag.
 
 ## Assessment 1 — sources, declared licences and merge questions
 
@@ -81,8 +81,10 @@ Steps to obtain and archive the ministry portal terms (not done here): identify 
 
 | Seed | Overall matched | Greater Tunis pilot matched |
 |---|---:|---:|
-| Current open seed (`data/seed_open_source.json`) — baseline re-run | 23.9% (1,783 / 7,452) | 49.1% (912 / 1,857) |
+| Current open seed (`data/seed_open_source.json`) — baseline re-run | 23.9% (1,782 / 7,452) | 49.1% (911 / 1,857) |
 | External lead file, in-memory `lat`/`lon` mapping | **80.6%** (6,007 / 7,452) | **75.5%** (1,402 / 1,857) |
+
+The earlier 1,783 / 912 counts in this report were a transcription error; the repo script and `docs/reports/open-data-coverage.json` both give **1,782 / 7,452** and **911 / 1,857** (rates 0.2391 / 0.4906), confirmed by re-running the script in this pass.
 
 Split by criterion (legacy stations, lead file):
 
@@ -90,8 +92,28 @@ Split by criterion (legacy stations, lead file):
 |---|---:|---|
 | Any open station within 150 m, names/modes ignored | 7,173 | coordinate proximity only |
 | Matcher criterion: name (any of four fields) + same/equivalent mode + within 150 m | 6,007 | the reported match |
-| Of those 6,007, normalized name agreement present | 6,007 | name match is a prerequisite in the matcher |
-| Random sample of 100 matched pairs (seed 42) with name agreement | 100 / 100 | counts only, no records |
+| Of those 6,007, normalized name agreement present | 6,007 | name match is a **prerequisite** in `match_stations` |
+
+The earlier "100/100 name agreement in a sample of matched pairs" statement was **true by construction** — `match_stations` only produces a pair after a normalized-name key matches — so it was **not a false-match audit** and is withdrawn as evidence. It is replaced by the audits below. All counts are mechanical; **no manual record judgment was applied**.
+
+Audit (a) — seed-42 sample of 100 matched pairs:
+
+| Measure | Count (of 100) |
+|---|---:|
+| Distance 0–10 m / 10–50 m / 50–150 m | 94 / 6 / 0 |
+| Candidate open stations within 150 m for the pair: 1 / 2–3 / 4+ | 98 / 2 / 0 |
+| Match key digits-only / single-token / multi-token | 0 / 48 / 52 |
+
+Audit (b) — 1,166 legacy stations have an open station within 150 m but no matcher hit; seed-42 sample of 100:
+
+| Mechanical failure category | Count (of 100) |
+|---|---:|
+| Legacy name normalises to empty | 7 |
+| No shared normalized name with any nearby open station | 82 |
+| Shared name but mode incompatible | 11 |
+| Other | 0 |
+
+`normalise()` strips all non-`[a-z0-9 ]` characters, so **Arabic names never match as text**; some Arabic-only names collapse to empty, and others collapse to digits. In the lead's normalized index there are **107 digits-only keys**, 3,662 single-token keys and 5,341 multi-token keys. No matcher code was changed in this PR.
 
 The lead's wider name coverage (9,031 stations vs 4,103 in the current open seed) explains the large difference; this is a measurement of that file, not a proposed cutover. **Caveat:** the legacy seed may share upstream sources (notably OSM and ministry data) with the lead file, so this overlap is **not independent validation** of either dataset.
 
@@ -120,6 +142,8 @@ The 2022 `seq` values are strings while the 2019 values are integers, so the two
 - Recommended plan, pending approval: keep the canonical corpora untouched for now; publish an explicit `tn-#####` ↔ legacy-slug mapping as a separate reviewed artifact; if a remap is approved, re-record **both** degraded and live `DATA_PROFILE=legacy` corpora from one pinned commit with both sides using the same scheme, retain the current corpora as the historical baseline, and require a 93/93 self-replay before any parity claim. Do not change `DATA_PROFILE` defaults as part of this step.
 
 ## Owner decisions recorded
+
+The five decisions below were **confirmed by the owner on 2026-12-05**.
 
 - **Exclude** `djerba_2017` (223 records, CC BY-SA 4.0).
 - **Candidates for the merged set:** `osm`, `geonames`, `wikidata` (subject to the attribution/compatibility verification listed above).
