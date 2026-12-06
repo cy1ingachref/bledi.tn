@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -19,6 +21,7 @@ class RoutingPanel extends ConsumerWidget {
       return _ErrorBody(
         message: _errorText(context, result.errorMessage),
         canRetry: result.canRetry,
+        retryAfterSeconds: result.retryAfterSeconds,
         onRetry: () =>
             ref.read(routingProvider.notifier).routeCurrentSelection(),
       );
@@ -307,11 +310,13 @@ class _ErrorBody extends StatelessWidget {
     required this.message,
     required this.canRetry,
     required this.onRetry,
+    this.retryAfterSeconds = 0,
   });
 
   final String message;
   final bool canRetry;
   final VoidCallback onRetry;
+  final int retryAfterSeconds;
 
   @override
   Widget build(BuildContext context) {
@@ -329,7 +334,7 @@ class _ErrorBody extends StatelessWidget {
           Text(message, textAlign: TextAlign.center),
           const SizedBox(height: 16),
           if (canRetry)
-            FilledButton.tonal(onPressed: onRetry, child: Text('retry'.tr())),
+            _RetryButton(seconds: retryAfterSeconds, onPressed: onRetry),
           if (canRetry) const SizedBox(height: 8),
           FilledButton.tonal(
             onPressed: () => Navigator.of(context).pop(),
@@ -337,6 +342,63 @@ class _ErrorBody extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Retry control that honours a Retry-After delay (already capped by the
+/// notifier client side). The button is disabled until the delay elapses.
+class _RetryButton extends StatefulWidget {
+  const _RetryButton({required this.seconds, required this.onPressed});
+
+  final int seconds;
+  final VoidCallback onPressed;
+
+  @override
+  State<_RetryButton> createState() => _RetryButtonState();
+}
+
+class _RetryButtonState extends State<_RetryButton> {
+  late int _remaining;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _remaining = widget.seconds;
+    _startTimer();
+  }
+
+  void _startTimer() {
+    if (_remaining <= 0) return;
+    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) return;
+      setState(() => _remaining--);
+      if (_remaining <= 0) timer.cancel();
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant _RetryButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.seconds != oldWidget.seconds) {
+      _timer?.cancel();
+      _remaining = widget.seconds;
+      _startTimer();
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FilledButton.tonal(
+      onPressed: _remaining > 0 ? null : widget.onPressed,
+      child: Text('retry'.tr()),
     );
   }
 }

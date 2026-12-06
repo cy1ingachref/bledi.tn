@@ -43,6 +43,7 @@ void main() {
     'route_error_server',
     'route_error_invalid',
     'route_error_generic',
+    'route_error_rate_limited',
     'retry',
   ];
 

@@ -231,6 +231,7 @@ enum RoutingStatus {
   invalid,
   offline,
   timeout,
+  rateLimited,
   tooClose,
 }
 
@@ -242,6 +243,7 @@ class RoutingResult {
     this.isLoading = false,
     this.status = RoutingStatus.idle,
     this.showProgress = false,
+    this.retryAfterSeconds = 0,
   });
 
   final PlanItinerary? itinerary;
@@ -254,13 +256,17 @@ class RoutingResult {
   /// True once a request has been running for 3 s without completing.
   final bool showProgress;
 
+  /// Seconds the retry button must stay disabled after HTTP 429 (capped at 60).
+  final int retryAfterSeconds;
+
   bool get hasItinerary => itinerary != null && itinerary!.legs.isNotEmpty;
   bool get hasError => errorMessage != null && status != RoutingStatus.ready;
   bool get canRetry =>
       status == RoutingStatus.error ||
       status == RoutingStatus.invalid ||
       status == RoutingStatus.offline ||
-      status == RoutingStatus.timeout;
+      status == RoutingStatus.timeout ||
+      status == RoutingStatus.rateLimited;
 
   RoutingResult copyWith({
     PlanItinerary? itinerary,
@@ -269,6 +275,7 @@ class RoutingResult {
     bool clearError = false,
     RoutingStatus? status,
     bool? showProgress,
+    int? retryAfterSeconds,
   }) {
     return RoutingResult(
       itinerary: itinerary ?? this.itinerary,
@@ -276,6 +283,7 @@ class RoutingResult {
       isLoading: isLoading ?? this.isLoading,
       status: status ?? this.status,
       showProgress: showProgress ?? this.showProgress,
+      retryAfterSeconds: retryAfterSeconds ?? this.retryAfterSeconds,
     );
   }
 }
@@ -399,8 +407,9 @@ class RoutingNotifier extends Notifier<RoutingResult> {
       // is not a usable itinerary: report "no route" instead of drawing an
       // invisible polyline and a misleading "0 min" summary.
       final points = itinerary.allPoints;
+      // Missing geometry is not degenerate: a geometry gap is a legitimate
+      // degraded result and must reach "ready" so the panel can show its notice.
       final isDegenerate =
-          points.isEmpty ||
           itinerary.durationMin <= 0 ||
           (points.length > 1 && points.every((p) => p == points.first));
       if (isDegenerate) {
@@ -415,11 +424,18 @@ class RoutingNotifier extends Notifier<RoutingResult> {
       return true;
     } on Object catch (e) {
       if (generation != _generation || token.isCancelled) return false;
-      state = RoutingResult(status: _statusFor(e), errorMessage: _keyFor(e));
+      state = RoutingResult(
+        status: _statusFor(e),
+        errorMessage: _keyFor(e),
+        retryAfterSeconds: e is ApiException ? e.retryAfterSeconds : 0,
+      );
       return false;
     } finally {
-      _progressTimer?.cancel();
-      _progressTimer = null;
+      // A superseded request must not cancel the newer request's timer.
+      if (generation == _generation) {
+        _progressTimer?.cancel();
+        _progressTimer = null;
+      }
       if (identical(_cancelToken, token)) _cancelToken = null;
     }
   }
@@ -440,6 +456,7 @@ class RoutingNotifier extends Notifier<RoutingResult> {
         ApiErrorKind.timeout => RoutingStatus.timeout,
         ApiErrorKind.offline => RoutingStatus.offline,
         ApiErrorKind.invalid => RoutingStatus.invalid,
+        ApiErrorKind.rateLimited => RoutingStatus.rateLimited,
         ApiErrorKind.server || ApiErrorKind.unknown => RoutingStatus.error,
       };
     }
@@ -455,6 +472,7 @@ class RoutingNotifier extends Notifier<RoutingResult> {
         ApiErrorKind.offline => 'route_error_offline',
         ApiErrorKind.invalid => 'route_error_invalid',
         ApiErrorKind.server => 'route_error_server',
+        ApiErrorKind.rateLimited => 'route_error_rate_limited',
         ApiErrorKind.unknown => 'route_error_generic',
       };
     }
