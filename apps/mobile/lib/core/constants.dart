@@ -51,5 +51,5 @@ class AppConstants {
   static const double walkSpeedKmh = 4.5;
 
   /// HTTP timeout for API calls.
-  static const Duration requestTimeout = Duration(seconds: 20);
+  static const Duration requestTimeout = Duration(seconds: 30);
 }

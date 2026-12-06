@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:bledi_app/data/datasources/api_client.dart';
@@ -14,7 +15,11 @@ class _FakeApiClient extends ApiClient {
   String? capturedPath;
 
   @override
-  Future<dynamic> getJson(String path, {Map<String, dynamic>? query}) {
+  Future<dynamic> getJson(
+    String path, {
+    Map<String, dynamic>? query,
+    CancelToken? cancelToken,
+  }) {
     capturedPath = path;
     capturedQuery = query;
     return Future.value(payload);

@@ -4,22 +4,35 @@ import 'package:dio/dio.dart';
 
 import '../../core/constants.dart';
 
-/// Thrown for any failed API interaction, carrying a message safe to show in
-/// the UI.
+/// Machine-readable failure category. The UI maps these to localized strings;
+/// raw exception text is never shown.
+enum ApiErrorKind { timeout, offline, server, invalid, unknown }
+
+/// Thrown for any failed API interaction.
+///
+/// [message] is diagnostic only (logs/tests). The UI uses [kind] and selection
+/// keys, never this text.
 class ApiException implements Exception {
-  const ApiException(this.message, {this.statusCode, this.source});
+  const ApiException(
+    this.message, {
+    this.statusCode,
+    this.source,
+    this.kind = ApiErrorKind.unknown,
+  });
 
   final String message;
   final int? statusCode;
+  final ApiErrorKind kind;
 
   /// The backend's `source` discriminator (e.g. `local-router`), when present.
   final String? source;
 
   bool get isNotFound => statusCode == 404;
-  bool get isServerError => (statusCode ?? 0) >= 500;
+  bool get isServerError =>
+      (statusCode ?? 0) >= 500 || kind == ApiErrorKind.server;
 
   @override
-  String toString() => 'ApiException($statusCode): $message';
+  String toString() => 'ApiException($kind, $statusCode): $message';
 }
 
 /// Configures and owns the single [Dio] instance used by the app.
@@ -64,7 +77,7 @@ class ApiClient {
     } on ApiException {
       rethrow;
     } catch (e) {
-      throw ApiException('Unexpected error: $e');
+      throw ApiException('Unexpected error: $e', kind: ApiErrorKind.unknown);
     }
   }
 
@@ -80,32 +93,48 @@ class ApiClient {
       if (d is String) detail = d;
       final src = data['source'];
       if (src is String) {
-        return ApiException(detail ?? 'Request failed', source: src);
+        return ApiException(
+          detail ?? 'Request failed',
+          source: src,
+          kind: (status ?? 0) >= 500
+              ? ApiErrorKind.server
+              : ApiErrorKind.invalid,
+        );
       }
     } else if (data is String && data.isNotEmpty) {
       detail = data.length > 200 ? '${data.substring(0, 200)}…' : data;
     }
 
-    final message = switch (e.type) {
+    final kind = switch (e.type) {
       DioExceptionType.connectionTimeout ||
       DioExceptionType.sendTimeout ||
-      DioExceptionType.receiveTimeout =>
-        'The server took too long to respond. Is the backend running at $baseUrl?',
-      DioExceptionType.connectionError =>
-        'Cannot reach the backend at $baseUrl. Check that it is running and reachable.',
-      DioExceptionType.badCertificate =>
-        'The backend certificate was rejected.',
-      DioExceptionType.cancel => 'Request cancelled.',
-      _ => detail ?? 'Request failed (HTTP ${status ?? 'error'}).',
+      DioExceptionType.receiveTimeout => ApiErrorKind.timeout,
+      DioExceptionType.connectionError ||
+      DioExceptionType.badCertificate => ApiErrorKind.offline,
+      DioExceptionType.cancel => ApiErrorKind.unknown,
+      _ =>
+        (status ?? 0) >= 500
+            ? ApiErrorKind.server
+            : (e.response != null
+                  ? ApiErrorKind.invalid
+                  : ApiErrorKind.unknown),
     };
 
-    return ApiException(message, statusCode: status);
+    return ApiException(
+      'transport=${e.type} status=${status ?? 'none'}',
+      statusCode: status,
+      kind: kind,
+    );
   }
 
   /// GET [path] returning decoded JSON, with [query] appended.
   ///
   /// Throws [ApiException] on transport failure or non-2xx status.
-  Future<dynamic> getJson(String path, {Map<String, dynamic>? query}) {
+  Future<dynamic> getJson(
+    String path, {
+    Map<String, dynamic>? query,
+    CancelToken? cancelToken,
+  }) {
     return _guard(() async {
       final cleaned = <String, dynamic>{};
       query?.forEach((key, value) {
@@ -115,6 +144,7 @@ class ApiClient {
       final response = await _dio.get<dynamic>(
         path,
         queryParameters: cleaned.isEmpty ? null : cleaned,
+        cancelToken: cancelToken,
       );
       return response.data;
     });

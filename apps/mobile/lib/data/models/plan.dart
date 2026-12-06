@@ -202,7 +202,7 @@ abstract class PlanItinerary with _$PlanItinerary {
     /// flag is [geometryComplete].
     @Default(<Map<String, dynamic>>[]) List<Map<String, dynamic>> gaps,
 
-    @JsonKey(name: 'geometry_complete') @Default(true) bool geometryComplete,
+    @JsonKey(name: 'geometry_complete') @Default(false) bool geometryComplete,
     @Default(<PlanLeg>[]) List<PlanLeg> legs,
     @JsonKey(name: 'modes_used') @Default(<String>[]) List<String> modesUsed,
     @Default(false) bool estimated,

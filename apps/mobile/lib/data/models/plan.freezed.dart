@@ -858,7 +858,7 @@ return $default(_that.id,_that.durationMin,_that.durationS,_that.fareDinars,_tha
 @JsonSerializable()
 
 class _PlanItinerary extends PlanItinerary {
-  const _PlanItinerary({required this.id, @JsonKey(name: 'duration_min') required this.durationMin, @JsonKey(name: 'duration_s') this.durationS, @JsonKey(name: 'fare_estimate_dinars') this.fareDinars,  List<Map<String, dynamic>> gaps = const <Map<String, dynamic>>[], @JsonKey(name: 'geometry_complete') this.geometryComplete = true,  List<PlanLeg> legs = const <PlanLeg>[], @JsonKey(name: 'modes_used')  List<String> modesUsed = const <String>[], this.estimated = false, this.label}): _gaps = gaps,_legs = legs,_modesUsed = modesUsed,super._();
+  const _PlanItinerary({required this.id, @JsonKey(name: 'duration_min') required this.durationMin, @JsonKey(name: 'duration_s') this.durationS, @JsonKey(name: 'fare_estimate_dinars') this.fareDinars,  List<Map<String, dynamic>> gaps = const <Map<String, dynamic>>[], @JsonKey(name: 'geometry_complete') this.geometryComplete = false,  List<PlanLeg> legs = const <PlanLeg>[], @JsonKey(name: 'modes_used')  List<String> modesUsed = const <String>[], this.estimated = false, this.label}): _gaps = gaps,_legs = legs,_modesUsed = modesUsed,super._();
   factory _PlanItinerary.fromJson(Map<String, dynamic> json) => _$PlanItineraryFromJson(json);
 
 @override final  String id;

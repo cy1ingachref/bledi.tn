@@ -79,7 +79,7 @@ _PlanItinerary _$PlanItineraryFromJson(Map<String, dynamic> json) =>
               ?.map((e) => e as Map<String, dynamic>)
               .toList() ??
           const <Map<String, dynamic>>[],
-      geometryComplete: json['geometry_complete'] as bool? ?? true,
+      geometryComplete: json['geometry_complete'] as bool? ?? false,
       legs:
           (json['legs'] as List<dynamic>?)
               ?.map((e) => PlanLeg.fromJson(e as Map<String, dynamic>))

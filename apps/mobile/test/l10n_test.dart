@@ -35,6 +35,17 @@ void main() {
     'backend_url_hint',
   ];
 
+  // M2b: routing progress and state-specific localized errors.
+  const routingKeys = [
+    'routing_progress',
+    'route_error_timeout',
+    'route_error_offline',
+    'route_error_server',
+    'route_error_invalid',
+    'route_error_generic',
+    'retry',
+  ];
+
   test('tram is translated in all three locales', () {
     for (final entry in _locales.entries) {
       expect(
@@ -66,6 +77,20 @@ void main() {
           isTrue,
           reason: '${entry.key}.json is missing "$key"',
         );
+      }
+    }
+  });
+
+  test('routing progress and error keys exist in all three locales', () {
+    for (final key in routingKeys) {
+      for (final entry in _locales.entries) {
+        final value = _load(entry.value)[key];
+        expect(
+          value,
+          isA<String>(),
+          reason: '${entry.key}.json missing "$key"',
+        );
+        expect((value as String).trim(), isNotEmpty);
       }
     }
   });
