@@ -12,19 +12,23 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// End-to-end checks of the data layer against a **running** BLEDI.TN backend.
 ///
-/// Skipped automatically when the backend is not reachable, so the default
-/// `flutter test` run stays offline-safe. To exercise them:
+/// Without `REQUIRE_BACKEND`, an unreachable backend skips these checks so the
+/// default `flutter test` run stays offline-safe. In CI the stack is started and
+/// the checks are required:
 ///
-///     # terminal 1 — from the bledi.tn repo root
-///     uvicorn --factory bledi_transit.main:create_app --port 8000
-///     # terminal 2
-///     flutter test --tags integration
+///     docker compose up -d --build
+///     e2e/stack-check.sh
+///     flutter test test/integration/live_backend_test.dart \
+///       --dart-define=BLED_API_BASE=http://localhost:8080 \
+///       --dart-define=REQUIRE_BACKEND=true
 ///
-/// Override the target with BLED_API_BASE (same variable name the app uses).
+/// `BLED_API_BASE` is the same variable name the app uses. `REQUIRE_BACKEND=true`
+/// turns an unreachable backend into a test failure, never a skip.
 const String baseUrl = String.fromEnvironment(
   'BLED_API_BASE',
   defaultValue: 'http://localhost:8080',
 );
+const bool requireBackend = bool.fromEnvironment('REQUIRE_BACKEND');
 
 /// Async reachability probe, run once in `setUpAll`.
 Future<bool> _backendUp(ApiClient client) async {
@@ -47,6 +51,13 @@ void main() {
   setUpAll(() async {
     online = await _backendUp(client);
     if (!online) {
+      if (requireBackend) {
+        fail(
+          'REQUIRE_BACKEND=true but no healthy backend answered at '
+          '$baseUrl/api/v1/health — start the stack with docker compose '
+          'up -d --build and e2e/stack-check.sh before running this test.',
+        );
+      }
       // ignore: avoid_print
       print('\n[SKIP] No backend at $baseUrl — integration tests skipped.');
       return;
@@ -389,7 +400,9 @@ void main() {
         await dead.getJson('/api/v1/health');
         fail('expected ApiException');
       } on ApiException catch (e) {
-        expect(e.message, contains('127.0.0.1:59999'));
+        // M2b moved host text out of the diagnostic message; the machine kind
+        // is the stable contract for offline transport failures.
+        expect(e.kind, ApiErrorKind.offline);
         expect(e.message, isNot(contains('Exception:')));
       } finally {
         dead.close();
