@@ -16,12 +16,22 @@ class RoutingPanel extends ConsumerWidget {
     final theme = Theme.of(context);
 
     if (result.hasError) {
-      return _ErrorBody(message: _errorText(context, result.errorMessage));
+      return _ErrorBody(
+        message: _errorText(context, result.errorMessage),
+        canRetry: result.canRetry,
+        onRetry: () =>
+            ref.read(routingProvider.notifier).routeCurrentSelection(),
+      );
     }
 
     final itinerary = result.itinerary;
     if (itinerary == null) {
-      return SizedBox(height: 220, child: Center(child: Text('routing'.tr())));
+      final label = result.showProgress
+          ? 'routing_progress'.tr()
+          : result.status == RoutingStatus.empty
+          ? 'no_route'.tr()
+          : 'routing'.tr();
+      return SizedBox(height: 220, child: Center(child: Text(label)));
     }
 
     final steps = itinerary.displaySteps;
@@ -57,12 +67,10 @@ class RoutingPanel extends ConsumerWidget {
     );
   }
 
-  static String _errorText(BuildContext context, String? raw) {
-    if (raw == null || raw.isEmpty) return 'no_route'.tr();
-    // Localized keys set by the notifier ('no_route', 'too_close'); anything
-    // else is a backend English message passed through rather than a bare key.
-    if (raw == 'no_route' || raw == 'too_close') return raw.tr();
-    return raw;
+  /// State only stores localization keys; no raw backend/exception text.
+  static String _errorText(BuildContext context, String? key) {
+    if (key == null || key.isEmpty) return 'route_error_generic'.tr();
+    return key.tr();
   }
 }
 
@@ -295,9 +303,15 @@ class _StepTile extends StatelessWidget {
 }
 
 class _ErrorBody extends StatelessWidget {
-  const _ErrorBody({required this.message});
+  const _ErrorBody({
+    required this.message,
+    required this.canRetry,
+    required this.onRetry,
+  });
 
   final String message;
+  final bool canRetry;
+  final VoidCallback onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -314,6 +328,9 @@ class _ErrorBody extends StatelessWidget {
           const SizedBox(height: 12),
           Text(message, textAlign: TextAlign.center),
           const SizedBox(height: 16),
+          if (canRetry)
+            FilledButton.tonal(onPressed: onRetry, child: Text('retry'.tr())),
+          if (canRetry) const SizedBox(height: 8),
           FilledButton.tonal(
             onPressed: () => Navigator.of(context).pop(),
             child: Text('close'.tr()),

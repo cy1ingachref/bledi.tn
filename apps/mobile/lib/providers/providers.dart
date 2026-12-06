@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
@@ -219,31 +220,62 @@ final routeSelectionProvider =
       RouteSelectionNotifier.new,
     );
 
+/// Distinct UI states; `errorMessage` always holds an l10n key, never raw
+/// exception text.
+enum RoutingStatus {
+  idle,
+  loading,
+  ready,
+  empty,
+  error,
+  invalid,
+  offline,
+  timeout,
+  tooClose,
+}
+
 /// Result of the last routing request.
 class RoutingResult {
   const RoutingResult({
     this.itinerary,
     this.errorMessage,
     this.isLoading = false,
+    this.status = RoutingStatus.idle,
+    this.showProgress = false,
   });
 
   final PlanItinerary? itinerary;
+
+  /// Localization key (e.g. `route_error_timeout`), not display text.
   final String? errorMessage;
   final bool isLoading;
+  final RoutingStatus status;
+
+  /// True once a request has been running for 3 s without completing.
+  final bool showProgress;
 
   bool get hasItinerary => itinerary != null && itinerary!.legs.isNotEmpty;
-  bool get hasError => errorMessage != null;
+  bool get hasError => errorMessage != null && status != RoutingStatus.ready;
+  bool get canRetry =>
+      status == RoutingStatus.error ||
+      status == RoutingStatus.invalid ||
+      status == RoutingStatus.offline ||
+      status == RoutingStatus.timeout;
 
   RoutingResult copyWith({
     PlanItinerary? itinerary,
     String? errorMessage,
     bool? isLoading,
     bool clearError = false,
+    RoutingStatus? status,
+    bool? showProgress,
   }) {
     return RoutingResult(
       itinerary: itinerary ?? this.itinerary,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
       isLoading: isLoading ?? this.isLoading,
+      status: status ?? this.status,
+      showProgress: showProgress ?? this.showProgress,
     );
   }
 }
@@ -288,16 +320,27 @@ final transportSelectionProvider =
     );
 
 /// Drives `/api/v1/route/plan` for the selected origin/destination.
+///
+/// A new search cancels the previous request and invalidates its generation so
+/// a slow earlier response can never overwrite a newer result.
 class RoutingNotifier extends Notifier<RoutingResult> {
+  int _generation = 0;
+  CancelToken? _cancelToken;
+  Timer? _progressTimer;
+
   @override
-  RoutingResult build() => const RoutingResult();
+  RoutingResult build() {
+    ref.onDispose(() {
+      _progressTimer?.cancel();
+      _cancelToken?.cancel('disposed');
+    });
+    return const RoutingResult();
+  }
 
   /// Requests a route for the current selection.
   ///
-  /// Returns false when the selection is incomplete or the request failed.
-  ///
-  /// The user's transport selection is sent as `modes_include`, applied inside
-  /// the backend search so a deselected mode cannot appear in any leg.
+  /// Returns false when the selection is incomplete, the request failed, or a
+  /// newer request superseded this one.
   Future<bool> routeCurrentSelection() async {
     final selection = ref.read(routeSelectionProvider);
     final origin = selection.origin;
@@ -310,7 +353,18 @@ class RoutingNotifier extends Notifier<RoutingResult> {
         .where((value) => value.isNotEmpty)
         .toList(growable: false);
 
-    state = const RoutingResult(isLoading: true);
+    final generation = ++_generation;
+    _cancelToken?.cancel('superseded by a new search');
+    _progressTimer?.cancel();
+    final token = CancelToken();
+    _cancelToken = token;
+    state = const RoutingResult(status: RoutingStatus.loading, isLoading: true);
+    _progressTimer = Timer(const Duration(seconds: 3), () {
+      if (generation == _generation) {
+        state = state.copyWith(showProgress: true);
+      }
+    });
+
     try {
       final response = await ref
           .read(routingRepositoryProvider)
@@ -320,16 +374,24 @@ class RoutingNotifier extends Notifier<RoutingResult> {
             endLat: destination.lat,
             endLon: destination.lon,
             include: include,
+            cancelToken: token,
           );
+      if (generation != _generation || token.isCancelled) return false;
 
       if (response.hasError) {
-        state = RoutingResult(errorMessage: response.error);
+        state = const RoutingResult(
+          status: RoutingStatus.invalid,
+          errorMessage: 'route_error_invalid',
+        );
         return false;
       }
 
       final itinerary = response.primary;
       if (itinerary == null || itinerary.legs.isEmpty) {
-        state = const RoutingResult(errorMessage: 'no_route');
+        state = const RoutingResult(
+          status: RoutingStatus.empty,
+          errorMessage: 'no_route',
+        );
         return false;
       }
 
@@ -342,26 +404,61 @@ class RoutingNotifier extends Notifier<RoutingResult> {
           itinerary.durationMin <= 0 ||
           (points.length > 1 && points.every((p) => p == points.first));
       if (isDegenerate) {
-        state = const RoutingResult(errorMessage: 'no_route');
+        state = const RoutingResult(
+          status: RoutingStatus.empty,
+          errorMessage: 'no_route',
+        );
         return false;
       }
 
-      state = RoutingResult(itinerary: itinerary);
+      state = RoutingResult(status: RoutingStatus.ready, itinerary: itinerary);
       return true;
-    } on RouteTooCloseException {
-      state = const RoutingResult(errorMessage: 'too_close');
-      return false;
     } on Object catch (e) {
-      state = RoutingResult(errorMessage: _message(e));
+      if (generation != _generation || token.isCancelled) return false;
+      state = RoutingResult(status: _statusFor(e), errorMessage: _keyFor(e));
       return false;
+    } finally {
+      _progressTimer?.cancel();
+      _progressTimer = null;
+      if (identical(_cancelToken, token)) _cancelToken = null;
     }
   }
 
-  void clear() => state = const RoutingResult();
+  void clear() {
+    _generation++;
+    _progressTimer?.cancel();
+    _progressTimer = null;
+    _cancelToken?.cancel('cleared');
+    _cancelToken = null;
+    state = const RoutingResult();
+  }
 
-  static String _message(Object error) {
-    if (error is ApiException) return error.message;
-    return error.toString();
+  static RoutingStatus _statusFor(Object error) {
+    if (error is RouteTooCloseException) return RoutingStatus.tooClose;
+    if (error is ApiException) {
+      return switch (error.kind) {
+        ApiErrorKind.timeout => RoutingStatus.timeout,
+        ApiErrorKind.offline => RoutingStatus.offline,
+        ApiErrorKind.invalid => RoutingStatus.invalid,
+        ApiErrorKind.server || ApiErrorKind.unknown => RoutingStatus.error,
+      };
+    }
+    return RoutingStatus.error;
+  }
+
+  /// Only localization keys are stored in state; raw error text is never shown.
+  static String _keyFor(Object error) {
+    if (error is RouteTooCloseException) return 'too_close';
+    if (error is ApiException) {
+      return switch (error.kind) {
+        ApiErrorKind.timeout => 'route_error_timeout',
+        ApiErrorKind.offline => 'route_error_offline',
+        ApiErrorKind.invalid => 'route_error_invalid',
+        ApiErrorKind.server => 'route_error_server',
+        ApiErrorKind.unknown => 'route_error_generic',
+      };
+    }
+    return 'route_error_generic';
   }
 }
 

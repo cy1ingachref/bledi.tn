@@ -230,11 +230,27 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
             ),
           if (result.isLoading)
-            const Positioned(
+            Positioned(
               top: 0,
               left: 0,
               right: 0,
-              child: LinearProgressIndicator(minHeight: 2),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const LinearProgressIndicator(minHeight: 2),
+                  if (result.showProgress)
+                    Container(
+                      width: double.infinity,
+                      color: Theme.of(context).colorScheme.surface,
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Text(
+                        'routing_progress'.tr(),
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
+                ],
+              ),
             ),
           if (result.hasItinerary)
             Positioned(

@@ -11,6 +11,16 @@ String fixture(String name) =>
 
 void main() {
   group('PlanResponse parsing (recorded /route/plan fixtures)', () {
+    test('missing geometry_complete defaults to false', () {
+      final response = PlanResponse.fromJson(
+        jsonDecodeMap(
+          '{"itineraries":[{"id":"x","duration_min":10,"legs":[]}]}',
+        ),
+      );
+      expect(response.primary, isNotNull);
+      expect(response.primary!.geometryComplete, isFalse);
+    });
+
     test('G01: complete metro route parses with geometry and first wait', () {
       final response = PlanResponse.fromJson(
         jsonDecodeMap(fixture('G01.json')),

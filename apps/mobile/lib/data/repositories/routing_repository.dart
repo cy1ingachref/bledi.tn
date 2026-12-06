@@ -1,5 +1,7 @@
 import 'dart:math';
 
+import 'package:dio/dio.dart';
+
 import '../datasources/api_client.dart';
 import '../models/health.dart';
 import '../models/plan.dart';
@@ -68,6 +70,7 @@ class RoutingDataSource {
     int? maxTransfers,
     double? maxWalkM,
     int maxItineraries = 3,
+    CancelToken? cancelToken,
   }) async {
     final query = <String, dynamic>{
       'start_lat': startLat,
@@ -83,9 +86,16 @@ class RoutingDataSource {
       'max_transfers': ?maxTransfers,
       'max_walk_m': ?maxWalkM,
     };
-    final data = await _client.getJson('/api/v1/route/plan', query: query);
+    final data = await _client.getJson(
+      '/api/v1/route/plan',
+      query: query,
+      cancelToken: cancelToken,
+    );
     if (data is! Map<String, dynamic>) {
-      throw const ApiException('Unexpected route plan response shape');
+      throw const ApiException(
+        'Unexpected route plan response shape',
+        kind: ApiErrorKind.invalid,
+      );
     }
     return PlanResponse.fromJson(data);
   }
@@ -113,6 +123,7 @@ class RoutingRepository {
     int? maxTransfers,
     double? maxWalkM,
     int maxItineraries = 3,
+    CancelToken? cancelToken,
   }) async {
     if (routeDistanceMetres(startLat, startLon, endLat, endLon) <=
         kTooCloseMetres) {
@@ -129,6 +140,7 @@ class RoutingRepository {
       maxTransfers: maxTransfers,
       maxWalkM: maxWalkM,
       maxItineraries: maxItineraries,
+      cancelToken: cancelToken,
     );
   }
 }
