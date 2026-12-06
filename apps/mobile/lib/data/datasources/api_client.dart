@@ -6,7 +6,7 @@ import '../../core/constants.dart';
 
 /// Machine-readable failure category. The UI maps these to localized strings;
 /// raw exception text is never shown.
-enum ApiErrorKind { timeout, offline, server, invalid, unknown }
+enum ApiErrorKind { timeout, offline, server, invalid, unknown, rateLimited }
 
 /// Thrown for any failed API interaction.
 ///
@@ -18,11 +18,15 @@ class ApiException implements Exception {
     this.statusCode,
     this.source,
     this.kind = ApiErrorKind.unknown,
+    this.retryAfterSeconds = 0,
   });
 
   final String message;
   final int? statusCode;
   final ApiErrorKind kind;
+
+  /// Parsed `Retry-After` (seconds, capped at 60) for HTTP 429 only.
+  final int retryAfterSeconds;
 
   /// The backend's `source` discriminator (e.g. `local-router`), when present.
   final String? source;
@@ -81,9 +85,28 @@ class ApiClient {
     }
   }
 
+  /// HTTP-date Retry-After values are not parsed; only integer seconds are,
+  /// clamped to [0, 60]. Missing/invalid headers mean no delay.
+  static int _retryAfterSeconds(DioException e) {
+    final values = e.response?.headers['retry-after'];
+    if (values == null || values.isEmpty) return 0;
+    return (int.tryParse(values.first.trim()) ?? 0).clamp(0, 60);
+  }
+
   ApiException _mapError(DioException e) {
     final status = e.response?.statusCode;
     final data = e.response?.data;
+
+    // Only 429 is special-cased; all other 4xx responses keep their existing
+    // mapping below.
+    if (status == 429) {
+      return ApiException(
+        'transport=${e.type} status=429',
+        statusCode: status,
+        kind: ApiErrorKind.rateLimited,
+        retryAfterSeconds: _retryAfterSeconds(e),
+      );
+    }
 
     // The backend returns 200 with {"error": "..."} for routing failures, and
     // a JSON {"detail": "..."} body for HTTPException cases.

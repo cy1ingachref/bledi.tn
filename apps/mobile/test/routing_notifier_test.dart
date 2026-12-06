@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:bledi_app/core/constants.dart';
@@ -51,6 +52,13 @@ PlanItinerary _itinerary(String id) {
     File('test/fixtures/route-plan/G01.json').readAsStringSync(),
   ) as Map<String, dynamic>;
   return PlanResponse.fromJson(json).primary!.copyWith(id: id);
+}
+
+PlanResponse _responseFromFixture(String name) {
+  final json = jsonDecode(
+    File('test/fixtures/route-plan/$name').readAsStringSync(),
+  ) as Map<String, dynamic>;
+  return PlanResponse.fromJson(json);
 }
 
 ProviderContainer _containerWith(_FakeRoutingRepository repo) {
@@ -106,6 +114,91 @@ void main() {
       expect(container.read(routingProvider).showProgress, isFalse);
     },
   );
+
+  test(
+    'an older request completing later does not kill the newer timer',
+    () async {
+      final repo = _FakeRoutingRepository();
+      final container = _containerWith(repo);
+      addTearDown(container.dispose);
+      final notifier = container.read(routingProvider.notifier);
+
+      final older = notifier.routeCurrentSelection();
+      final newer = notifier.routeCurrentSelection();
+      repo.complete(0, PlanResponse(itineraries: [_itinerary('older')]));
+      expect(await older, isFalse);
+
+      await Future<void>.delayed(const Duration(milliseconds: 3100));
+      final state = container.read(routingProvider);
+      expect(state.isLoading, isTrue);
+      expect(state.showProgress, isTrue);
+
+      repo.complete(1, PlanResponse(itineraries: [_itinerary('newer')]));
+      expect(await newer, isTrue);
+    },
+  );
+
+  test('a geometry-gapped itinerary reaches ready, not empty', () async {
+    final repo = _FakeRoutingRepository();
+    final container = _containerWith(repo);
+    addTearDown(container.dispose);
+    final notifier = container.read(routingProvider.notifier);
+
+    final pending = notifier.routeCurrentSelection();
+    repo.complete(0, _responseFromFixture('R05.json'));
+    expect(await pending, isTrue);
+    final state = container.read(routingProvider);
+    expect(state.status, RoutingStatus.ready);
+    expect(state.itinerary, isNotNull);
+    expect(state.itinerary!.geometryComplete, isFalse);
+    expect(state.itinerary!.hasAnyGeometry, isFalse);
+    expect(state.itinerary!.drawableLegs, isEmpty);
+  });
+
+  test('degenerate routes reach empty/no_route', () async {
+    final base = _itinerary('zero').copyWith(durationMin: 0);
+    final flatLeg = PlanLeg(
+      type: 'walk',
+      from: const LatLng(36.8, 10.18),
+      to: const LatLng(36.8, 10.18),
+      geometry: const [LatLng(36.8, 10.18), LatLng(36.8, 10.18)],
+      durationMin: 5,
+    );
+    final flat = _itinerary('flat').copyWith(legs: [flatLeg]);
+
+    for (final itinerary in [base, flat]) {
+      final repo = _FakeRoutingRepository();
+      final container = _containerWith(repo);
+      final notifier = container.read(routingProvider.notifier);
+      final pending = notifier.routeCurrentSelection();
+      repo.complete(0, PlanResponse(itineraries: [itinerary]));
+      expect(await pending, isFalse);
+      final state = container.read(routingProvider);
+      expect(state.status, RoutingStatus.empty);
+      expect(state.errorMessage, 'no_route');
+      container.dispose();
+    }
+  });
+
+  test('HTTP 429 state carries Retry-After and a localized key', () async {
+    for (final seconds in [0, 5]) {
+      final repo = _FakeRoutingRepository()
+        ..failure = ApiException(
+          'raw English rate limit',
+          kind: ApiErrorKind.rateLimited,
+          retryAfterSeconds: seconds,
+        );
+      final container = _containerWith(repo);
+      final notifier = container.read(routingProvider.notifier);
+      expect(await notifier.routeCurrentSelection(), isFalse);
+      final state = container.read(routingProvider);
+      expect(state.status, RoutingStatus.rateLimited);
+      expect(state.errorMessage, 'route_error_rate_limited');
+      expect(state.retryAfterSeconds, seconds);
+      expect(state.canRetry, isTrue);
+      container.dispose();
+    }
+  });
 
   test(
     'transport and parse failures map to distinct localized state keys',
