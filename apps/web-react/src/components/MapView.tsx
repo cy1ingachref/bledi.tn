@@ -26,6 +26,13 @@ const STYLE = "https://styles.maptoolkit.org/dark.json";
 const SOURCES = ["ctx", "track", "stops", "route", "walks", "route-stops"];
 const EMPTY = { type: "FeatureCollection" as const, features: [] };
 
+// Station dots are hidden below zoom 13: at city-wide zoom they overlap the
+// route line and obscure it; from zoom 13 (neighbourhood scale) they appear.
+const STATION_DOT_MIN_ZOOM = 13;
+// Route/track widths grow with zoom so a line stays legible at both scales.
+const widthByZoom = (at10: number, at16: number) =>
+  ["interpolate", ["linear"], ["zoom"], 10, at10, 16, at16] as unknown as number;
+
 type LL = [number, number];
 const xy = ([lat, lon]: LL): [number, number] => [lon, lat];
 const ok = ([lat, lon]: LL) => Number.isFinite(lat) && Number.isFinite(lon);
@@ -157,23 +164,26 @@ export default function MapView({ from, to, route, isMobile, sidebarWidth, sheet
       SOURCES.forEach((id) => m.addSource(id, { type: "geojson", data: EMPTY as never }));
 
       addLine(m, "ctx-line", "ctx", {
-        "line-color": "#8fc4d8", "line-width": 2, "line-opacity": 0.35, "line-dasharray": [2, 3],
+        "line-color": "#8fc4d8", "line-width": widthByZoom(1, 3), "line-opacity": 0.35, "line-dasharray": [2, 3],
       });
-      addLine(m, "track-casing", "track", { "line-color": "#fff", "line-width": 9, "line-opacity": 0.85 });
-      addLine(m, "track-core", "track", { "line-color": "#38bdf8", "line-width": 5 });
-      addLine(m, "route-casing", "route", { "line-color": "#fff", "line-width": 10, "line-opacity": 0.9 });
+      addLine(m, "track-casing", "track", { "line-color": "#fff", "line-width": widthByZoom(6, 14), "line-opacity": 0.85 });
+      addLine(m, "track-core", "track", { "line-color": "#38bdf8", "line-width": widthByZoom(3, 9) });
+      addLine(m, "route-casing", "route", { "line-color": "#fff", "line-width": widthByZoom(6, 16), "line-opacity": 0.9 });
       addLine(m, "route-core", "route", {
-        "line-color": ["coalesce", ["get", "color"], "#1f6f8b"], "line-width": 6,
+        "line-color": ["coalesce", ["get", "color"], "#1f6f8b"], "line-width": widthByZoom(3, 11),
       });
       addLine(m, "route-flow", "route", {
-        "line-color": "#fff", "line-width": 2, "line-opacity": 0.75, "line-dasharray": [0.1, 3],
+        "line-color": "#fff", "line-width": widthByZoom(1, 3), "line-opacity": 0.75, "line-dasharray": [0.1, 3],
       });
       addLine(m, "walk-line", "walks", {
-        "line-color": "#cbd5e1", "line-width": 4, "line-dasharray": [1, 2],
+        "line-color": "#cbd5e1", "line-width": widthByZoom(2, 7), "line-dasharray": [1, 2],
       });
 
       m.addLayer({
         id: "stops-dots", type: "circle", source: "stops",
+        layout: {
+          visibility: ["case", [">=", ["zoom"], STATION_DOT_MIN_ZOOM], "visible", "none"],
+        },
         paint: {
           "circle-radius": ["case", ["get", "main"], 7, 5],
           "circle-color": "#38bdf8", "circle-stroke-color": "#0b1220", "circle-stroke-width": 2.5,
@@ -181,6 +191,9 @@ export default function MapView({ from, to, route, isMobile, sidebarWidth, sheet
       } as never);
       m.addLayer({
         id: "route-stops-dots", type: "circle", source: "route-stops",
+        layout: {
+          visibility: ["case", [">=", ["zoom"], STATION_DOT_MIN_ZOOM], "visible", "none"],
+        },
         paint: {
           "circle-radius": 4, "circle-color": "#fff",
           "circle-stroke-color": ["coalesce", ["get", "color"], "#1f6f8b"], "circle-stroke-width": 2.5,

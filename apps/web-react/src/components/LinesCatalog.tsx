@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { fmt, T, type Lang } from "../i18n";
+import { formatStops } from "../labels";
 import {
   fetchLine,
   fetchLines,
@@ -184,7 +185,7 @@ export default function LinesCatalog({ lang, onPickLine, onClose }: Props) {
                   </span>
                   <span className="block text-[11px] text-slate-500">
                     {t[l.mode as keyof typeof t] ?? l.mode} ·{" "}
-                    {l.stops_count === 0 ? t.noStops : `${l.stops_count} ${t.stopsWord}`}
+                    {l.stops_count === 0 ? t.noStops : formatStops(l.stops_count, lang)}
                   </span>
                 </span>
                 {l.stops_count === 0 && (
@@ -224,7 +225,7 @@ export default function LinesCatalog({ lang, onPickLine, onClose }: Props) {
                       {open.long_name || open.short_name || open.id}
                     </div>
                     <div className="text-[11px] text-slate-500">
-                      {t[open.mode as keyof typeof t] ?? open.mode} · {open.stops_count} {t.stopsWord}
+                      {t[open.mode as keyof typeof t] ?? open.mode} · {formatStops(open.stops_count, lang)}
                     </div>
                   </div>
                 </div>

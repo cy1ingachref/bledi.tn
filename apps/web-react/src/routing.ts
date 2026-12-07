@@ -27,6 +27,7 @@ export interface RouteOption {
   legKinds: ModeKey[];      // one per ride leg
   legGeometries: LatLng[][];// one array per leg with real geometry
   minutes: number;
+  transfers: number;
   depart: Date | null;
   arrive: Date | null;
   waitMin: number | null;
@@ -279,6 +280,7 @@ function toRouteOption(to: Place, it: any, idx: number, now?: Date): RouteOption
     legKinds,
     legGeometries,
     minutes,
+    transfers: Number.isFinite(Number(it.transfers)) ? Math.max(0, Math.round(Number(it.transfers))) : 0,
     depart,
     arrive,
     waitMin,
