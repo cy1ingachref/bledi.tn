@@ -6,8 +6,15 @@ import PlaceInput from "./components/PlaceInput";
 import WelcomeBoard from "./components/WelcomeBoard";
 import { fetchLine, type LineDetail } from "./catalog";
 import { byId, type Place } from "./data";
-import { T, fmt, type Lang } from "./i18n";
-import { cardLabel, formatDuration } from "./labels";
+import { T, type Lang } from "./i18n";
+import {
+  cardLabel,
+  displayName,
+  formatDuration,
+  formatFare,
+  formatStops,
+  stepText,
+} from "./labels";
 import { hhmm, planRoutes, statusMessage, type Mode, type RouteOption, type Step } from "./routing";
 import { sheetHeight, useViewport } from "./viewport";
 
@@ -190,20 +197,7 @@ export default function App() {
     setTo(from);
   };
 
-  const name = (x: Step["target"]) => x[lang];
-
-  const stepText = (s: Step) => {
-    switch (s.kind) {
-      case "walk": return fmt(t.walkTo, { x: name(s.target) });
-      case "metro": return fmt(t.take, { l: t.modeTgm, x: name(s.target) });
-      case "bus": return fmt(t.takeBus, { l: s.line ?? t.modeBus, x: name(s.target) });
-      case "train": return fmt(t.takeTrain, { l: s.line ?? t.modeTrain, x: name(s.target) });
-      case "louaj": return fmt(t.takeLouage, { l: s.line ?? t.modeLouage, x: name(s.target) });
-      case "taxi": return fmt(t.taxi, { x: name(s.target) });
-      case "exit": return fmt(t.exit, { x: name(s.target) });
-    }
-    return "";
-  };
+  const name = (x: Step["target"]) => displayName(x[lang]);
 
   const sheetH = sheetHeight(isMobile, sheetOpen, viewportHeight);
 
@@ -235,8 +229,10 @@ export default function App() {
                 className={`h-8 min-w-9 rounded-lg px-2 text-sm font-semibold transition ${
                   lang === l ? "bg-slate-900 text-white shadow dark:bg-white dark:text-slate-900" : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
                 }`}
+                dir="ltr"
+                aria-label={l === "ar" ? "ع" : l.toUpperCase()}
               >
-                {l === "ar" ? "ع" : l.toUpperCase()}
+                {l === "ar" ? "AR" : l.toUpperCase()}
               </button>
             ))}
           </div>
@@ -296,7 +292,7 @@ export default function App() {
           <WelcomeBoard lang={lang} title={t.welcomeTitle} hint={t.welcomeHint} />
         ) : (
           <>
-            <LedBoard route={route} lang={lang} now={now} />
+            <LedBoard route={route} lang={lang} />
 
             {/* Honest planning state: no invented routes on error/empty */}
             {(planState === "loading" || planState === "progress") && (
@@ -361,7 +357,7 @@ export default function App() {
                         ≈ {r.arrive ? hhmm(r.arrive) : "—"} · {t.ifLeaveNow}
                       </div>
                       <div className="mt-1 text-xs font-semibold text-slate-700 dark:text-slate-300">
-                        {r.price == null ? "Tarif non fourni" : `${r.price.toFixed(r.price < 1 ? 3 : 1)} ${t.dt} (est.)`}
+                        {formatFare(r.price, lang)}
                       </div>
                       {(r.id === fastest || r.id === cheapest) && (
                         <div className="absolute -top-2 end-2 rounded-full bg-slate-900 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white dark:bg-white dark:text-slate-900">
@@ -407,12 +403,12 @@ export default function App() {
                           <Icon name={s.kind === "walk" ? "walk" : s.kind === "exit" ? "flag" : modeIcon(s.kind as Mode)} className="h-3.5 w-3.5" />
                         </span>
                         <div className="min-w-0 flex-1 pt-0.5">
-                          <div className="text-[15px] font-medium leading-snug text-slate-800 dark:text-slate-100">{stepText(s)}</div>
+                          <div className="text-[15px] font-medium leading-snug text-slate-800 dark:text-slate-100">{stepText(s, lang)}</div>
                           {ride && s.from && (
                             <div className="mt-0.5 truncate text-[11px] text-slate-400" dir="ltr">{s.from} → {name(s.target)}</div>
                           )}
                           {s.stops && (
-                            <div className="mt-0.5 text-xs text-slate-500">{fmt(t.stops, { n: s.stops })}</div>
+                            <div className="mt-0.5 text-xs text-slate-500">{formatStops(s.stops, lang)}</div>
                           )}
                         </div>
                         <span className="shrink-0 pt-1 text-xs font-medium tabular-nums text-slate-500">
@@ -462,9 +458,11 @@ export default function App() {
       <MapView from={from} to={to} route={route} isMobile={isMobile} sidebarWidth={SIDEBAR_W} sheetHeight={sheetH} dark={dark} line={lineDetail} />
       {/* Map controls */}
       <div className="absolute end-4 top-4 z-[500] flex flex-col items-end gap-2">
-        <div className="hidden rounded-xl bg-slate-900/85 px-3 py-1.5 text-xs font-semibold text-white shadow-lg backdrop-blur sm:block">
-          {t.preview} · bledi.tn
-        </div>
+        {import.meta.env.VITE_SHOW_DESIGN_BADGE === "true" && (
+          <div className="hidden rounded-xl bg-slate-900/85 px-3 py-1.5 text-xs font-semibold text-white shadow-lg backdrop-blur sm:block">
+            {t.preview} · bledi.tn
+          </div>
+        )}
         <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-800">
           <button onClick={() => zoom(1)} className="grid h-10 w-10 place-items-center text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-700" aria-label="Zoom in">
             <Icon name="plus" />

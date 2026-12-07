@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PLACES, clearStationCache, loadStations, type Place } from "../data";
 import { T, type Lang } from "../i18n";
+import { displayName } from "../labels";
 
 const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 const dedupe = (rows: Place[]) => Array.from(new Map(rows.map((p) => [p.id, p])).values());
@@ -195,7 +196,7 @@ export default function PlaceInput({ value, onChange, lang, dot, label, rounded,
                           {p.kind === "station" ? MODE_BADGE[p.mode ?? ""] ?? "TGM" : "●"}
                         </span>
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-medium text-slate-800 dark:text-slate-100">{p[lang]}</span>
+                          <span className="block truncate text-sm font-medium text-slate-800 dark:text-slate-100">{displayName(p[lang])}</span>
                           <span className="block truncate text-xs text-slate-400" dir={lang === "ar" ? "ltr" : "rtl"}>
                             {lang === "ar" ? p.fr : p.ar}
                           </span>

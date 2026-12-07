@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import type { RouteOption } from "../routing";
 import { hhmm, waitText } from "../routing";
-import { T, type Lang } from "../i18n";
-import { modeWord, formatDuration } from "../labels";
+import { type Lang } from "../i18n";
+import { displayName, modeWord, formatDuration } from "../labels";
 
-export default function LedBoard({ route, lang, now }: { route?: RouteOption; lang: Lang; now: Date }) {
+export default function LedBoard({ route, lang }: { route?: RouteOption; lang: Lang }) {
   const [showAr, setShowAr] = useState(false);
   useEffect(() => {
     const id = setInterval(() => setShowAr((v) => !v), 3500);
@@ -24,22 +24,22 @@ export default function LedBoard({ route, lang, now }: { route?: RouteOption; la
   return (
     <div className="led-board led-scan relative overflow-hidden rounded-2xl px-4 py-3.5" dir="ltr">
       <div className="flex items-center gap-4">
-        <div className={`${badgeBg} grid h-11 min-w-16 place-items-center rounded-lg px-3 text-lg font-bold tracking-wide text-white shadow-inner`}>
+        <div className={`${badgeBg} grid h-11 min-w-16 shrink-0 place-items-center rounded-lg px-3 text-lg font-bold tracking-wide text-white shadow-inner`}>
           {modeWord(route.id, lang, route.primaryMode)}
         </div>
         <div className="min-w-0 flex-1">
           <div key={route.headsign.id + (showAr ? "ar" : "fr")} className="led-in">
             {showAr ? (
-              <div className="led-ar truncate text-right text-2xl leading-tight" dir="rtl">{route.headsign.ar}</div>
+              <div className="led-ar truncate text-right text-2xl leading-tight" dir="rtl">{displayName(route.headsign.ar)}</div>
             ) : (
-              <div className="led truncate text-2xl leading-tight">{lang === "en" ? route.headsign.en : route.headsign.fr}</div>
+              <div className="led truncate text-2xl leading-tight">{displayName(lang === "en" ? route.headsign.en : route.headsign.fr)}</div>
             )}
           </div>
-          <div className="led mt-1 text-xs opacity-70">
-            ≈ {route.arrive ? hhmm(route.arrive) : "—"} · {T[lang].ifLeaveNow} <span className="blink">·</span> {hhmm(now)}
+          <div className="led mt-1 truncate whitespace-nowrap text-xs opacity-70" data-testid="eta">
+            ≈ {route.arrive ? hhmm(route.arrive) : "—"}
           </div>
         </div>
-        <div className="text-right">
+        <div className="shrink-0 text-right">
           {/* The big number is the journey duration; wait time is secondary. */}
           <div className="led text-2xl leading-none tabular-nums">{formatDuration(route.minutes, lang)}</div>
           {wait && (
