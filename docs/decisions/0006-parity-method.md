@@ -187,11 +187,13 @@ edited.
   (`legacy`) in the same change; never compare across geometry modes — 0004:108–117
   notes degraded-vs-live is not a parity gate (26 identical / 2 accepted / 65
   regressions, mostly list length) **[doc]**.
-- **Stale-golden detection (PROPOSE, do not implement):** a CI check that (a)
-  compares each corpus manifest `commit_sha`/`data_profile`/`geometry` to the
-  current source commit and expected geometry, and (b) replays the corpus against
-  the current build and flags any pair whose decoded response now differs **without
-  a ledger entry** (i.e. would be a new regression = stale golden). Not implemented.
+- **Stale-golden detection:** (a) manifest `commit_sha`/`data_profile`/`geometry`
+  vs the current commit/geometry — **phase 2, not implemented**; (b) replay the corpus
+  against the current build and flag any pair whose decoded response now differs
+  **without** a ledger entry (i.e. would be a new regression = stale golden) —
+  **implemented in phase 1** via `scripts/stale_golden_check.py` (both builds, decoded
+  diff, ledger coverage, non-zero only for uncovered diffs, `--report-only` flag).
+  Manifest/commit stale detection and the CI wiring remain phase 2.
 - **Louage_ id contract change (corpus-visible):** the #186 change (bare ids →
   `louage_<id>`) changes node ids in responses (louage stand ids in itineraries),
   so any corpus containing louage stand ids is corpus-visible and must be
@@ -309,4 +311,47 @@ no corpus file changed. Builds named for any replay are the two manifests above
 
 ---
 
-*Status: proposed (design only). Owner approval pending. Not implemented.*
+## 9. Phase 1 implementation (this change)
+
+Implemented (docs + scripts + one ledger entry; no corpus/CI/routing edits):
+
+- Ledger: `tests/parity/ledger.jsonl` (JSONL canonical, one entry for G14/G15 after
+  #186, covering both the `degraded` and `live` golden corpora) + generated
+  `docs/parity-ledger.md` (JSONL canonical; `scripts/parity_ledger.py render` writes
+  the view). The entry's `after` values are MEASURED by replaying G14/G15 with the
+  current Python router in both builds. Note: live G15 itin[2] is now a 2-leg walk
+  (3585 m + 2840 m), not 235 m to Place Barcelone Sud — the corrected 235 m option
+  is at itin[1] (deviation reported to the owner).
+- Validator `scripts/parity_ledger.py validate` (and `render`): schema (required
+  fields, no unknown fields), duplicate ids, expired review dates, corpus file paths
+  that do not exist, and that the markdown view is up to date with the JSONL. Exit
+  non-zero on failure with a clear message.
+- Stale-golden check `scripts/stale_golden_check.py`: replays a corpus group (default
+  golden) against the current Python router in both builds (degraded: road missing;
+  live: road loaded), decodes the stored corpus (not gzip bytes), and prints per pair
+  identical / differs (with changed fields) / covered by a ledger entry. Exit non-zero
+  only for diffs NOT covered by the ledger; `--report-only` forces exit 0. Never writes
+  to `tests/parity` or any tracked file. Measured runtime: degraded ~26 s, live ~302 s
+  (loads the 152 MB road graph; within the ADR <10 min/corpus budget). Both
+  `road_graph.npz` and `rail_graph.npz` are real data in this checkout (LFS-tracked but
+  pulled, not pointers), so both builds replay.
+- Results (golden group, 54 pairs per build): degraded 50 identical / 2 covered (G14,
+  G15) / 2 not-covered (R03, R16); live 49 identical / 2 covered (G14, G15) / 3
+  not-covered (R03, R08, R16). The not-covered entries are corpus descriptor
+  artifacts (recorded body is `_fingerprint`/`bytes`/`sha256`/`shape`, not the
+  route/plan response), not code regressions — they need re-recording (owner,
+  regeneration policy B1) or a ledger entry, phase 2 (no corpus edits here). The
+  plain check exits 1 solely for those; `--report-only` exits 0.
+- Tests: `services/transit/tests/test_parity_ledger.py` (16 tests: decode/diff/coverage
+  on small fixtures; validator schema/duplicate/expiry/missing-file/markdown-stale).
+  Full suite 342 passed (326 baseline + 16). `lint-imports` KEPT; `check_doc_links.py`
+  and `check_no_local_paths.py` OK.
+
+Phase 2 remaining (not here): the CI job gated by `BLEDI_REQUIRE_PARITY=1` (ADR §5),
+manifest/commit stale detection, regeneration execution (B1), and the C3 blocking promotion.
+
+---
+
+*Status: phase 1 implemented (ledger + validator + stale-golden check); phase 2 (CI job,
+manifest stale detection, regeneration, C3 promotion) pending. Owner approval: Ashe,
+2026-12-09 (G14/G15 ledger entry).*
