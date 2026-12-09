@@ -42,6 +42,7 @@ results and QA runs are under [reports/](reports/).
 - [fix_report.md](reports/fix_report.md) — tunables/fares, shared IDs and re-verification.
 - [frontend-long-distance-qa.md](reports/frontend-long-distance-qa.md) — browser QA for long-distance trips.
 - [geofabrik-vs-overpass-source.md](reports/geofabrik-vs-overpass-source.md) — read-only PBF vs Overpass area/bbox comparison.
+- [golden-no-itinerary.md](reports/golden-no-itinerary.md) — evidence-only investigation of golden pairs with no itinerary.
 - [mobile-contract-audit.md](reports/mobile-contract-audit.md) — mobile app routing-contract audit.
 - [open-data-coverage.md](reports/open-data-coverage.md) — coverage of open data sources.
 - [open-stations-assessment.md](reports/open-stations-assessment.md) — read-only lead-file, licence and matcher assessment.
