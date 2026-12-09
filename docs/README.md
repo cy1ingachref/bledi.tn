@@ -35,6 +35,7 @@ results and QA runs are under [reports/](reports/).
 - [0003-official-timetables.md](decisions/0003-official-timetables.md) — official Transtu timetables.
 - [0004-rust-migration.md](decisions/0004-rust-migration.md) — migration and launch readiness.
 - [0005-lfs-ci.md](decisions/0005-lfs-ci.md) — Git LFS in CI: implemented trimming and open proposals.
+- [0006-parity-method.md](decisions/0006-parity-method.md) — parity method (design only): comparison levels, accepted-diff ledger, regeneration policy, CI design.
 
 ## Reports
 
