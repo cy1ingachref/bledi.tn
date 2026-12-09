@@ -28,6 +28,7 @@ from bledi_transit.adapters.seed_files import SeedFileNetwork
 from bledi_transit.application.catalog import Catalog
 from bledi_transit.application.network import Network
 from bledi_transit.application.routing.router import Router
+from bledi_transit.application.routing.graph import louage_node_collisions, louage_seed_id_collisions
 
 REPO_DATA_DIR = Path(__file__).resolve().parents[4] / "data"
 log = logging.getLogger("bledi.routing")
@@ -77,7 +78,7 @@ def build_router(
     paths: GraphPathGeometry | None = None,
     **options: Any,
 ) -> Router:
-    return Router(
+    router = Router(
         network.station_by_id,
         network.lines,
         segments=network.segments,
@@ -87,6 +88,18 @@ def build_router(
         louage_stations=network.louage_stations,
         **options,
     )
+    # Task 2e loader guard: a louage node must never equal a station id.
+    _eff = louage_node_collisions(router.louage_stations, router.stations)
+    if _eff:
+        log.error("louage node id collides with a station id (routing collision): %s", _eff)
+    _raw = louage_seed_id_collisions(router.louage_stations, router.stations)
+    if _raw:
+        log.warning(
+            "louage seed ids duplicate station ids (data not renamed; routing "
+            "uses namespaced louage_* node ids): %s",
+            _raw,
+        )
+    return router
 
 
 def _preload_foot_overlay(paths: GraphPathGeometry) -> bool:
