@@ -203,17 +203,15 @@ class ObjectiveTests(unittest.TestCase):
     def test_itineraries_are_distinct(self):
         # Tunis->Ben Arous: 4 distinct itineraries (bus, train+bus, train, etc.)
         plan = self.router.route_plan(36.8065, 10.1815, 36.7531, 10.2219, max_itineraries=8)
-        sigs = [
-            # Mirror planner._itinerary_signature: a taxi/walk itinerary has
-            # no ride steps, so ride-only sigs collide (both ()). Include
-            # non-ride vehicle steps (e.g. a gap taxi hop) and walk.
-            tuple(
-                (s.get("type"), s.get("mode"), s.get("line"))
-                for s in it["legs"]
-                if s.get("type") in ("ride", "taxi")
-            ) or (("walk",),)
-            for it in plan["itineraries"]
-        ]
+        # Use the planner's own distinctness key: ride (mode, line, from_id,
+        # to_id) per hop plus walk access/egress anchors. The previous inline
+        # stand-in collapsed every walk-only itinerary to one signature, which
+        # falsely flagged two distinct walk-only variants (different access
+        # stations) as duplicates -- exposed by the Task 2e id fix surfacing
+        # the second variant. True duplicates still share this key and fail.
+        from bledi_transit.application.routing.planner import _itinerary_signature
+
+        sigs = [_itinerary_signature({"steps": it["legs"]}) for it in plan["itineraries"]]
         self.assertEqual(len(sigs), len(set(sigs)), "duplicate itineraries returned")
 
     def test_fastest_is_ordered_by_duration(self):

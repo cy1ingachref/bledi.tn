@@ -26,6 +26,7 @@ from bledi_transit.application.routing.graph import (
     add_louage_taxi_transfers,
     add_walk_edges,
     line_edge,
+    louage_node_id,
 )
 from bledi_transit.application.routing.itinerary import expand_path
 from bledi_transit.application.routing.legs import NoPathGeometry, road_geometry_for
@@ -470,7 +471,7 @@ class Router:
                 if d <= max_m:
                     out.append(
                         {
-                            "id": s.get("id"),
+                            "id": louage_node_id(s.get("id") or ""),
                             "name": s.get("name_fr") or s.get("name_en") or s.get("id"),
                             "lat": slat,
                             "lon": slon,

@@ -165,6 +165,61 @@ def _normalise_name(name: str) -> str:
     return " ".join((name or "").strip().lower().split())
 
 
+def louage_node_id(raw_id: str) -> str:
+    """Node id for a louage seed station, namespaced so it can never equal a
+    station id.
+
+    Task 2e: louage seed ids such as ``moncef_bey`` duplicated metro station ids.
+    Returning the bare id from _nearest_stations collapsed the Dijkstra start/end
+    into a degenerate 0-ride walk. The graph already uses this namespaced id
+    (see add_louage_taxi_transfers), so candidates must use it too -- one source
+    of truth via louage_node_id.
+    """
+    return f"louage_{raw_id}" if not raw_id.startswith("louage_") else raw_id
+
+
+def louage_node_collisions(
+    louage_stations: list[dict[str, Any]] | None,
+    stations: dict[str, dict[str, Any]],
+) -> list[str]:
+    """Louage NODE ids (after louage_node_id namespacing) that equal a station id.
+
+    Must be empty: a louage node and a station must never share an id. This is
+    the startup/loader guard's routing check; a non-empty result means a louage
+    node and a station were conflated.
+    """
+    station_ids = set(stations)
+    out: set[str] = set()
+    for ls in louage_stations or []:
+        raw = ls.get("id") or ""
+        if not raw:
+            continue
+        eff = louage_node_id(raw)
+        st = stations.get(eff)
+        if st is not None and st.get("source") != "louage":
+            out.add(eff)
+    return sorted(out)
+
+
+def louage_seed_id_collisions(
+    louage_stations: list[dict[str, Any]] | None,
+    stations: dict[str, dict[str, Any]],
+) -> list[str]:
+    """RAW louage seed ids that equal a station id (data-quality, not routing).
+
+    Raw seed ids are intentionally allowed to duplicate station ids because the
+    data is not renamed (Task 2e step 3); routing uses the namespaced node id
+    instead. Surfacing these as a warning prompts a future data cleanup.
+    """
+    station_ids = set(stations)
+    out: set[str] = set()
+    for ls in louage_stations or []:
+        raw = ls.get("id") or ""
+        if raw and raw in station_ids:
+            out.add(raw)
+    return sorted(out)
+
+
 def add_louage_taxi_transfers(
     adj: dict[str, list[Edge]],
     stations: dict[str, dict[str, Any]],
@@ -198,7 +253,7 @@ def add_louage_taxi_transfers(
         raw_id = ls.get("id") or ""
         if not raw_id:
             continue
-        sid = f"louage_{raw_id}" if not raw_id.startswith("louage_") else raw_id
+        sid = louage_node_id(raw_id)
         if sid in stations:
             continue  # already present from the main seed
         loc = ls.get("location") or {}
