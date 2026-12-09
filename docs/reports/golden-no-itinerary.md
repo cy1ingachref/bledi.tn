@@ -175,32 +175,55 @@ Nearest served metro/train station to each origin: **0 m** — Tunis Ville [trai
 Place Barcelone Sud/Nord [metro], Station Barcelone [bus] are all AT the origin.
 So a ~0–5 min walk reaches the metro trivially for these origins.
 
-**Why the metro is not used — data gap (the key finding):** the seed station
-`moncef_bey` declares `lines_served` = Ligne 4 (`metro_53_4`) in both directions
-(official Transtu, `route_type: 1`). BUT the `metro_53_4` line's `stations`
-list (21 stops, first `place_barcelone_nord`) does **not** include `moncef_bey`
-([measured] seed scan). The only lines whose stop lists include `moncef_bey` are
-bus `bus_800_19e` and bus/louage lines (`bus_704_11`, `bus_750_74`,
-`bus_772_104`, and four `louage_00X_tunis_moncef_*`). Hence the router serves
-moncef_bey by **bus 19E**, and a metro-only route returns nothing (Q1: 0
-itineraries; Q2: only the 107.6-min walk). This is a station-vs-line stop-list
-inconsistency, not a routing rule.
+**Why no metro option appears from Tunis Ville / Place Barcelone Sud — corrected
+diagnosis (the "data gap" was false):** `moncef_bey` **is** on `metro_53_4`
+(index 15 of 21: ... slimene_kehia, moncef_bey, aboubaker_errazi ...); the
+station-vs-line stop-list inconsistency does **not** exist — all four seed
+files (`.json`, `.tagged.json`, `.CLEANED.json`, `.CLEANED.corrected.json`)
+have 21 stops with `moncef_bey` at index 15. The graph is intact: per-stop
+metro_53_4 degree 1–2 with no missing coords, no duplicate ids, 30 departures.
+Metro routing **does** work from mid-line stops — `habib_thameur` (idx 1) →
+moncef_bey 53.6 min and `place_de_la_republique` (idx 2) → moncef_bey 52.4 min,
+live and degraded ([measured]).
+
+Tunis Ville / Place Barcelone Sud get no metro because those origins are **not
+on metro_53_4 at all**: `place_barcelone_sud` is served by `metro_50_1`/
+`metro_55_6` (0 metro_53_4 edges) and `tunis_ville` is a rail station (0 metro
+edges). Their nearest metro_53_4 stop is the `place_barcelone_nord` **terminus**
+(idx 0, degree 1). The terminus edge `place_barcelone_nord ↔ habib_thameur` on
+`metro_53_4` (and the parallel `metro_52_3`/`metro_54_5`) carries `wait_s = 420`
+(7 min — the boarding-wait cap; `expected_wait` is 1800 s but capped) vs
+`time_s = 166` (2.8 min ride), so the terminus metro hop costs ~586 s vs a
+~434 s walk — **walking wins the short hop**. `router.route(...,
+allowed_modes={"metro"})` therefore returns a walk (687 m/9.2 min for
+PBN→HT; ~8–9 km / 107–119 min for PBN→MON) or 0 itineraries (Tunis Ville
+LIVE) instead of the metro ([measured], LIVE and DEGRADED). An independent
+Dijkstra over `metro_53_4` confirms a valid ~29-min (1760 s) PBN→MON path
+exists, so for PBN as origin the router returning the 118-min walk is a
+fallback/selection outcome I could **not** fully reconcile to the router's
+internal Dijkstra cost (see "what could not be verified"); ruled out: data gap,
+duplicate ids, missing coords/gaps, headways, mode filtering, access caps.
 
 **Does the "~40 min walk to Station Barcelone as cheapest vs ~5 min to the
 metro" reproduce?**
 - For the **metro** destination: **no** — the cheapest is a **107.6-min** direct
-  walk (0.000 DT), not ~40 min.
+  walk (0.000 DT), not ~40 min. (With the corrected diagnosis: the metro route
+  from these origins is unavailable/terminus-wait-dominated, so the 0-fare walk
+  is what the fare-based "cheapest" ranking returns.)
 - For the **bus-stop** destination (36.785, 10.165, the §4 case): **yes** —
   chained walk 1,062 m/14.2 min + 1,716 m/22.9 min = **37.0 min (Q1) / 38.2 min
   (Q2), 0.000 DT**, vs train `rail_47_e` 12.5/14.5 min, 4.2 DT. (Reproduces
   report §4 live.)
-- Mechanism (both): "cheapest" is fare-based, so a **0-fare walk always beats
-  any fare-charged transit**, and a chained/straight walk of 37–108 min can be
-  the cheapest option even when a 0–5 min walk (origins are stations) or a
-  12–21 min transit reaches the destination. The missing walk cap/penalty at
-  planner candidate admission (report §4) is what allows it. The owner's exact
-  origin/screenshot would settle which origin they meant — the two specified
-  origins are themselves stations at 0 m.
+- Mechanism (fare-based cheapest, still true): "cheapest" is fare-based, so a
+  **0-fare walk always beats any fare-charged transit**, and a chained/straight
+  walk of 37–108 min can be the cheapest option even when a 0–5 min walk
+  (origins are stations) or a 12–21 min transit reaches the destination. The
+  missing walk cap/penalty at planner candidate admission (report §4) is what
+  allows that long-walk-as-cheapest. **This recommendation still stands** for
+  the fare-based-cheapest long walk (e.g. the bus-stop 37-min case); it is a
+  separate issue from the metro terminus-wait/no-metro problem above. The
+  owner's exact origin/screenshot would settle which origin they meant — the
+  two specified origins are themselves stations at 0 m.
 
 ### B. "Prenez le TGM direction MONCEF BEY" wording
 
@@ -214,20 +237,33 @@ metro" reproduce?**
   `metro_56_tgm`; `metro_53_4` has no "tgm" in its id, so a `metro_53_4` leg
   correctly renders **"Métro"**, pinned by `labels.test.ts:92–93`
   (`stepText(metro,"TGM")` vs `stepText(metro,"Métro")`).
-- Pre-W1 (`c38c266~1`): `routing.ts modeInfo` had the same `lineId.includes("tgm")`
-  substring rule (line 87–88); the step text was inline in `App.tsx:195`
-  (`const stepText = (s: Step) => …`), not exported as `labels.stepText`, so the
-  exact pre-W1 step-text function could not be diffed (W1 extracted it).
-  `labels.ts` pre-W1 `modeWord` used `raw === "tgm"` (line 39).
+- Pre-W1 (`c38c266~1`): the step text was inline in `App.tsx:195–203`. Its
+  `case "metro"` was `return fmt(t.take, { l: t.modeTgm, x: name(s.target) })`
+  (line 198), with `t = T[lang]` (line 82) and `i18n.ts` `modeTgm: "TGM"`
+  (lines 49/140/231) — the mode label was the TGM string **unconditionally**
+  for every metro step, with no line-id check. So pre-W1 **did** render "TGM"
+  for a `metro_53_4` leg (whose id has no "tgm") — the handoff's observation
+  was correct. (Separately, pre-W1 `routing.ts:88` had the `lineId.includes("tgm")`
+  substring rule in `modeInfo`, and pre-W1 `labels.ts:39` `modeWord` used
+  `raw === "tgm"`; but the *visible step text* used the unconditional
+  `t.modeTgm`.) W1's `labels.ts` `stepText` (current, line 104–108) now shows
+  TGM only when the step line label is literally "tgm"/"TGM", so `metro_53_4`
+  correctly renders **"Métro"** (pinned by `labels.test.ts:92–93`) — the bug
+  was fixed by W1.
 - "MONCEF BEY" as the direction: comes from the **alighting station**
   (`leg.to_name`), confirmed in the item-A replay (bus leg `to_name =
   "MONCEF BEY"`, `to_id = moncef_bey`) — not the line terminus (19E is named
-  "…Terminus Cité Chaker"). A metro step would read "Prenez le Métro direction
-  MONCEF BEY" (target = alighting station), TGM only if the line were TGM.
-- Conclusion: **not reproducible for `metro_53_4`** (id lacks "tgm"; renders
-  "Métro"). Residual fragility: the `modeInfo` substring rule would mislabel
-  any future non-TGM line id containing "tgm". Layer: frontend label rule, fed
-  by the API leg line id + to_name. No fix (docs only).
+  "…Terminus Cité Chaker"). A metro step reads "Prenez le Métro direction
+  MONCEF BEY" (target = alighting station); pre-W1 it read "Prenez le TGM
+  direction MONCEF BEY" for any metro (the unconditional `t.modeTgm`), and
+  post-W1 "Prenez le Métro ..." unless the line is TGM.
+- Conclusion: pre-W1 the TGM mislabelling **was real for `metro_53_4`** (the
+  step text hardcoded `t.modeTgm`); W1 fixed it, and on current `main` a
+  `metro_53_4` leg renders "Métro", not TGM. Residual fragility (current):
+  the `modeInfo` substring rule (`routing.ts:88`) would mislabel any future
+  non-TGM line id containing "tgm". Layer: frontend label rule, fed by the API
+  leg line id + to_name. No fix in this docs-only task (W1 already fixed the
+  step text).
 
 ### C. Identical origin/destination
 
@@ -259,30 +295,47 @@ metro" reproduce?**
 
 ### D. Name quality (tagged seed, 7,452 stations) — [measured]
 
-- ALL-CAPS names: **1,996** (e.g. `PLACE BARCELONE SUD`, `BAB ALIOUA`,
-  `PLACE DE LA REPUBLIQUE`). Display-only title-casing (`labels.displayName`)
-  cannot restore accents.
+Re-checked 2026-12-09 with one-liners over `data/seed_all_tunisia_routes.tagged.json`
+(7,452 stations); the numbers below are the re-checked values.
+
+- ALL-CAPS names: **2,071** (`name == name.upper()` and contains a letter; e.g.
+  `PLACE BARCELONE SUD`, `BAB ALIOUA`, `PLACE DE LA REPUBLIQUE`). The earlier
+  1,996 used a narrower filter and is not reproduced under this definition.
+  Display-only title-casing (`labels.displayName`) cannot restore accents.
 - Leading/trailing whitespace: **21** names (e.g. `"Moncef Bey "` /
-  `moncef_bey_7363`, `"Sabra & Chatila "`, `"Cite El Intilaka "`).
-- Mannouba/Manouba **station** variants: **14** (`MANOUBA` metro, `Saïda
-  Manoubia` rail, `Section Manouba`, `Erriadh Manouba`, `ONAS Manouba`,
-  `Poste Police Manouba`, `Gouvernorat Manouba`, `Marché Manouba`, `Cité Snit
-  Manouba`, `Mosquée Manouba`, `P.T.T Manouba`, `Télécom Manouba`, `Zone
-  Industrielle Manouba`, `CAMPUS UNIVERSITAIRE MANOUBA`). (Report §7's "36" was
-  broader — it counted line-direction strings / a wider scope; station-only is
-  14.)
-- Duplicate coordinates (>1 station, ~5 dp): **28 groups** — incl.
-  `mannouba`/`mannouba_222` (both "Mannouba", train, 0 m) and many `sntri_XXXX`
-  duplicates (e.g. `jeans_jaures`/`sntri_7226`, `steg_jeans_jaures`/
-  `sntri_7227 "Steg Jeans Jaures "`, …).
+  `moncef_bey_7363`, `"Sabra & Chatila "`, `"Cite El Intilaka "`) — confirmed.
+- Mannouba/Manouba **station-name** variants — two regexes, both over station
+  NAMES:
+  - single-n `/manouba|manoubia/i` → **14 records / 14 names** (the earlier
+    addendum D figure): `MANOUBA` metro, `Saïda Manoubia` rail, `Section Manouba`,
+    `Erriadh Manouba`, `ONAS Manouba`, `Poste Police Manouba`, `Gouvernorat
+    Manouba`, `Marché Manouba`, `Cité Snit Manouba`, `Mosquée Manouba`,
+    `P.T.T Manouba`, `Télécom Manouba`, `Zone Industrielle Manouba`,
+    `CAMPUS UNIVERSITAIRE MANOUBA`.
+  - both-spellings `/man(n)?ouba|manoubia/i` → **36 records / 35 names** (the
+    §7 figure). The extra 22 records / 21 names are the **double-n "Mannouba"**
+    stations (`mannouba`, `mannouba_222`, `caserne_mannouba`, `municipalite_mannouba`,
+    `rabattement_khaireddine_mannouba`, `steg_mannouba`, `terminus_l_4a_..._mannouba`,
+    several `transtu_..._mannouba*_retour_*`, etc.); a few of those are transtu
+    line-direction/terminus stubs rather than places. So §7's 36/35 is the
+    both-spellings station-name count and is correct for "Manouba/Mannouba
+    variants"; addendum D's 14 was the single-n subset. The earlier note that
+    "36 counted line-direction strings" was **wrong** — 36 is a station-NAME
+    count (both spellings), not line-direction strings (line-level manouba
+    matches = 10 lines; named∪served = 125; those are different measures).
+- Duplicate coordinates (>1 station, ~5 dp): **28 groups** — confirmed —
+  incl. `mannouba`/`mannouba_222` (both "Mannouba", train, 0 m) and many
+  `sntri_XXXX` duplicates (e.g. `jeans_jaures`/`sntri_7226`,
+  `steg_jeans_jaures`/`sntri_7227 "Steg Jeans Jaures "`, …).
 - Missing accents (heuristic: ASCII-only name matching an accent-prone stem):
   **1,501** — a loose upper bound with **low precision** (flags
   correctly-unaccented names like "Sousse"/"Bizerte"/"Sidi …"). True cases
   include `PLACE DE LA REPUBLIQUE` → "République"; the seed mixes accented
   names (`Mosquée`, `Résidence`, `État Unis`, `Ministére`) with ASCII-only ones.
 - Recommend where to normalise: **data pipeline** (trim whitespace, merge/
-  supersede `sntri_*` duplicates, decide `mannouba_222`); **matcher**
-  (Mannouba/Manouba variants, same-coord dupes); **API/display** (ALL-CAPS
+  supersede `sntri_*` duplicates, decide `mannouba_222`, and pick single-n vs
+  both-spellings for the Mannouba variant set); **matcher** (Mannouba/Manouba
+  variants incl. double-n, same-coord dupes); **API/display** (ALL-CAPS
   title-case via `displayName`; accents cannot be restored client-side — real
   fix is source data). No data change here.
 
@@ -333,8 +386,16 @@ unrelated `[design-login] Fix aria-label on language buttons` (9a9c57d /
 
 ### What could not be verified
 
-- The exact pre-W1 inline step-text function (it was in `App.tsx`, not exported;
-  could not diff it precisely).
+- The pre-W1 inline step-text function: now quoted (`App.tsx:195–203`,
+  `case "metro"` → unconditional `t.modeTgm`, line 198; `t = T[lang]` line 82;
+  `i18n.ts modeTgm: "TGM"`), and it **did** show TGM for `metro_53_4`; the
+  earlier "could not diff" note is withdrawn.
+- The PBN→MON sub-case: an independent Dijkstra confirms a ~29-min (1760 s)
+  `metro_53_4` path exists, but `router.route` metro-only/metro+walk returns
+  the 118-min walk; I could not fully reconcile that to the router's internal
+  Dijkstra cost (the full-graph mirror's reconstruction was unreliable). Ruled
+  out: data gap, duplicate ids, missing coords/gaps, headways, mode filtering,
+  access caps.
 - The owner's exact origin/screenshot for the "~40 min vs ~5 min from one origin"
   claim (the two specified origins are themselves stations at 0 m).
 - A web-side identical-o/d guard (not verified; the web consumes the API).
@@ -342,12 +403,20 @@ unrelated `[design-login] Fix aria-label on language buttons` (9a9c57d /
 
 ### Decisions requested from the owner
 
-1. Confirm the `moncef_bey`/`metro_53_4` stop-list gap as a data task (fix the
-   line's station list or the station's `lines_served`) — separate PR.
+1. There is **no** `moncef_bey`/`metro_53_4` stop-list gap (moncef_bey is idx
+   15; the graph is intact). The no-metro-from-Barcelone-Sud/Tunis-Ville issue
+   is the `place_barcelone_nord` terminus boarding-wait (420 s vs 166 s) plus
+   those origins not being on `metro_53_4`. Decide whether to address the
+   terminus wait cap / short-hop walk fallback (separate PR, design-first), or
+   accept the walk fallback.
 2. Approve one consistent identical-o/d rule (option 1/2/3 above) for a future
    PR; note mobile already guards <30 m client-side.
-3. Approve the name-quality normalisation plan (D) for a data/matcher task;
-   note §7's 36 vs the 14 station-only count.
+3. Approve the name-quality normalisation plan (D); note the Mannouba scope:
+   36/35 = both-spellings `/man(n)?ouba|manoubia/i` station names (correct for
+   "Manouba/Mannouba variants", incl. double-n and a few transtu direction
+   stubs), 14 = single-n `/manouba|manoubia/i` subset — pick which scope the
+   pipeline/matcher uses (the "36 counted line-direction strings" note was
+   wrong and is removed).
 4. Note the `planner.py:147` pure-taxi / >120-min interaction (E) as a candidate
    bug fix for a future PR (apply the filter to pure walks only).
 5. Confirm whether W1b should be scheduled (it was never started).
@@ -372,9 +441,13 @@ No external timetable was consulted (source-licence work belongs to D2).
 
 ## 7. Mannouba vs Manouba variants
 
-**[measured]** The seed has 36 station records whose names match
-`man+ouba|manoubia`, covering 35 distinct names. The variants are **not one
-place**:
+**[measured]** The seed has **36 station records / 35 distinct names** whose
+names match the both-spellings regex `/man(n)?ouba|manoubia/i` (Manouba,
+Mannouba, Manoubia). The narrower single-n `/manouba|manoubia/i` gives 14/14
+(the double-n "Mannouba" stations account for the other 22 records / 21 names).
+This is a station-NAME count, not line-direction strings (line-level manouba
+matches are 10 lines; named∪served is 125 — different measures). The variants
+are **not one place**:
 
 | Station id | Name / mode | Distance from `mannouba` |
 |---|---|---|
