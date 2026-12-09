@@ -514,3 +514,200 @@ files were written inside the repo.
    0004 (separate docs PR).
 5. Provide the exact query/screenshot for the TGM-on-Moncef-Bey observation if
    the owner still wants it investigated.
+
+---
+
+## Addendum (2026-12-09) — Task 2d
+
+Why `router.route` returns a walk for `place_barcelone_nord` → `moncef_bey`
+metro-only. **Docs-only PR; no code or data changes.** Branch `task2d-reconcile-moncef`
+from `origin/main` (`bc7001b`). Every replay used the repo's own `Router`/`planner`
+with `road_graph.npz` loaded (LIVE) or missing (DEGRADED); ad-hoc scripts lived
+outside the repo and were not committed. Labels: **[measured by me — ad-hoc]** =
+output from a replay run here; **[doc]** = read from repo source/seed. The
+independent-Dijkstra 1760 s and the 2c findings are [measured by me — ad-hoc]
+from 2c.
+
+### 1. Criterion
+
+Replayed PBN → moncef_bey, metro-only (`include=["metro"]`, PBN 36.79652,10.17982 →
+MON 36.80528,10.09065), with criterion explicitly `fastest`, `cheapest`, and the
+default (planner default = `fastest`). **[measured by me — ad-hoc]**
+
+| criterion (metro-only) | mode(s) | duration | rides | walk m | fare |
+|---|---|---|---|---|---|
+| fastest (planner) | walk | 118.8 min | 0 | 8911 | 0.00 DT |
+| cheapest (planner) | walk | 118.8 min | 0 | 8911 | 0.00 DT |
+| default = fastest (planner) | walk | 118.8 min | 0 | 8911 | 0.00 DT |
+| `router.route` metro-only (Dijkstra = fastest) | walk | 118.8 min | 0 | 8911 | — |
+
+All three criteria collapse to the SAME single degenerate walk, because the metro
+is never selected (§2–§5). For contrast, all modes allowed: `fastest` → bus
+`bus_800_19e` 18.7 min / 1 ride / 121 m walk; `cheapest` → the 0-fare 118.8 min
+walk (0 rides) — reaffirming 2c's fare-based "cheapest lets a 0-fare walk beat
+transit". `plan include=["metro"]` gives the identical single walk for all three.
+
+### 2. Candidate set — where the metro is lost
+
+Replicated the planner's strategy loop (`planner.py:109-166`) for PBN→MON
+metro-only, fastest, printing each strategy's raw result and kept/dropped reason.
+**[measured by me — ad-hoc]**
+
+| strategy | allowed | raw result | decision |
+|---|---|---|---|
+| fastest | {metro} | walk 118.8 min, 0 rides | kept (118.8 < 120) |
+| fewest_transfers | {metro} | walk 118.8 min, 0 rides | kept |
+| rail_preferred | {metro} | walk 118.8 min, 0 rides | kept |
+| metro_preferred | {metro} | walk 118.8 min, 0 rides | kept |
+
+4 kept → 1 distinct after dedupe. **No metro itinerary is ever produced by
+`router.route` metro-only** — it returns the collapsed walk, so the planner never
+sees a metro candidate. The metro_53_4 path (1760.4 s, §3) exists in the graph,
+but the router's Dijkstra returns a degenerate 0-leg path (1471.3 s) instead, so
+the loss point is the **router's Dijkstra (id collision)**, not planner admission,
+the `planner.py:139-148` filters, the boarding-wait cap, or the fare criterion.
+
+The `MAX_PURE_WALK_MIN=120` filter (`planner.py:147-148`, `tunables.py:144`) is
+**not** the cause: the kept candidate is 118.8 < 120. I verified the filter itself
+works — genuine pure chained walks >120 min are dropped. **[measured by me —
+ad-hoc]** `cite_ennacr` (14034 m) metro-only = 238.5 min / 0 rides → planner n=0;
+`bir_ed_drouj` 212.0 min → n=0; `huilerie_loukil` 223.6 min → n=0.
+
+The 118.8 min just under 120 is a **coincidence** of the direct-walk distance:
+8911 m ÷ (4.5/3.6 m/s) ≈ 7129 s ≈ 118.8 min; ~9000 m+ would exceed 120 and be
+dropped. It is not the cause of the wrong answer. (The degenerate 0-leg path's
+Dijkstra cost was 1471.3 s / 24.5 min — walk PBN_C→louage `moncef_bey` 1839 m —
+while `route()` displays the expanded degenerate path as the 8911 m/118.8 min
+direct walk; the two differ because the 0-leg path expands to a direct
+coord-to-coord walk, see §5 "could not verify".)
+
+### 3. Reconcile with the independent Dijkstra — router's own edge costs
+
+Using the router's own edge objects (`router.edge_between` / `router.adj`), the
+`metro_53_4` line path PBN (idx 0) → moncef_bey (idx 15) is 15 consecutive edges.
+**[measured by me — ad-hoc]**
+
+- `sum(time_s)` along the 15 edges = 1340.4 s
+- boarding wait charged once (`router.py:298-302`, `cur_line None → metro_53_4`):
+  `line_wait[metro_53_4] = 420` s (the 420 cap, `tunables.py:34-47`)
+- access/egress walks = 0 (PBN and moncef_bey coords == station coords, 0 m)
+- **router internal cost for the metro_53_4 path = 1340.4 + 420 = 1760.4 s = 29.3 min**
+- independent Dijkstra (2c) = 1760 s; **diff = 0.4 s**
+
+So the metro_53_4 path cost **reconciles exactly** with the independent Dijkstra —
+there is **no edge or term** accounting for a gap in the metro path cost. The
+metro path is correctly ~29.3 min. The router still returns a walk, but not
+because the metro path is expensive — because the Dijkstra selects a different
+(degenerate) path of lower cost (the id collision, §5). The 420 s terminus wait
+is real but is not what makes PBN→MON fail; it only explains the short PBN→HT hop
+(420 s wait + 166 s ride = 586 s beats the 434 s walk).
+
+### 4. Mid-line control
+
+Repeated step 1 for habib_thameur → moncef_bey and place_de_la_republique →
+moncef_bey, metro-only. **[measured by me — ad-hoc]**
+
+| origin → moncef_bey (metro-only) | result | rides |
+|---|---|---|
+| habib_thameur → moncef_bey | 53.6 min | 14 |
+| place_de_la_republique → moncef_bey | 52.4 min | 13 |
+| place_barcelone_nord → moncef_bey | 118.8 min walk | 0 |
+
+What differs from PBN: the louage stand with id `moncef_bey` (36.785,10.165) is
+**1839 m** from PBN_C — inside the 2000 m start cap (`MAX_START_WALK_METERS`,
+`tunables.py:113`) — so it becomes a start candidate whose id collides with the
+metro `moncef_bey` end. From HT it is **2183 m** and from PDR **2773 m** — outside
+the start cap, so not a start candidate, no collision, and the metro is returned.
+(PBN is also the metro_53_4 terminus, idx 0.) The collision, not the terminus
+position, is what breaks PBN specifically.
+
+### 5. Verdict — (a) router bug
+
+**Root cause:** a station-id collision between the louage station list and the
+station table. `router.louage_stations` contains an entry with id `"moncef_bey"`
+(a louage stand at 36.785,10.165, near Place Barcelone/PBN, mode louaj) — the
+**same id** as the metro station `router.stations["moncef_bey"]` (Manouba,
+36.80528,10.09065). Two different places, one id.
+
+Mechanism (file:line):
+- `Router._nearest_stations` (`router.py:452-483`) iterates `self.stations.values()`
+  **and** `self.louage_stations` (lines 462-481) into one candidate list, keyed by
+  the bare id — no namespacing of louage ids.
+- `Router.route` Dijkstra keys states by `(station_id, line_arrived_on)`
+  (`router.py:225,244,304`) and tests the end by bare id `if cur in end_ids`
+  (`router.py:249`; end_ids from `_nearest_stations` line 192).
+- So the louage `moncef_bey` start near PBN (1839 m, cost 1839/1.25 = 1471.3 s) is
+  treated as the metro `moncef_bey` end near MON: the Dijkstra collapses them into
+  a **degenerate 0-leg path** (`best_state=('moncef_bey',None)`, 0 legs, 1471.3 s)
+  which is cheaper than the real metro (1760.4 s) and the real bus, so `route()`
+  returns it — expanded to the 8911 m/118.8 min direct walk.
+
+This is a router bug in **candidate admission / ranking** (un-namespaced louage ids
++ bare-id state/end keys), not a graph-build, wait-handling, or metro_53_4 edge-cost
+bug (§3 reconciles the metro path exactly). The data trigger is a louage stand
+carrying the station id `moncef_bey` at a different location (data-quality note),
+but the router fails to tolerate the collision.
+
+**Proposed failing test (describe, do not add):**
+1. A route test: `router.route(PBN, MON, allowed_modes={"metro"})` must return a
+   transit itinerary with `rides > 0` (the metro_53_4 path, ~29 min) or
+   transit+walk, and must **not** return a 0-ride walk.
+2. A unit test: for the PBN→MON pair, the start/end candidates resolved by
+   `_nearest_stations` must not conflate a louage stand with the metro station
+   merely by sharing an id — assert they are distinct nodes (e.g. by object
+   identity or coordinates), so the Dijkstra cannot collapse a start and an end
+   that share a bare id.
+
+Not a fix design — just the assertions. **Not (b):** a 0-ride degenerate walk is
+not a legitimate cheapest/fastest result when a 29.3 min metro and an 18.7 min bus
+exist. **Not (c):** the mechanism is confirmed end-to-end (id collision → degenerate
+0-leg path → beats metro).
+
+### 6. Pre-W1 "TGM" path (check on Task 2c)
+
+Re-ran `git show c38c266~1:apps/web-react/src/App.tsx` around line 198:
+`case "metro": return fmt(t.take, { l: t.modeTgm, x: name(s.target) });` (with
+`t = T[lang]` and `i18n.ts` `modeTgm: "TGM"`). In my own words: pre-W1 the
+itinerary card hard-coded the TGM label for **every** metro step, with no line-id
+check, so a `metro_53_4` leg rendered "Prenez le TGM direction …"; W1's `labels.ts`
+`stepText` (line-label check) fixed it to "Métro". This confirms the Task 2c claim
+— the pre-W1 TGM text path was real for `metro_53_4`. [doc]
+
+### Corrections note (Task 2c)
+
+- 2c's "not fully reconciled to the router's internal Dijkstra cost" is now
+  resolved: the metro_53_4 path cost reconciles exactly (1760.4 vs 1760 s, §3).
+  The reason the router returns a walk is a separate, previously unidentified bug —
+  the `moncef_bey` id collision (§5) — not the terminus wait. 2c's decision 1
+  should therefore target the **id collision**, not only the terminus wait cap.
+- 2c's statement that the 420 s terminus wait explains short hops (PBN→HT) but
+  "cannot explain 29 min vs 119 min" is confirmed correct: the wait is not the
+  cause of the PBN→MON failure; the id collision is.
+- 2c's displayed "8–9 km / 107–119 min walk" for PBN→MON is the expansion of the
+  degenerate 0-leg path; the Dijkstra's actual (fake) cost was 1471.3 s / 24.5 min
+  (walk to the louage stand). Both are wrong; the correct metro is 1760.4 s / 29.3 min.
+
+### Walk cap/penalty recommendation — updated to match the verdict
+
+The walk cap/penalty recommendation from 2c/§4/§10 is **not** the fix for this bug
+and is unchanged as a separate safeguard: the `MAX_PURE_WALK_MIN=120` filter
+(`planner.py:147-148`) is present and works (it drops the >120 min pure walks in
+§2). The PBN→MON error is the `moncef_bey` id collision (§5), not a walk-cap issue.
+The separate fare-based-cheapest long-walk concern (0-fare walk beating transit,
+e.g. all-modes cheapest = 118.8 min walk vs 18.7 min bus) still stands and is
+unrelated to this id collision. No fix design proposed here (docs-only).
+
+### What could not be verified
+
+- Why `expand_path` renders the degenerate 0-leg path as the 8911 m/118.8 min
+  direct walk (vs the Dijkstra's 1471.3 s) — I did not trace `expand_path`'s
+  pure-walk fallback; the choice (walk over metro) is fully explained by the id
+  collision regardless of the display distance.
+- No live compose-stack replay (road_graph reported missing in the live stack);
+  all results are the repo `Router` with `road_graph.npz` loaded (LIVE). DEGRADED
+  was not separately re-run for every step — the metro_53_4 path and the id
+  collision are independent of the road graph; the collapsed walk is the road-walk
+  fallback.
+- The data-side fix (renaming the louage stand's id) is out of scope (no data
+  changes in this PR); I did not verify whether the louage stand should share the
+  "Moncef Bey" name at all.
