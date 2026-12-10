@@ -145,3 +145,25 @@ class TestWalkEdgesAlwaysPermitted:
         res = router.route(*TUNIS, *SFAX, allowed_modes=RAIL_MODES)
         for e in res.get("_edges", []) or []:
             assert e.mode in RAIL_MODES or e.mode == "walk"
+
+
+class TestTransitOnlyRequiresARide:
+    def test_bus_only_never_answers_with_a_pure_walk(self, router):
+        """Bardo->Chebbi is a short hop that the walk network can do alone.
+
+        Before the transit-only fix the Dijkstra accepted an end candidate that
+        was also the start station (or a pure walk), so a bus-only request
+        returned a 5.8-minute walk instead of a bus ride. The path must contain
+        at least one ride, even when walking is faster.
+        """
+        res = router.route(36.80724, 10.13523, 36.809075, 10.132595, allowed_modes=frozenset({"bus"}))
+        steps = res.get("steps", [])
+        assert any(s.get("type") == "ride" for s in steps), res
+        assert not (len(steps) == 1 and steps[0].get("type") == "walk"), res
+
+    def test_bus_only_keeps_a_real_long_route(self, router):
+        """The transit-only search still finds multi-leg bus paths."""
+        res = router.route(36.8150, 10.1700, 36.9300, 9.9000, allowed_modes=frozenset({"bus"}))
+        steps = res.get("steps", [])
+        assert any(s.get("type") == "ride" for s in steps), res
+        assert len([s for s in steps if s.get("type") == "ride"]) >= 2, res

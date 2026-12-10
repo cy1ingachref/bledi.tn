@@ -6,7 +6,7 @@ import "@maptoolkit/maplibre-logo-control/style.css";
 import { setupMapLibreWorker } from "../maplibre/setup";
 import { TGM, type Place } from "../data";
 import { linePathRuns, type LineDetail } from "../catalog";
-import type { RouteOption } from "../routing";
+import type { RouteOption, RouteSegment } from "../routing";
 
 interface Props {
   from: Place | null;
@@ -23,7 +23,7 @@ interface Props {
 // Maptoolkit Dark is free and needs no API key; their terms require the
 // LogoControl below plus the attribution its `mtk` source already carries.
 const STYLE = "https://styles.maptoolkit.org/dark.json";
-const SOURCES = ["ctx", "track", "stops", "route", "walks", "route-stops"];
+const SOURCES = ["ctx", "track", "stops", "route", "walks", "route-stops", "pivots"];
 const EMPTY = { type: "FeatureCollection" as const, features: [] };
 
 // Station dots are hidden below zoom 13: at city-wide zoom they overlap the
@@ -53,6 +53,67 @@ const pointFC = (pts: { pos: LL; label?: string; main?: boolean; color?: string 
     properties: { label: pt.label ?? "", main: pt.main ?? false, color: pt.color ?? "#1f6f8b" },
     geometry: { type: "Point" as const, coordinates: xy(pt.pos) },
   })),
+});
+
+const MODE_LABEL: Record<string, string> = {
+  bus: "Bus",
+  rural: "Rural",
+  tram: "Tram",
+  metro: "Métro",
+  tgm: "TGM",
+  train: "Train",
+  louaj: "Louage",
+  taxi: "Taxi",
+  walk: "Marche",
+};
+
+const modeLabel = (mode: string) => MODE_LABEL[mode] ?? mode;
+
+const routeSegments = (route: RouteOption): RouteSegment[] =>
+  route.segments?.length
+    ? route.segments
+    : route.legGeometries.map((geometry) => ({
+        geometry,
+        mode: route.primaryMode,
+        color: route.color,
+        kind: "ride" as const,
+        line: "",
+        label: "",
+      }));
+
+const routeStopFeatures = (segments: RouteSegment[]) =>
+  segments.flatMap((s) =>
+    s.geometry.slice(1, -1).map((pos) => ({ pos, color: s.color, label: s.label || modeLabel(s.mode) })),
+  );
+
+/** One marker per boundary where the transport type changes. */
+const routePivots = (segments: RouteSegment[]) => {
+  const out: { pos: LL; label: string; color: string; main: boolean }[] = [];
+  for (let i = 1; i < segments.length; i++) {
+    const prev = segments[i - 1];
+    const cur = segments[i];
+    if (prev.mode === cur.mode) continue; // same transport type: no point
+    const pos = prev.geometry[prev.geometry.length - 1];
+    if (!ok(pos)) continue;
+    out.push({
+      pos,
+      label: `${modeLabel(prev.mode)} → ${modeLabel(cur.mode)}`,
+      color: cur.color,
+      main: true,
+    });
+  }
+  return out;
+};
+
+const routeFC = (segments: RouteSegment[]) => ({
+  type: "FeatureCollection" as const,
+  features: segments
+    .filter((s) => s.geometry.length > 1)
+    .map((s) => ({
+      type: "Feature" as const,
+      properties: { color: s.color, mode: s.mode },
+      geometry: { type: "LineString" as const, coordinates: s.geometry.filter(ok).map(xy) },
+    })),
 });
 
 const addLine = (m: ml.Map, id: string, source: string, paint: Record<string, unknown>) =>
@@ -96,11 +157,21 @@ export default function MapView({ from, to, route, isMobile, sidebarWidth, sheet
     set("ctx", line ? EMPTY : lineFC([TGM.map((s) => s.pos)]));
     set("track", line ? lineFC(runs) : EMPTY);
     set("stops", line ? pointFC(stops) : EMPTY);
-    set("route", !line && route ? lineFC(route.legGeometries, { color: route.color }) : EMPTY);
-    set("walks", !line && route ? lineFC(route.walkPaths) : EMPTY);
-    set("route-stops", !line && route
-      ? pointFC(route.stopsOnPath.slice(1, -1).map((pos) => ({ pos, color: route.color })))
-      : EMPTY);
+    if (line || !route) {
+          set("route", EMPTY);
+          set("walks", EMPTY);
+          set("route-stops", EMPTY);
+          set("pivots", EMPTY);
+        } else {
+          // One feature per raw leg, tagged with the transport type that owns it.
+          // The line layer reads each feature's colour, so every mode keeps its own
+          // colour and the boundary where it ends is marked by a pivot dot.
+          const segs = routeSegments(route);
+          set("route", routeFC(segs));
+          set("walks", lineFC(route.walkPaths));
+          set("route-stops", pointFC(routeStopFeatures(segs)));
+          set("pivots", pointFC(routePivots(segs)));
+        }
 
     // Reuse the app's existing .pin styling for the two endpoints.
     markers.current.forEach((mk) => mk.remove());
@@ -172,9 +243,6 @@ export default function MapView({ from, to, route, isMobile, sidebarWidth, sheet
       addLine(m, "route-core", "route", {
         "line-color": ["coalesce", ["get", "color"], "#1f6f8b"], "line-width": widthByZoom(3, 11),
       });
-      addLine(m, "route-flow", "route", {
-        "line-color": "#fff", "line-width": widthByZoom(1, 3), "line-opacity": 0.75, "line-dasharray": [0.1, 3],
-      });
       addLine(m, "walk-line", "walks", {
         "line-color": "#cbd5e1", "line-width": widthByZoom(2, 7), "line-dasharray": [1, 2],
       });
@@ -200,7 +268,22 @@ export default function MapView({ from, to, route, isMobile, sidebarWidth, sheet
         },
       } as never);
 
-      m.on("click", "stops-dots", (e) => {
+            // A white halo + coloured dot at every change of transport type.
+            m.addLayer({
+              id: "pivot-halo", type: "circle", source: "pivots",
+              paint: { "circle-radius": 11, "circle-color": "#fff", "circle-opacity": 0.35 },
+            } as never);
+            m.addLayer({
+              id: "pivot-dots", type: "circle", source: "pivots",
+              paint: {
+                "circle-radius": 6,
+                "circle-color": ["get", "color"],
+                "circle-stroke-color": "#fff",
+                "circle-stroke-width": 2.5,
+              },
+            } as never);
+
+            m.on("click", "stops-dots", (e) => {
         const f = e.features?.[0];
         if (!f) return;
         const [lon, lat] = (f.geometry as { coordinates: number[] }).coordinates;

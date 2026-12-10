@@ -18,6 +18,15 @@ export interface Step {
   stops?: number;
 }
 
+export interface RouteSegment {
+  geometry: LatLng[];          // one raw leg, never merged across a mode change
+  mode: ModeKey;               // transport type that owns this geometry
+  color: string;               // resolved from modeInfo, not from the line id
+  kind: "ride" | "walk";
+  line: string;
+  label: string;
+}
+
 export interface RouteOption {
   id: string;               // stable structural key; never parsed for a mode
   label: string;
@@ -26,6 +35,7 @@ export interface RouteOption {
   primaryMode: ModeKey;     // stored explicitly, not derived from id
   legKinds: ModeKey[];      // one per ride leg
   legGeometries: LatLng[][];// one array per leg with real geometry
+  segments: RouteSegment[]; // same geometry, tagged with its transport type/color
   minutes: number;
   transfers: number;
   depart: Date | null;
@@ -213,24 +223,36 @@ function toRouteOption(to: Place, it: any, idx: number, now?: Date): RouteOption
     String(firstRide?.line || ""),
   );
   const steps: Step[] = [];
-  const legKinds: ModeKey[] = [];
-  const legGeometries: LatLng[][] = [];
-  const walkPaths: LatLng[][] = [];
-  const waitMin = firstBoardingWait(legs);
-  const displayLegs = groupedRideLegs(legs);
+    const legKinds: ModeKey[] = [];
+    const legGeometries: LatLng[][] = [];
+    const walkPaths: LatLng[][] = [];
+    const segments: RouteSegment[] = [];
+    const waitMin = firstBoardingWait(legs);
+    const displayLegs = groupedRideLegs(legs);
 
-  // Geometry stays per raw leg: grouping is display-only, never a polyline merge.
-  for (const leg of legs) {
-    const pts: LatLng[] = Array.isArray(leg.geometry)
-      ? leg.geometry.filter((p: any) => Array.isArray(p) && p.length >= 2 && Number.isFinite(Number(p[0])))
-          .map((p: any) => [Number(p[0]), Number(p[1])] as LatLng)
-      : [];
-    if (pts.length >= 2) {
-      legGeometries.push(pts);
-      if (leg.type === "walk") walkPaths.push(pts);
+    // Geometry stays per raw leg: grouping is display-only, never a polyline merge.
+    // Each segment keeps the transport type and resolved colour that owns it, so
+    // the map can draw one colour per type and mark the boundary where it ends.
+    for (const leg of legs) {
+      const pts: LatLng[] = Array.isArray(leg.geometry)
+        ? leg.geometry.filter((p: any) => Array.isArray(p) && p.length >= 2 && Number.isFinite(Number(p[0])))
+            .map((p: any) => [Number(p[0]), Number(p[1])] as LatLng)
+        : [];
+      if (pts.length >= 2) {
+        legGeometries.push(pts);
+        if (leg.type === "walk") walkPaths.push(pts);
+        const mi = modeInfo(String(leg.mode || "bus"), String(leg.line || ""));
+        segments.push({
+          geometry: pts,
+          mode: mi.key,
+          color: mi.color,
+          kind: leg.type === "walk" ? "walk" : "ride",
+          line: String(leg.line || ""),
+          label: String(leg.label || ""),
+        });
+      }
+      if (leg?.type === "ride") legKinds.push(modeInfo(String(leg.mode || "bus"), String(leg.line || "")).key);
     }
-    if (leg?.type === "ride") legKinds.push(modeInfo(String(leg.mode || "bus"), String(leg.line || "")).key);
-  }
 
   for (let i = 0; i < displayLegs.length; i++) {
     const leg = displayLegs[i];
@@ -278,8 +300,9 @@ function toRouteOption(to: Place, it: any, idx: number, now?: Date): RouteOption
     color: primary.color,
     primaryMode: primary.key,
     legKinds,
-    legGeometries,
-    minutes,
+        legGeometries,
+        segments,
+        minutes,
     transfers: Number.isFinite(Number(it.transfers)) ? Math.max(0, Math.round(Number(it.transfers))) : 0,
     depart,
     arrive,
