@@ -20,9 +20,10 @@ from pathlib import Path
 
 import pytest
 
-from bledi_transit.adapters.seed_files import SEED_FILE
+from bledi_transit.adapters.seed_files import SEED_FILE, SeedFileNetwork
 
 SEED_PATH = Path(__file__).resolve().parents[3] / "data" / SEED_FILE
+DATA_DIR = Path(__file__).resolve().parents[3] / "data"
 
 # Tunisia bounding box (approx).
 TUNISIA_LAT_MIN = 30.0
@@ -212,3 +213,17 @@ class TestSeedIntegrity:
         assert set(n.strip().lower() for n in reported.get("names", [])) <= quarantined, (
             f"user_reported_faulty names are not all quarantined in the rows: {reported.get('names')}"
         )
+
+
+class TestLoadedSeedSanitized:
+    def test_unreferenced_null_stations_and_duplicate_stops_removed(self):
+        net = SeedFileNetwork(DATA_DIR).load()
+        ids = {s.get("id") for s in net.stations}
+        # Curated audit rows with null coordinates and no line: not routable.
+        assert "dl_bledi_curated_workbook_ajim" not in ids
+        assert "bir_mouzaina" not in ids
+        line = next(l for l in net.lines if l.get("id") == "bus_836_31b")
+        stops = line.get("stations") or line.get("stops") or []
+        ids_in_line = [str(s) if isinstance(s, str) else s.get("id") for s in stops]
+        assert len(ids_in_line) == len(set(ids_in_line)), "duplicate stop id in bus_836_31b"
+        assert len(ids_in_line) == 62, len(ids_in_line)

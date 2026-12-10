@@ -106,7 +106,7 @@ export const T: Record<Lang, Dict> = {
     lineCatalog: "Lignes",
     noStops: "aucun arrêt",
     noStopsShort: "vide",
-    hiddenEmptyLines: "{n} ligne(s) sans arrêts masquées — cherchez pour les voir.",
+    hiddenEmptyLines: "{n} ligne(s) sans arrêts masquées — indisponibles.",
   },
   ar: {
     from: "الانطلاق",
@@ -211,7 +211,7 @@ export const T: Record<Lang, Dict> = {
     lineCatalog: "الخطوط",
     noStops: "لا محطات",
     noStopsShort: "فارغ",
-    hiddenEmptyLines: "{n} خطًا بدون محطات مخفي — ابحث لعرضه.",
+    hiddenEmptyLines: "{n} خطًا بدون محطات مخفي — غير متاحة.",
   },
   en: {
     from: "From",
@@ -316,7 +316,7 @@ export const T: Record<Lang, Dict> = {
     lineCatalog: "Lines",
     noStops: "no stops",
     noStopsShort: "empty",
-    hiddenEmptyLines: "{n} stop-less line(s) hidden — search to see them.",
+    hiddenEmptyLines: "{n} stop-less line(s) hidden — not available.",
   },
 };
 
