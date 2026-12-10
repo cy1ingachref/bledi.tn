@@ -2,10 +2,14 @@
 
 Status: **Partially implemented.** Phase 1 (ledger + validator + stale-golden check) and
 phase 2a (ledger pointer split, descriptor classification, four-count stale summary, and
-the non-blocking `parity` CI job) are implemented; phase 2 (manifest/commit stale detection,
+the non-blocking `parity` CI job) are implemented; **phase 2b (strict pointer coverage:
+a diff is covered only if every changed path is under an accepted pointer and the replayed
+value at each pointer matches its accepted sha256; PENDING covers nothing; descriptors
+compared by shape+sha256; ledger rewritten with accepted sha256; CI paths filter; +8 unit
+tests)** is implemented in this PR; phase 2 (manifest/commit stale detection,
 regeneration execution, C3 blocking promotion) is pending. See §5 (CI) and §9 (log). Owner
 approval for the ledger entries: Ashe, 2026-12-09 (G14 and G15-degraded); the G15-live
-entry is **PENDING (owner to confirm)**.
+entry is **PENDING (owner to confirm)** and covers nothing until approved.
 
 Context: branched from `origin/main` at `d92fe34` (#187). Chain since #178:
 #182–#185 docs, #186 code (louage ids namespaced `louage_<id>`), #187 tests.
@@ -129,9 +133,18 @@ silently accepted. Today the code allowlist is empty, so every diff is a regress
 human-approved record of *expected* diffs (cause, PR, expiry), separate from — and
 feeder to — the code allowlist.
 
-**Format** (one entry per diff; ledger file is an option in §6a): `id`, `file path`
-(corpus file + JSON pointer), `pairs affected`, `before`/`after` (concrete values),
-`cause`, `PR`, `owner approval` (who/when), `expiry or review date`.
+**Format** (one entry per diff; ledger file is an option in §6a): `id`, `file` (a list of
+corpus-file items, each with a `pointers` list of `{pointer, sha256}` — the accepted
+canonical-JSON sha256 of the replayed value at that pointer), `pairs affected`,
+`before`/`after` (concrete values), `cause`, `PR`, `owner approval` (who/when), `expiry or
+review date`. **Strict coverage (step 1):** a diff is covered only if (a) every changed
+path is under one of the entry's pointers for that corpus file, and (b) the replayed value
+at each pointer matches the accepted sha256 (canonical JSON). An entry whose
+`owner_approval` starts with **PENDING covers nothing** (step 2). Descriptors (no stored
+body) are compared by shape and sha256 (step 6): a sha256 match is content-verified
+identical; a sha256 mismatch with the same shape is not comparable (old content not
+stored, so sha256-only regression detection is unreliable); a shape mismatch is a
+structural regression.
 
 **Seed entry for the #186 case.** The #186 commit message states:
 "Corpus re-run (degraded+live): G14/G15 itineraries corrected — the bogus
@@ -242,6 +255,17 @@ the <10 min budget; if the owner prefers it off the hot path, move the live step
 `workflow_dispatch`/schedule. The stale check classifies descriptor bodies (R03/R08/R16) as
 "not comparable (fingerprint only)" so they never fail it, and exits non-zero only for real
 diffs not covered by the ledger.
+
+**Phase 2b — implemented (strict coverage; follow-up to #190).** `.github/workflows/transit.yml`:
+the `paths` filter now includes `scripts/parity_*.py`, `scripts/stale_golden_check.py`,
+`tests/parity/**` and `docs/parity-ledger.md` so ledger/code/doc changes trigger the check;
+and the `check` job is skipped on `labeled` events (`if: github.event.action != 'labeled'`,
+since a label can re-trigger the `parity` job without rerunning the full check). The `parity`
+job runs `scripts/parity_ledger.py validate` (always, cheap — now including the strict
+corpus pinning: pointer resolves, accepted sha != stored) and
+`scripts/stale_golden_check.py` (degraded + live), and uploads the diff reports as the
+`parity-diff-reports` artefact. It still never blocks a merge (continue-on-error, not
+required), and its steps are read individually (continue-on-error can hide a failure).
 
 ---
 
@@ -374,13 +398,61 @@ differs-covered / differs-uncovered / not-comparable), exiting non-zero only for
 real diffs; non-blocking `parity` CI job added to transit.yml (§5); +5 unit tests (21 in
 test_parity_ledger.py). Full suite 347 passed (was 342 at #189 = 326 baseline + 16; +5 new).
 
+Phase 2b (this change, follow-up to #190): strict coverage in `ledger_covers` (a diff is
+covered only if every changed path is under an accepted pointer AND the replayed value at
+each pointer matches its accepted sha256; PENDING covers nothing); the validator enforces
+the strict schema (file items with `pointers` = [{pointer, sha256}], sha256 64-hex, pointer
+resolves in the corpus for the entry's id, and the accepted sha differs from the stored
+corpus value) and the markdown render shows pointer -> accepted sha256; the stale check
+compares descriptors by shape+sha256 (sha256 match = identical; sha256 differ + shape
+match = not_comparable with the evidence that sha256-only regression detection is
+unreliable because the old body is not stored; shape mismatch = structural regression);
+the ledger is rewritten to the strict schema (3 entries: G14 both builds `/itineraries/2`;
+G15-degraded `/itineraries/2`; G15-live `/itineraries/1` + `/itineraries/2`, owner_approval
+PENDING) with the G15-live before/after rewritten from the decoded corpus and a fresh live
+replay (see below); `transit.yml` paths filter + skip the `check` job on `labeled`;
++8 unit tests (test_parity_ledger.py now 29: the 6 step-3 coverage cases — itineraries
+deleted, error body, change outside the pointer, different value inside the pointer, pending
+entry, valid accepted case — plus validator pinning/does-not-resolve/no-op-sha cases).
+
+Results (golden group; strict coverage; PENDING covers nothing; descriptors not-comparable
+with shape/sha256 evidence): degraded 50 identical / 2 differs-covered (G14, G15) / 0
+differs-uncovered / 2 not-comparable (R03, R16); live 49 identical / 1 differs-covered
+(G14) / 1 differs-uncovered (G15-live, PENDING) / 3 not-comparable (R03, R08, R16).
+Total 99 identical / 3 differs-covered / 1 differs-uncovered / 5 not-comparable. The live
+stale check FAILS on G15 (the G15-live entry is PENDING and covers nothing) — correct,
+not worked around; the degraded check passes. The not-comparable descriptors are the
+corpus descriptor artifacts (recorded body is `_fingerprint`/`bytes`/`sha256`/`shape`, not
+the route/plan response), never regressions.
+
+G15-live before/after (rewritten from the decoded corpus + a fresh live replay; index 1 and
+2, stored vs replayed, mode+distance; the 2840 m leg: stored = taxi (type 'taxi'), replayed
+= walk (type 'walk')): index 1 stored 12 legs (walk 1106 + walk 57 + nine metro
+770/2105/905/1090/695/1171/661/1845/889 + walk 2678) -> replayed 12 legs (walk 235 + metro
+1274 + nine metro 770..889 + walk 2678); index 2 stored 7 legs (walk 1106/57/853/1403/3810/
+515 + taxi 2840, dur 107.0) -> replayed 2 legs (walk 3585 + walk 2840, dur 85.7). The old
+"before" wrongly called index 1 a "3-leg bus 1106/57/853" (there is no 853 in index 1; that
+853 belongs to index 2) and the "after" wrongly called index 1 a bare "235 m option" (it is
+a 12-leg option). G14/G15-degraded before/after were already accurate and are unchanged;
+their owner_approval text is unchanged ("Ashe, 2026-12-09").
+
+Step 6 (descriptors never compared before): R03/R16 (both builds) and R08 (live) now compare
+by shape and sha256 — shape matches (nested signature counts+keys) but sha256 differs (old
+body not stored), so they are not_comparable with the evidence that sha256-only regression
+detection is unreliable (cannot distinguish volatile fields such as elapsed_s from a real
+regression); R08 (degraded) is a real response (identical). This is the evidence-based
+answer to "compare by shape and sha256, or explain why that is unreliable": shape is
+reliable (matches), sha256-only regression detection is unreliable (old content not stored).
+
 Phase 2 remaining (not here): manifest/commit stale detection, regeneration execution (B1),
-and the C3 blocking promotion. (The CI job itself is now implemented in 2a.)
+and the C3 blocking promotion. (The CI job itself is now implemented in 2a/2b.)
 
 ---
 
 *Status: phase 1 implemented (ledger + validator + stale-golden check) and phase 2a
 implemented (ledger pointer split, descriptor classification, four-count stale summary,
-non-blocking `parity` CI job); phase 2 (manifest/commit stale detection, regeneration,
-C3 promotion) pending. Owner approval: Ashe, 2026-12-09 (G14 + G15-degraded entries);
-G15-live entry PENDING (owner to confirm).*
+non-blocking `parity` CI job); phase 2b implemented in this PR (strict pointer coverage,
+PENDING covers nothing, descriptors compared by shape+sha256, ledger rewritten with accepted
+sha256, CI paths filter + skip check on labeled, +8 unit tests); phase 2 (manifest/commit
+stale detection, regeneration, C3 promotion) pending. Owner approval: Ashe, 2026-12-09
+(G14 + G15-degraded entries); G15-live entry PENDING (owner to confirm, covers nothing).*

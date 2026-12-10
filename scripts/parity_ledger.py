@@ -2,6 +2,10 @@
 
 Checks (exit non-zero with a clear message on failure):
   - schema: required fields present, correct types, no unknown fields
+  - strict file items: 'path' + 'pointers' (non-empty list of {pointer, sha256});
+    sha256 is 64-hex, pointer is a JSON pointer, it resolves in the corpus for the
+    entry's id, and the accepted sha256 differs from the stored corpus value (a real
+    diff must be accepted, not a no-op)
   - duplicate coverage (same pair id + corpus file in more than one entry; a pair id may span entries for different files/builds)
   - expired review dates (expiry_or_review < today)
   - entries whose corpus file path does not exist
@@ -22,6 +26,76 @@ LEDGER = core.REPO_ROOT / "tests/parity/ledger.jsonl"
 MARKDOWN = core.REPO_ROOT / "docs/parity-ledger.md"
 REQUIRED = core.LEDGER_REQUIRED
 ALLOWED = set(REQUIRED)  # strict: unknown fields are errors
+
+_CORPUS_CACHE: dict[str, list[dict]] = {}
+
+
+def _load_corpus_cached(path: str | Path) -> list[dict]:
+    key = core._norm_path(path)
+    if key not in _CORPUS_CACHE:
+        _CORPUS_CACHE[key] = core.load_corpus(core.REPO_ROOT / key)
+    return _CORPUS_CACHE[key]
+
+
+def _check_file_item_strict(f: dict, entry_id: list[str], where: str, problems: list[str]) -> None:
+    """Validate one strict file item and pin its accepted values against the corpus.
+
+    'pointers' is a non-empty list of {pointer, sha256}; the pointer must resolve in
+    the corpus for the entry's id, and the accepted sha256 must differ from the stored
+    corpus value (so the entry really pins a changed value, not a no-op).
+    """
+    if not (isinstance(f, dict) and "path" in f and "pointers" in f):
+        problems.append(f"{where}: each file entry needs 'path' and 'pointers' (list of {{pointer, sha256}})")
+        return
+    pointers = f["pointers"]
+    if not (isinstance(pointers, list) and pointers):
+        problems.append(f"{where}: 'pointers' must be a non-empty list")
+        return
+    full = Path(f["path"])
+    if not full.is_absolute():
+        full = core.REPO_ROOT / full
+    if not full.exists():
+        problems.append(f"{where}: file path does not exist: {f['path']}")
+        return
+    try:
+        corpus = _load_corpus_cached(f["path"])
+    except Exception as exc:  # noqa: BLE001
+        problems.append(f"{where}: cannot load corpus {f['path']}: {exc}")
+        return
+    bodies = [e.get("body") for e in corpus if e.get("id") in set(entry_id) and "body" in e]
+    if not bodies:
+        problems.append(f"{where}: no corpus entry with id {entry_id!r} in {f['path']}")
+        return
+    for p in pointers:
+        if not (isinstance(p, dict) and "pointer" in p and "sha256" in p):
+            problems.append(f"{where}: each pointer needs 'pointer' and 'sha256'")
+            continue
+        ptr = p["pointer"]
+        sha = str(p["sha256"])
+        if not (isinstance(ptr, str) and ptr.startswith("/")):
+            problems.append(f"{where}: pointer must be a JSON pointer string starting with '/' (got {ptr!r})")
+            continue
+        if not (len(sha) == 64 and all(c in "0123456789abcdef" for c in sha.lower())):
+            problems.append(f"{where}: sha256 must be a 64-char hex string (got {sha!r})")
+            continue
+        resolved_any = False
+        sha_matches_stored = False
+        for body in bodies:
+            try:
+                val = core.resolve_json_pointer(body, ptr)
+            except (KeyError, IndexError, ValueError, TypeError):
+                continue
+            resolved_any = True
+            if core.canonical_sha256(val) == sha:
+                sha_matches_stored = True
+                break
+        if not resolved_any:
+            problems.append(f"{where}: pointer {ptr!r} does not resolve in corpus {f['path']} for id {entry_id!r}")
+        elif sha_matches_stored:
+            problems.append(
+                f"{where}: accepted sha256 for {ptr!r} equals the stored corpus value "
+                f"(no real diff is accepted; the ledger must pin a changed value)"
+            )
 
 
 def validate(
@@ -69,13 +143,7 @@ def validate(
                 problems.append(f"{where}: 'file' must be a non-empty list")
             else:
                 for f in e["file"]:
-                    if not (isinstance(f, dict) and "path" in f and "pointer" in f):
-                        problems.append(f"{where}: each file entry needs 'path' and 'pointer'")
-                        continue
-                    _p = Path(f["path"])
-                    _full = _p if _p.is_absolute() else (core.REPO_ROOT / _p)
-                    if not _full.exists():
-                        problems.append(f"{where}: file path does not exist: {f['path']}")
+                    _check_file_item_strict(f, e.get("id") or [], where, problems)
         if "pairs_affected" in e and not isinstance(e["pairs_affected"], int):
             problems.append(f"{where}: 'pairs_affected' must be an integer")
         for f in ("before", "after", "cause", "pr", "owner_approval"):
@@ -127,7 +195,7 @@ def main(argv: list[str] | None = None) -> int:
         for p in problems:
             print(f"  - {p}", file=sys.stderr)
         return 1
-    print(f"OK: ledger valid (schema, ids, expiry, files, markdown consistent).")
+    print(f"OK: ledger valid (schema, strict pointers/corpus pinning, ids, expiry, files, markdown consistent).")
     return 0
 
 
