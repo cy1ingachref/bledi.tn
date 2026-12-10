@@ -1,7 +1,11 @@
-# 0006 — Parity method (design only)
+# 0006 — Parity method (implemented: phase 1 + phase 2a)
 
-Status: **Proposed (design only). No code, data or corpus changes in this ADR.** Owner
-approval pending. Nothing here is implemented; this documents the *method*.
+Status: **Partially implemented.** Phase 1 (ledger + validator + stale-golden check) and
+phase 2a (ledger pointer split, descriptor classification, four-count stale summary, and
+the non-blocking `parity` CI job) are implemented; phase 2 (manifest/commit stale detection,
+regeneration execution, C3 blocking promotion) is pending. See §5 (CI) and §9 (log). Owner
+approval for the ledger entries: Ashe, 2026-12-09 (G14 and G15-degraded); the G15-live
+entry is **PENDING (owner to confirm)**.
 
 Context: branched from `origin/main` at `d92fe34` (#187). Chain since #178:
 #182–#185 docs, #186 code (louage ids namespaced `louage_<id>`), #187 tests.
@@ -226,6 +230,19 @@ pattern **[doc]**).
   N runs; (d) runtime within budget; (e) owner signs off. Until then non-blocking
   (informational), like the mobile-live opt-in pattern in 0005.
 
+**Phase 2a — implemented (non-blocking CI job).** `.github/workflows/transit.yml` gains a
+`parity` job: non-required (the repo has no required-checks config) and `continue-on-error`,
+gated by the opt-in `parity` PR label (same style as the mobile-live/e2e label gates) and run
+with `BLEDI_REQUIRE_PARITY=1` in its env. It runs `scripts/parity_ledger.py validate`
+(always, cheap) and `scripts/stale_golden_check.py` — degraded on the label (~14 s) and live
+too (~301.7 s measured ≈ 5 min, within the ADR <10 min/corpus budget) — and uploads the diff
+reports as the `parity-diff-reports` artefact. It never blocks a merge (continue-on-error,
+not required). Decision: live is included in the label job because the measured 301.7 s fits
+the <10 min budget; if the owner prefers it off the hot path, move the live step to
+`workflow_dispatch`/schedule. The stale check classifies descriptor bodies (R03/R08/R16) as
+"not comparable (fingerprint only)" so they never fail it, and exits non-zero only for real
+diffs not covered by the ledger.
+
 ---
 
 ## 6. Options and trade-offs
@@ -347,11 +364,23 @@ Implemented (docs + scripts + one ledger entry; no corpus/CI/routing edits):
   Full suite 342 passed (326 baseline + 16). `lint-imports` KEPT; `check_doc_links.py`
   and `check_no_local_paths.py` OK.
 
-Phase 2 remaining (not here): the CI job gated by `BLEDI_REQUIRE_PARITY=1` (ADR §5),
-manifest/commit stale detection, regeneration execution (B1), and the C3 blocking promotion.
+Phase 2a (this change, follow-up to #189): ledger split into 3 precise entries (G14 both
+builds `/itineraries/2`; G15-degraded `/itineraries/2`; G15-live its own entry with
+`/itineraries/1` + `/itineraries/2`, owner_approval "PENDING (owner to confirm)"); validator
+duplicate rule changed to (pair id + corpus file) so a pair may span builds (and corpus paths
+resolve against the repo root, not cwd); stale check now classifies descriptor bodies as
+"not comparable (fingerprint only)" and prints a four-count summary (identical /
+differs-covered / differs-uncovered / not-comparable), exiting non-zero only for uncovered
+real diffs; non-blocking `parity` CI job added to transit.yml (§5); +5 unit tests (21 in
+test_parity_ledger.py). Full suite 347 passed (was 342 at #189 = 326 baseline + 16; +5 new).
+
+Phase 2 remaining (not here): manifest/commit stale detection, regeneration execution (B1),
+and the C3 blocking promotion. (The CI job itself is now implemented in 2a.)
 
 ---
 
-*Status: phase 1 implemented (ledger + validator + stale-golden check); phase 2 (CI job,
-manifest stale detection, regeneration, C3 promotion) pending. Owner approval: Ashe,
-2026-12-09 (G14/G15 ledger entry).*
+*Status: phase 1 implemented (ledger + validator + stale-golden check) and phase 2a
+implemented (ledger pointer split, descriptor classification, four-count stale summary,
+non-blocking `parity` CI job); phase 2 (manifest/commit stale detection, regeneration,
+C3 promotion) pending. Owner approval: Ashe, 2026-12-09 (G14 + G15-degraded entries);
+G15-live entry PENDING (owner to confirm).*

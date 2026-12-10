@@ -14,6 +14,7 @@ sys.path.insert(0, str(REPO / "scripts"))
 
 import parity_core as core  # noqa: E402
 import parity_ledger as ledger_mod  # noqa: E402
+import stale_golden_check as sg  # noqa: E402
 
 TODAY = date(2026, 12, 9)
 
@@ -177,3 +178,56 @@ def test_validate_empty_ledger_ok(tmp_path):
     ledger, md = _ok(tmp_path, [])
     _, problems = ledger_mod.validate(ledger, md, today=TODAY)
     assert problems == [], problems
+
+
+# --- stale check: descriptor classification (small fixtures, no router) ---
+def test_is_descriptor_detects_fingerprint_body():
+    assert sg._is_descriptor({"_fingerprint": "abc", "bytes": 123}) is True
+    assert sg._is_descriptor({"shape": {"itineraries": 0}}) is True
+    assert sg._is_descriptor({"sha256": "deadbeef"}) is True
+
+
+def test_is_descriptor_false_for_route_response():
+    assert sg._is_descriptor({"itineraries": [{"legs": []}], "available_modes": ["walk"]}) is False
+    # a descriptor key alongside a real itinerary is not treated as a pure descriptor
+    assert sg._is_descriptor({"itineraries": [], "shape": 1}) is False
+
+
+def test_classify_entry_four_categories():
+    ledger = [{"id": ["G14"], "file": [{"path": "corpus.jsonl.gz", "pointer": "/itineraries/2"}]}]
+    stored_desc = {"_fingerprint": "x"}
+    stored_real = {"itineraries": [{"legs": [{"distance_m": 1019}]}]}
+    replayed_real = {"itineraries": [{"legs": [{"distance_m": 149}]}]}
+    # not_comparable: descriptor stored body (never a regression)
+    assert sg.classify_entry(stored_desc, replayed_real, ledger, "corpus.jsonl.gz", "G14")[0] == "not_comparable"
+    # identical: real bodies equal
+    assert sg.classify_entry(stored_real, stored_real, ledger, "corpus.jsonl.gz", "G14")[0] == "identical"
+    # covered: real diff + ledger entry
+    assert sg.classify_entry(stored_real, replayed_real, ledger, "corpus.jsonl.gz", "G14")[0] == "covered"
+    # uncovered: real diff, no ledger -> the only class that fails the plain check
+    assert sg.classify_entry(stored_real, replayed_real, [], "corpus.jsonl.gz", "G99")[0] == "uncovered"
+
+
+def test_split_same_id_different_files_not_duplicate(tmp_path):
+    (tmp_path / "degraded.jsonl.gz").write_bytes(b"")
+    (tmp_path / "live.jsonl.gz").write_bytes(b"")
+    e1 = _entry(tmp_path, id=["G15"], file=[{"path": str(tmp_path / "degraded.jsonl.gz"), "pointer": "/itineraries/2"}])
+    e2 = _entry(tmp_path, id=["G15"], file=[{"path": str(tmp_path / "live.jsonl.gz"), "pointer": "/itineraries/1"}])
+    ledger, md = _ok(tmp_path, [e1, e2])
+    _, problems = ledger_mod.validate(ledger, md, today=TODAY)
+    assert problems == [], problems
+
+
+def test_real_ledger_valid_three_entries_pending():
+    ledger_path = REPO / "tests/parity/ledger.jsonl"
+    md_path = REPO / "docs/parity-ledger.md"
+    entries, problems = ledger_mod.validate(ledger_path, md_path, today=TODAY)
+    assert problems == [], problems
+    assert len(entries) == 3
+    g15 = [e for e in entries if "G15" in e["id"]]
+    assert len(g15) == 2  # degraded + live, different files -> not a duplicate
+    assert "PENDING (owner to confirm)" in {e["owner_approval"] for e in g15}
+    assert "Ashe, 2026-12-09" in {e["owner_approval"] for e in g15}
+    g14 = [e for e in entries if "G14" in e["id"]]
+    assert len(g14) == 1
+    assert {f["pointer"] for f in g14[0]["file"]} == {"/itineraries/2"}

@@ -3,6 +3,7 @@ name: Transit
 on:
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, labeled]
     paths:
       - 'services/transit/**'
       - 'data/**'
@@ -54,3 +55,55 @@ jobs:
           done
           echo "All attempts failed"
           exit 1
+
+  parity:
+    # Non-blocking (NOT a required check). Gated by the opt-in "parity" PR label
+    # (same style as the mobile-live/e2e label gates) and runs with
+    # BLEDI_REQUIRE_PARITY=1 in its env. Runs ledger validate (always cheap) +
+    # stale-golden replay: degraded on the label (~14 s) and live (~302 s measured
+    # ~5 min, within the ADR <10 min/corpus budget). continue-on-error so a red
+    # parity run never blocks a merge. Uploads the diff reports as an artefact.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (contains(github.event.pull_request.labels.*.name, 'parity') &&
+       (github.event.action != 'labeled' || github.event.label.name == 'parity'))
+    continue-on-error: true
+    concurrency:
+      group: ${{ github.workflow }}-parity-${{ github.ref }}-${{ github.run_id }}
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      BLEDI_REQUIRE_PARITY: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          lfs: true   # live replay needs the 152 MB road_graph.npz
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: services/transit/requirements-dev.lock.txt
+      - run: python -m pip install --require-hashes -r services/transit/requirements-dev.lock.txt
+      - run: python -m pip install --no-deps -e services/transit
+      - name: Validate ledger (always, cheap)
+        run: python scripts/parity_ledger.py validate
+      - name: Stale-golden check - degraded build (~14 s)
+        shell: /usr/bin/bash {0}
+        run: |
+          set -o pipefail
+          python scripts/stale_golden_check.py --builds degraded 2>&1 | tee parity-degraded.txt
+      - name: Stale-golden check - live build (~5 min, within ADR budget)
+        shell: /usr/bin/bash {0}
+        run: |
+          set -o pipefail
+          python scripts/stale_golden_check.py --builds live 2>&1 | tee parity-live.txt
+      - name: Upload diff reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: parity-diff-reports
+          path: |
+            parity-degraded.txt
+            parity-live.txt
+          if-no-files-found: warn

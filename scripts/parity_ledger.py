@@ -2,7 +2,7 @@
 
 Checks (exit non-zero with a clear message on failure):
   - schema: required fields present, correct types, no unknown fields
-  - duplicate pair ids (no id appears in more than one entry)
+  - duplicate coverage (same pair id + corpus file in more than one entry; a pair id may span entries for different files/builds)
   - expired review dates (expiry_or_review < today)
   - entries whose corpus file path does not exist
   - the generated markdown view is up to date with the JSONL
@@ -33,7 +33,7 @@ def validate(
     today = today or date.today()
     problems: list[str] = []
     entries = core.load_jsonl(ledger_path)
-    seen_ids: dict[str, int] = {}
+    seen_cov: dict[tuple[str, str], int] = {}
     for i, e in enumerate(entries, 1):
         where = f"entry {i} ({e.get('id') if isinstance(e, dict) else type(e).__name__})"
         if not isinstance(e, dict):
@@ -49,10 +49,21 @@ def validate(
             if not (isinstance(e["id"], list) and e["id"] and all(isinstance(x, str) and x for x in e["id"])):
                 problems.append(f"{where}: 'id' must be a non-empty list of strings")
             else:
-                for pid in e["id"]:
-                    if pid in seen_ids:
-                        problems.append(f"{where}: duplicate id {pid!r} (also in entry {seen_ids[pid]})")
-                    seen_ids[pid] = i
+                # Duplicate = the SAME (pair id, corpus file) covered by more than one
+                # entry. A pair id may legitimately appear in several entries when it
+                # covers different files/builds (e.g. G15 degraded vs G15 live).
+                keys = set()
+                for f in e.get("file") or []:
+                    if isinstance(f, dict) and "path" in f:
+                        for pid in e["id"]:
+                            keys.add((pid, core._norm_path(f["path"])))
+                for pid, path in keys:
+                    if (pid, path) in seen_cov:
+                        problems.append(
+                            f"{where}: duplicate id {pid!r} in file {path} (also in entry {seen_cov[(pid, path)]})"
+                        )
+                    else:
+                        seen_cov[(pid, path)] = i
         if "file" in e:
             if not (isinstance(e["file"], list) and e["file"]):
                 problems.append(f"{where}: 'file' must be a non-empty list")
@@ -61,7 +72,9 @@ def validate(
                     if not (isinstance(f, dict) and "path" in f and "pointer" in f):
                         problems.append(f"{where}: each file entry needs 'path' and 'pointer'")
                         continue
-                    if not Path(f["path"]).exists():
+                    _p = Path(f["path"])
+                    _full = _p if _p.is_absolute() else (core.REPO_ROOT / _p)
+                    if not _full.exists():
                         problems.append(f"{where}: file path does not exist: {f['path']}")
         if "pairs_affected" in e and not isinstance(e["pairs_affected"], int):
             problems.append(f"{where}: 'pairs_affected' must be an integer")
