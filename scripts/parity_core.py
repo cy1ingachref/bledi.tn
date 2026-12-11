@@ -2,11 +2,18 @@
 
 No network, no road_graph, no I/O beyond the paths passed in, so it is unit-testable
 with small fixtures. The ledger JSONL is canonical; the markdown view is generated.
+
+Strict coverage (ledger_covers): a diff is covered only if (a) every changed path is
+under one of the entry's pointers for that corpus file, and (b) the replayed value at
+each pointer matches the accepted sha256 (canonical JSON) stored in that file item.
+An entry with owner_approval starting "PENDING" covers nothing.
 """
 from __future__ import annotations
 
 import gzip
+import hashlib
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -91,21 +98,109 @@ def _norm_path(p: str | Path) -> str:
     return ap.as_posix()
 
 
-def ledger_covers(
-    ledger: list[dict[str, Any]], file_path: str | Path, pair_id: str
-) -> dict[str, Any] | None:
-    """Return the ledger entry covering (file_path, pair_id), else None.
+def canonical_sha256(value: Any) -> str:
+    """sha256 of the canonical JSON (sorted keys, compact separators) of a value."""
+    payload = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
-    Paths are compared repo-root-relative so an absolute corpus path (as the stale
-    check passes) matches the ledger's relative path.
+
+def resolve_json_pointer(body: Any, pointer: str) -> Any:
+    """Resolve a JSON pointer (e.g. /itineraries/2) against a JSON body.
+
+    Raises KeyError/IndexError/ValueError/TypeError if the pointer does not resolve.
+    """
+    if pointer in ("", "/"):
+        return body
+    cur = body
+    for raw in pointer.strip("/").split("/"):
+        tok = raw.replace("~1", "/").replace("~0", "~")
+        if isinstance(cur, list):
+            cur = cur[int(tok)]
+        elif isinstance(cur, dict):
+            cur = cur[tok]
+        else:
+            raise TypeError(f"cannot descend into {type(cur).__name__} at {pointer!r}")
+    return cur
+
+
+def json_path_to_pointer(path: str) -> str:
+    """Convert a diff JSON path ($.a.b[0].c) to a JSON pointer (/a/b/0/c)."""
+    if path == "$":
+        return ""
+    s = path[1:] if path.startswith("$") else path
+    s = re.sub(r"\.([A-Za-z_][A-Za-z0-9_]*)", r"/\1", s)
+    s = re.sub(r"\[(\d+)\]", r"/\1", s)
+    return s
+
+
+def entry_pointers_for_file(entry: dict, file_path: str | Path) -> list[dict] | None:
+    """The [{pointer, sha256}] list for the file item in `entry` matching file_path.
+
+    Strict schema: each file item carries a `pointers` list of {pointer, sha256}
+    (accepted canonical-JSON hashes of the replayed value at that pointer). Returns
+    None if the file has no item or the item has no usable `pointers` list.
+    """
+    norm = _norm_path(file_path)
+    for f in entry.get("file") or []:
+        if _norm_path(f.get("path", "")) == norm:
+            pointers = f.get("pointers")
+            if isinstance(pointers, list) and pointers:
+                return pointers
+            return None
+    return None
+
+
+def ledger_covers(
+    ledger: list[dict[str, Any]],
+    file_path: str | Path,
+    pair_id: str,
+    changes: list[dict[str, Any]],
+    replayed_body: Any,
+) -> dict[str, Any] | None:
+    """Strictly return the ledger entry covering (file_path, pair_id) with this diff, else None.
+
+    A diff is covered ONLY if BOTH hold:
+      (a) every changed path (as a JSON pointer) is under one of the entry's pointers
+          for that corpus file (so the diff is confined to the accepted itineraries), and
+      (b) the replayed value at EACH pointer matches the accepted sha256 stored in that
+          file item (canonical JSON). So the ledger pins the exact expected value at the
+          pointer and the current router must reproduce it.
+    An entry whose owner_approval starts with PENDING covers nothing (returns None).
+    Paths are compared repo-root-relative so an absolute corpus path matches the
+    ledger's relative path.
     """
     norm = _norm_path(file_path)
     for entry in ledger:
         if pair_id not in (entry.get("id") or []):
             continue
-        for f in entry.get("file") or []:
-            if _norm_path(f.get("path", "")) == norm:
-                return entry
+        approval = (entry.get("owner_approval") or "")
+        if approval.strip().upper().startswith("PENDING"):
+            continue  # PENDING covers nothing (step 2)
+        pointers = entry_pointers_for_file(entry, file_path)
+        if not pointers:
+            continue
+        # (a) every changed path under one of the pointers
+        confined = True
+        for c in changes:
+            cp = json_path_to_pointer(c["path"])
+            if not any(cp == p["pointer"] or cp.startswith(p["pointer"].rstrip("/") + "/") for p in pointers):
+                confined = False
+                break
+        if not confined:
+            continue
+        # (b) replayed value at each pointer matches the accepted sha256
+        hashes_match = True
+        for p in pointers:
+            try:
+                val = resolve_json_pointer(replayed_body, p["pointer"])
+            except (KeyError, IndexError, ValueError, TypeError):
+                hashes_match = False
+                break
+            if canonical_sha256(val) != p["sha256"]:
+                hashes_match = False
+                break
+        if hashes_match:
+            return entry
     return None
 
 
@@ -125,14 +220,18 @@ def render_ledger_markdown(
         lines.append("_No entries._")
         return "\n".join(lines) + "\n"
     for i, e in enumerate(entries, 1):
-        files = ", ".join(
-            f"`{f.get('path')}` `{f.get('pointer')}`" for f in e.get("file", [])
+        files = "; ".join(
+            f"`{f.get('path')}` -> "
+            + ", ".join(
+                f"`{p.get('pointer')}`@sha:{str(p.get('sha256'))[:12]}..." for p in (f.get("pointers") or [])
+            )
+            for f in e.get("file", [])
         )
         lines += [
             f"## Entry {i} — {', '.join(e.get('id', []))}",
             "",
             f"- pairs_affected: {e.get('pairs_affected')}",
-            f"- files: {files}",
+            f"- files (pointer -> accepted sha256 of replayed value): {files}",
             f"- before: {e.get('before')}",
             f"- after: {e.get('after')}",
             f"- cause: {e.get('cause')}",

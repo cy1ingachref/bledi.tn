@@ -50,6 +50,22 @@ class Catalog:
             return []
         return list(pts)
 
+    def _live_road(self, a_lat: float, a_lon: float, b_lat: float, b_lon: float) -> list[list[float]]:
+        """Real OSM road polyline between two points, [] when unavailable."""
+        if self.paths is None:
+            return []
+        try:
+            got = self.paths.road(a_lat, a_lon, b_lat, b_lon, "car")
+        except Exception:  # pragma: no cover - defensive
+            return []
+        if not got:
+            return []
+        pts, dist_m = got
+        straight = haversine_m(a_lat, a_lon, b_lat, b_lon)
+        if dist_m < 0.95 * straight:
+            return []
+        return list(pts)
+
     def stations(self) -> Json:
         """Every stop as a GeoJSON feature, louage hubs appended after the transit stops."""
         features: list[Json] = []
@@ -458,6 +474,13 @@ class Catalog:
                 live = self._live_track(a["lat"], a["lon"], b["lat"], b["lon"])
                 if live:
                     pts, source = live, "osm-rail"
+            if not pts and mode not in ("train", "metro", "rail", "tram"):
+                # Bus/louage/rural/taxi pairs are missing from the route
+                # geometry cache far more often than rail pairs; the live road
+                # graph fills them so a line does not show fake gaps.
+                live = self._live_road(a["lat"], a["lon"], b["lat"], b["lon"])
+                if live:
+                    pts, source = live, "osm-road"
             gap_m = haversine_m(a["lat"], a["lon"], b["lat"], b["lon"])
             pair = {
                 "from_stop_id": a.get("stop_id"),

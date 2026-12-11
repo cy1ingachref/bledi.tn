@@ -58,6 +58,10 @@ def expand_path(
         walk_geom: list[list[float]] = []
         if live is not None and live[1] >= 0.95 * straight_walk_m:
             walk_geom, walk_m = live[0], live[1]
+        if not walk_geom and walk_m > 1:
+            # No graph path (isolated start): keep a straight access line
+            # instead of an empty geometry that breaks the map leg.
+            walk_geom = [[start_lat, start_lon], [first["lat"], first["lon"]]]
         if walk_m > 1:
             walk_min = walk_m / 1000 / WALK_SPEED_KMH * 60
             steps.append({
@@ -222,6 +226,9 @@ def expand_path(
         walk_geom = []
         if live is not None and live[1] >= 0.95 * straight_walk_m:
             walk_geom, walk_m = live[0], live[1]
+        if not walk_geom and walk_m > 1:
+            # No graph path (isolated end): keep a straight access line.
+            walk_geom = [[prev_lat, prev_lon], [end_lat, end_lon]]
         if walk_m > 1:
             # Distance decides, as in the cost branch of route(), so the drawn
             # leg and the cost agree. A taxi hop also needs a taxi mode
