@@ -37,13 +37,38 @@ type LL = [number, number];
 const xy = ([lat, lon]: LL): [number, number] => [lon, lat];
 const ok = ([lat, lon]: LL) => Number.isFinite(lat) && Number.isFinite(lon);
 
-const lineFC = (paths: LL[][], props: Record<string, unknown> = {}) => ({
+// Chaikin corner-cutting: rounds sharp joints into a smooth "snake" body while
+// keeping endpoints pinned (so the line still meets stations exactly).
+const smoothPath = (pts: LL[], iterations = 2): LL[] => {
+  if (pts.length < 3) return pts;
+  let out = pts;
+  for (let k = 0; k < iterations; k++) {
+    const next: LL[] = [out[0]];
+    for (let i = 0; i < out.length - 1; i++) {
+      const a = out[i];
+      const b = out[i + 1];
+      next.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25]);
+      next.push([a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]);
+    }
+    next.push(out[out.length - 1]);
+    out = next;
+  }
+  return out;
+};
+
+const lineFC = (paths: LL[][], props: Record<string, unknown> = {}, smooth = true) => ({
   type: "FeatureCollection" as const,
-  features: paths.filter((p) => p.length > 1).map((path) => ({
-    type: "Feature" as const,
-    properties: props,
-    geometry: { type: "LineString" as const, coordinates: path.filter(ok).map(xy) },
-  })),
+  features: paths
+    .map((p) => p.filter(ok))
+    .filter((p) => p.length > 1)
+    .map((path) => {
+      const pts = smooth ? smoothPath(path) : path;
+      return {
+        type: "Feature" as const,
+        properties: props,
+        geometry: { type: "LineString" as const, coordinates: pts.map(xy) },
+      };
+    }),
 });
 
 const pointFC = (pts: { pos: LL; label?: string; main?: boolean; color?: string }[]) => ({
@@ -81,10 +106,30 @@ const routeSegments = (route: RouteOption): RouteSegment[] =>
         label: "",
       }));
 
-const routeStopFeatures = (segments: RouteSegment[]) =>
-  segments.flatMap((s) =>
-    s.geometry.slice(1, -1).map((pos) => ({ pos, color: s.color, label: s.label || modeLabel(s.mode) })),
-  );
+// Real station stops for a planned route (boarding/alighting names), not road joints.
+const routeStopFeatures = (route: RouteOption) => {
+  const pts = (route.stopsOnPath || []) as any[];
+  const out: { pos: LL; color: string; label: string }[] = [];
+  for (const s of pts) {
+    if (s?.kind === "walk") continue; // show transit stations, not walk endpoints
+    const pos = (Array.isArray(s) ? s : s?.pos) as LL | undefined;
+    if (!pos || !ok(pos)) continue;
+    const name = String(s?.name || s?.label || "").trim();
+    if (!name) continue;
+    out.push({
+      pos,
+      color: (s?.color as string) || route.color,
+      label: name,
+    });
+  }
+  const seen = new Set<string>();
+  return out.filter((p) => {
+    const k = `${p.pos[0].toFixed(6)},${p.pos[1].toFixed(6)}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+};
 
 /** One marker per boundary where the transport type changes. */
 const routePivots = (segments: RouteSegment[]) => {
@@ -108,11 +153,12 @@ const routePivots = (segments: RouteSegment[]) => {
 const routeFC = (segments: RouteSegment[]) => ({
   type: "FeatureCollection" as const,
   features: segments
+    .map((s) => ({ ...s, geometry: s.geometry.filter(ok) }))
     .filter((s) => s.geometry.length > 1)
     .map((s) => ({
       type: "Feature" as const,
       properties: { color: s.color, mode: s.mode },
-      geometry: { type: "LineString" as const, coordinates: s.geometry.filter(ok).map(xy) },
+      geometry: { type: "LineString" as const, coordinates: smoothPath(s.geometry).map(xy) },
     })),
 });
 
@@ -169,7 +215,7 @@ export default function MapView({ from, to, route, isMobile, sidebarWidth, sheet
           const segs = routeSegments(route);
           set("route", routeFC(segs));
           set("walks", lineFC(route.walkPaths));
-          set("route-stops", pointFC(routeStopFeatures(segs)));
+          set("route-stops", pointFC(routeStopFeatures(route)));
           set("pivots", pointFC(routePivots(segs)));
         }
 
@@ -258,13 +304,44 @@ export default function MapView({ from, to, route, isMobile, sidebarWidth, sheet
         },
       } as never);
       m.addLayer({
-        id: "route-stops-dots", type: "circle", source: "route-stops",
+        id: "stops-labels", type: "symbol", source: "stops",
+        minzoom: STATION_DOT_MIN_ZOOM,
         layout: {
-          visibility: ["case", [">=", ["zoom"], STATION_DOT_MIN_ZOOM], "visible", "none"],
+          "text-field": ["get", "label"],
+          "text-size": 11,
+          "text-offset": [0, 1.2],
+          "text-anchor": "top",
+          "text-optional": true,
+          "text-max-width": 10,
         },
         paint: {
-          "circle-radius": 4, "circle-color": "#fff",
+          "text-color": "#e2e8f0",
+          "text-halo-color": "#0b1220",
+          "text-halo-width": 1.2,
+        },
+      } as never);
+
+      m.addLayer({
+        id: "route-stops-dots", type: "circle", source: "route-stops",
+        paint: {
+          "circle-radius": 5, "circle-color": "#fff",
           "circle-stroke-color": ["coalesce", ["get", "color"], "#1f6f8b"], "circle-stroke-width": 2.5,
+        },
+      } as never);
+      m.addLayer({
+        id: "route-stops-labels", type: "symbol", source: "route-stops",
+        layout: {
+          "text-field": ["get", "label"],
+          "text-size": 11,
+          "text-offset": [0, 1.1],
+          "text-anchor": "top",
+          "text-optional": true,
+          "text-max-width": 10,
+        },
+        paint: {
+          "text-color": "#e2e8f0",
+          "text-halo-color": "#0b1220",
+          "text-halo-width": 1.2,
         },
       } as never);
 

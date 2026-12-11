@@ -27,6 +27,13 @@ export interface RouteSegment {
   label: string;
 }
 
+export interface RouteStop {
+  pos: LatLng;
+  name: string;
+  color: string;
+  kind: "ride" | "walk";
+}
+
 export interface RouteOption {
   id: string;               // stable structural key; never parsed for a mode
   label: string;
@@ -44,7 +51,7 @@ export interface RouteOption {
   price: number | null;
   steps: Step[];
   walkPaths: LatLng[][];
-  stopsOnPath: LatLng[];
+  stopsOnPath: RouteStop[];
   headsign: Place;
   estimated: boolean;
   geometryComplete: boolean;
@@ -292,6 +299,23 @@ function toRouteOption(to: Place, it: any, idx: number, now?: Date): RouteOption
   // not drift while the option card is on screen.
   const depart = now instanceof Date && Number.isFinite(now.getTime()) ? now : new Date();
   const arrive = new Date(depart.getTime() + minutes * 60_000);
+  // Real stop markers: ride boarding/alighting points with names (no road joints).
+  const stopsOnPath: RouteStop[] = [];
+  for (const leg of legs) {
+    const kind = leg?.type === "walk" ? "walk" : "ride";
+    const mi = modeInfo(String(leg?.mode || "bus"), String(leg?.line || ""));
+    const fromPos = Array.isArray(leg?.from) && Number.isFinite(Number(leg.from[0])) && Number.isFinite(Number(leg.from[1]))
+      ? [Number(leg.from[0]), Number(leg.from[1])] as LatLng
+      : (Array.isArray(leg?.geometry) && leg.geometry.length ? [Number(leg.geometry[0][0]), Number(leg.geometry[0][1])] as LatLng : null);
+    const toPos = Array.isArray(leg?.to) && Number.isFinite(Number(leg.to[0])) && Number.isFinite(Number(leg.to[1]))
+      ? [Number(leg.to[0]), Number(leg.to[1])] as LatLng
+      : (Array.isArray(leg?.geometry) && leg.geometry.length ? [Number(leg.geometry[leg.geometry.length - 1][0]), Number(leg.geometry[leg.geometry.length - 1][1])] as LatLng : null);
+    const fromName = String(leg?.from_name || "").trim();
+    const toName = String(leg?.to_name || "").trim();
+    if (fromPos) stopsOnPath.push({ pos: fromPos, name: fromName, color: mi.color, kind });
+    if (toPos) stopsOnPath.push({ pos: toPos, name: toName, color: mi.color, kind });
+  }
+
   const stable = `${it.id || `opt_${idx + 1}`}|${modes.join(",")}|${legs.map((l: any) => `${l.mode}:${l.line}:${l.from_id || l.from_name}:${l.to_id || l.to_name}`).join(",")}`;
   return {
     id: stable,
@@ -310,7 +334,7 @@ function toRouteOption(to: Place, it: any, idx: number, now?: Date): RouteOption
     price: Number.isFinite(Number(it.fare_estimate_dinars)) ? Number(it.fare_estimate_dinars) : null,
     steps,
     walkPaths,
-    stopsOnPath: legGeometries.flat().slice(1, -1),
+    stopsOnPath,
     headsign: to,
     estimated: it.estimated === true,
     geometryComplete: complete,
