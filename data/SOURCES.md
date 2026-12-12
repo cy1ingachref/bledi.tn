@@ -27,7 +27,11 @@ The committed seed used at runtime is built in this order:
 2. `seed_all_tunisia_routes.tagged.json` — provenance-tagged seed
    (`scripts/tag_provenance.py`); read by `services/transit` and pinned by
    `scripts/verify_seed.py`.
-3. `seed_all_tunisia_routes.CLEANED.corrected.json` — corrected seed
+3. `seed_all_tunisia_routes.tagged.json` (rebuilt) — the bus network is
+   rebuilt from the official 2019 Transtu line-stop CSV
+   (`scripts/rebuild_seed_from_transtu.py --write`); BizerteConnect and the
+   two non-CSV bus lines are removed, SNCFT/TGM/PDF lines are reclassified.
+4. `seed_all_tunisia_routes.CLEANED.corrected.json` — corrected seed
    (`scripts/build_corrected_seed.py`, `scripts/correct_corrections.py`,
    `scripts/corrected_pipeline.py`); read by `services/routing` and pinned by
    `scripts/verify_seed.py`.
@@ -42,8 +46,7 @@ intermediate snapshots live in `archive/data-pipeline-history/`.
 
 | File | Built by | Contents |
 |---|---|---|
-| `seed_all_tunisia_routes.tagged.json` | `scripts/import_downloads_transport.py`, `scripts/import_louage_network.py`, `scripts/scrape_bizerteconnect.py`, `scripts/tag_provenance.py` | 7,452 stations, 379 lines |
-| `bizerteconnect_network.json` | `scripts/scrape_bizerteconnect.py` | Raw BizerteConnect API scrape |
+| `seed_all_tunisia_routes.tagged.json` | `scripts/import_downloads_transport.py`, `scripts/import_louage_network.py`, `scripts/rebuild_seed_from_transtu.py`, `scripts/tag_provenance.py` | 7,423 stations, 260 lines |
 | `route_geometry.json`, `taxi_geometry.json` | `services/transit/tools/build_*_geometry.py` | Per-line geometry caches |
 | `rail_graph.npz` (641 KB) | `services/transit/tools/build_rail_graph.py` | Rail graph; **committed** because the test suite asserts long rail legs carry real geometry |
 | `transport_map_corrected.json` | `scripts/build_transport_catalog.py` | Mode-banded network + station mapping consumed by the frontend `transport_catalog.json` |
@@ -85,8 +88,9 @@ environment variable named in parentheses.
 python scripts/import_downloads_transport.py --write
 python scripts/import_louage_network.py --write
 
-# BizerteConnect bus network (live scrape, ~2 min)
-python scripts/scrape_bizerteconnect.py --write
+# Rebuild the Transtu bus network from the official 2019 line-stop CSV
+# (BLEDI_OPERATOR_EXPORTS or pass --csv /path/to/itineraries.csv)
+python scripts/rebuild_seed_from_transtu.py --write
 
 # Provenance tags on every record
 python scripts/tag_provenance.py
@@ -101,11 +105,12 @@ Both importers are idempotent — re-running them reports
 
 ## Known data gaps
 
-- **BizerteConnect has no public stops endpoint.** 404 on `bus-stops/`,
-  `bus-stations/`, `stops/`, `stations/`, `bus-trips/`; `/trips/` and
-  `/season-schedules/` return 401 (admin auth). Its 117 imported lines
-  therefore carry named endpoints and outbound/return schedules, but no
-  intermediate stops and no coordinates.
+- **BizerteConnect was dropped in the 2026-12-12 cleanup.** Its API publishes
+  no stops endpoint (`bus-stops/`, `bus-stations/`, `stops/`, `stations/`,
+  `bus-trips/` return 404; `/trips/` and `/season-schedules/` return 401), so
+  its 117 lines had named endpoints/schedules but no intermediate stops or
+  coordinates and were never routable. They are removed from the seed; the raw
+  scrape and derived tables are no longer tracked.
 - **1,082 SNCFT level crossings** (`resau ferre/**/SNCFT-PN-*`) look like
   stations but are not, and are excluded on purpose.
 - **3 of 8 GTFS zips are corrupt** (`BadZipFile`) — the SNTRI, SORETRAK,

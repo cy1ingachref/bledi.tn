@@ -12,6 +12,7 @@ source values:
 license_status values (pick from the allow-list above):
 - "unknown-third-party" — sourced from a third party whose terms we have not verified
 - "official-public" — from an official/public source (state rail, public agency, etc.)
+- "cc-by-4.0" — Transtu 2019 line-stop itinerary (data.transport.tn)
 - "osm-odbl" — OpenStreetMap-derived, ODbL obligations apply
 - "own-field-data" — collected by us in the field
 """
@@ -46,6 +47,10 @@ MODE_TO_SOURCE: dict[str, str] = {
 SOURCE_TO_LICENSE: dict[str, str] = {
     "tunismapper": "unknown-third-party",
     "transtu": "unknown-third-party",
+    "transtu_lines_2019": "cc-by-4.0",
+    "transtu.com.tn PDF (Tebourba.pdf)": "official-public",
+    "downloads:BLEDI curated workbook": "own-field-data",
+    "official-open-data": "official-public",
     "official-public": "official-public",
     "osm-odbl": "osm-odbl",
     "own-field-data": "own-field-data",

@@ -28,15 +28,20 @@ SOURCE_SEED = DATA / "seed_all_tunisia_routes.tagged.json"
 CORRECTED_SEED = DATA / "seed_all_tunisia_routes.CLEANED.corrected.json"
 
 EXPECTED_SHA256 = {
-    SOURCE_SEED: "28ecec780d60c3c354fae314cee4f94018b6822fdb22f4e3ed701dc80710784a",
-    CORRECTED_SEED: "ef5afdc8bd45c2a2ff0771946ebd4378aec455e0abd7ba4d0d5f6abe5757af7b",
+    SOURCE_SEED: "00eec145ccf9acc702232ace92a1a5d27d79726b90e224d1df10efb2c15dd252",
+    CORRECTED_SEED: "75a136b68b9eb5a2ad0eab110d1bfc0188b8ba74e20bf19e3941db85a0f3a590",
 }
 
-# What the corrected pipeline produced.
-EXPECTED_STATIONS = 7451
-EXPECTED_LINES = 379
+# What the corrected pipeline produced after the 2026-12-12 cleanup:
+# 1,269 tunismapper stations reused, 42 removed (23 exact duplicates, 2
+# termini used only by the dropped 43B line, 17 unreferenced/no-coords),
+# 13 new Transtu CSV stops; 187 bus lines rebuilt from the CC BY 4.0 CSV,
+# 117 BizerteConnect lines and 2 non-CSV bus lines removed, 39 SNCFT/TGM
+# lines reclassified, 4 Tebourba PDF lines reclassified.
+EXPECTED_STATIONS = 7420
+EXPECTED_LINES = 260
 # The rows whose coordinates are unknown, quarantined rather than guessed.
-EXPECTED_WITHOUT_COORDS = 7
+EXPECTED_WITHOUT_COORDS = 4
 # The padded bounding box of Tunisia, with the western limit at 7.50 so Hazoua stays in.
 BOX = (30.23, 37.56, 7.50, 11.65)
 # The correction the pipeline applies: the real Louage & Regional Bus Station footprint.
