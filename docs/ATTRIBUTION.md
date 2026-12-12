@@ -19,9 +19,12 @@ ODbL share-alike terms apply where relevant.
     `https://www.transtu.tn/fr/0143-marche-horaire-hiver-2026-2027.html`.
     Source images are gitignored; only extracted facts are published. No reuse
     terms were visible on the page as of 2026-11-29.
-  - **Transtu PDF (Tebourba.pdf)** — 4 lines tagged `official-public`
-    (confirmation against the publication still pending).
-  - Official public station lists — 266 stations (inferred from mode).
+  - **Transtu PDF (Tebourba.pdf)** — 4 lines and 3 termini reclassified
+    `official-public` in the 2026-12-12 cleanup.
+  - **Transtu 2019 bus line-stop itinerary** — 187 bus lines and 1,282
+    stations reused/created from `data.transport.tn`, CC BY 4.0.
+  - Official public station lists — 323 stations (266 inferred from mode +
+    3 PDF termini + 54 SNCFT/ONCF stations inferred from mode).
 - **SNCFT / ONCF** — rail and metro/TGM lines tagged `official-public` as a
   heuristic; specific citations still to be gathered.
 - **RFR** — state buses.
@@ -53,12 +56,21 @@ pages and the national licence PDF; see `docs/reports/d2-data-licence.md`.
 - **Djerba bus stations (2017)** — CC BY-SA 4.0; **excluded** from any merged
   open set (owner decision 2026-12-05). Do not redistribute.
 
-## Third-party sources with unverified redistribution terms
+## Removed third-party sources (not in the runtime seed)
+
+These were the legacy licence blockers. They are removed from
+`data/seed_all_tunisia_routes.tagged.json` and the corrected seed; the raw
+scrapes and derived Bizerte tables are no longer tracked.
 
 - **Tunismapper** — 227 of 232 legacy lines and 1,315 of 1,711 legacy stations
-  (`unknown-third-party`), plus a tunismapper line-details URL record.
-- **BizerteConnect** — 117 `bc_bus_*` lines (`third-party-public-api`), from an
-  undocumented JSON API; not routable (no stops published).
+  (`unknown-third-party`), plus a tunismapper line-details URL record. Replaced
+  by the CC BY 4.0 Transtu 2019 itinerary for 187 bus lines. Of the 1,315
+  tunismapper stations, 1,269 were reused, 42 were removed (23 exact
+  duplicates, 2 termini used only by the dropped 43B line, 17
+  unreferenced/no-coordinates), and 13 new CSV stops were added.
+- **BizerteConnect** — 117 `bc_bus_*` lines (`third-party-public-api`) from an
+  undocumented JSON API; not routable (no stops published). Removed with their
+  raw scrape and derived tables.
 
 ## Other sources referenced in research
 
@@ -75,6 +87,11 @@ Web credits must be added when an overlaid official timetable first ships
 
 ## Status
 
-The dataset license is undecided — see [LICENSE.TODO](../LICENSE.TODO) and the
-full audit in [docs/provenance.md](provenance.md). This file records credit,
-not a license grant.
+The rebuilt bus network is usable under CC BY 4.0 (Transtu 2019 itinerary)
+with the official/public and own-field records noted above. 76 bus/unknown-mode
+stations still carry `unknown` provenance because they are used by lines and
+their upstream source was never recorded; they are flagged, not silently
+licensed. Louage itself is user-compiled and common knowledge. The open profile
+remains OSM/ODbL only. See [LICENSE.TODO](../LICENSE.TODO)
+and the full audit in [docs/provenance.md](provenance.md). This file records
+credit, not a license grant.

@@ -1,6 +1,18 @@
 # Open stations assessment — evidence only
 
-**Status: awaiting owner approval.** No pipeline, seed, `DATA_PROFILE` default, corpus or data file was changed. The external lead file was read in place; nothing from it was copied into the repository.
+**Status: research report; the runtime seed was subsequently cleaned on 2026-12-12.** This assessment itself did not modify data. See the cleanup note below.
+
+## Cleanup note — 2026-12-12
+
+The runtime seed was rebuilt after this assessment: 187 bus lines from the
+CC BY 4.0 Transtu 2019 line-stop CSV, 117 BizerteConnect lines and 2 non-CSV
+bus lines removed, 42 tunismapper stations removed (23 exact duplicates, 2
+termini used only by the dropped 43B line, 17 unreferenced/no-coordinates),
+and 13 new CSV stops added. The tagged seed is now **7,423 stations / 260
+lines**; the corrected seed is **7,420 / 260**. Zero tunismapper or
+BizerteConnect records remain; 76 unknown-source bus/louage stations remain
+(used by live lines). The coverage percentages in this report that use 7,452
+stations or 379 lines are historical and predate the cleanup.
 
 ## Step 0a — pinned Geofabrik input (fresh download)
 
@@ -131,7 +143,7 @@ Each station carries **one** `transtu_lines_2019` or `transtu_lines_2022` entry,
 | Lines with coverage ≥ 90% | 15 / 216 | 12 / 121 |
 | `seq` value types | all int | all str (numeric strings) |
 
-The 2022 `seq` values are strings while the 2019 values are integers, so the two vintages need explicit type normalisation before comparison. Only 15 of 216 (2019) and 12 of 121 (2022) line-directions have at least 90% of their sequence positions present; the median coverage is about 29% / 35%. Because each station holds only one Transtu line entry, **multi-line stops were collapsed in the lead** and it cannot rebuild complete ordered line sequences. The primary Transtu line files are needed for that. Both lead vintages are 2019/2022. Winter 2026-27 poster timetables (first/last service and headway) are still needed on top before any timetable claim; the lead does not supply them. Open seed lines: 19; legacy seed lines: 379.
+The 2022 `seq` values are strings while the 2019 values are integers, so the two vintages need explicit type normalisation before comparison. Only 15 of 216 (2019) and 12 of 121 (2022) line-directions have at least 90% of their sequence positions present; the median coverage is about 29% / 35%. Because each station holds only one Transtu line entry, **multi-line stops were collapsed in the lead** and it cannot rebuild complete ordered line sequences. The primary Transtu line files are needed for that. Both lead vintages are 2019/2022. Winter 2026-27 poster timetables (first/last service and headway) are still needed on top before any timetable claim; the lead does not supply them. Open seed lines: 19; legacy seed lines: 260 after the 2026-12-12 cleanup (this report's earlier 379 predates it).
 
 ## Assessment 5 — id remap plan for golden routes and parity corpora
 
