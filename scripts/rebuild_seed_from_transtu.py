@@ -26,13 +26,14 @@ CC BY 4.0 and is the authoritative station/sequence source.  This script:
   7. adds the CSV stops that have no existing station.
 
 The script writes to a new file by default and only rewrites the canonical seed
-with --write.  Run it on a branch, run the seed verifier and the tests, then
-commit.
+with --write. Run it on a branch, run the seed verifier and the tests, then
+commit. Run it from the pre-cleanup tagged seed; it is not idempotent on an
+already rebuilt seed.
 
 Usage
 -----
-    python scripts/rebuild_seed_from_transtu.py --dry-run
-    python scripts/rebuild_seed_from_transtu.py --write
+    python scripts/rebuild_seed_from_transtu.py --csv /path/to/itineraries.csv --dry-run
+    python scripts/rebuild_seed_from_transtu.py --csv /path/to/itineraries.csv --write
     python scripts/rebuild_seed_from_transtu.py --csv /path/to/itineraries.csv --out /tmp/seed.json
 """
 from __future__ import annotations
@@ -51,12 +52,6 @@ from typing import Any, Iterable
 
 REPO = Path(__file__).resolve().parents[1]
 SEED = REPO / "data" / "seed_all_tunisia_routes.tagged.json"
-DEFAULT_CSV = (
-    Path(r"C:\Users\cy1in\Downloads\tunisia-transport-data\01-bus-network"
-         r"\operator-exports\Les itinéraires des lignes du réseau bus de la transtu"
-         r"\d503239c-f821-4a83-b954-425dc5bb16bf_7bc4394f-7a19-4af9-9bd6-ea1a777473c7.csv")
-)
-
 TRANSTU_SOURCE = "transtu_lines_2019"
 TRANSTU_LICENSE = "cc-by-4.0"
 OFFICIAL_SOURCE = "official-public"
@@ -507,7 +502,7 @@ def transform(seed: dict, rows: list[dict[str, str]]) -> tuple[dict, dict]:
             "sources": {},
         },
         "cleanup": {
-            "transtu_csv_source": str(DEFAULT_CSV),
+            "transtu_csv_source": "provided via --csv",
             "bus_lines_rebuilt": len(rebuilt),
             "bus_lines_removed": sorted(removable_bus),
             "bizerte_lines_removed": sum(1 for i in removed_ids if i not in REMOVE_BUS_IDS),
@@ -545,7 +540,7 @@ def transform(seed: dict, rows: list[dict[str, str]]) -> tuple[dict, dict]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--csv", type=Path, default=DEFAULT_CSV, help="Transtu line-stop CSV")
+    parser.add_argument("--csv", type=Path, required=True, help="Transtu line-stop CSV")
     parser.add_argument("--out", type=Path, default=None, help="output JSON (default: canonical seed)")
     parser.add_argument("--write", action="store_true", help="write the canonical tagged seed")
     parser.add_argument("--dry-run", action="store_true", help="print the summary and do not write")
@@ -561,6 +556,7 @@ def main() -> int:
     seed = json.loads(SEED.read_text(encoding="utf-8"))
     rows = read_csv(args.csv)
     out, summary = transform(seed, rows)
+    out["metadata"]["cleanup"]["transtu_csv_source"] = Path(args.csv).name
 
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     if args.dry_run and not args.write:
