@@ -121,19 +121,38 @@ parity gate: the itinerary sets differ (measured 26 identical / 2 accepted /
 No Rust code is added here; this PR only lands the R0 scripts, corpus, baseline
 report and this decision update. R1 is a separate PR and is not started.
 
-## R3c parity status (owner approval required)
+## R3c parity status
 
-Planner presentation parity (fastest strategy, 54 golden pairs): 16 matched,
-38 differ. The Rust planner reproduces the nine strategies, dedup, ranking,
-fare-once-per-line, the estimated flag and official-overlay wait replacement,
-but full step-by-step itinerary expansion still depends on the Python sidecar's
-cached geometry. These 38 diffs are **not accepted**: they need either a port
-of `expand_path` or an explicit per-diff owner approval before cutover.
+Planner presentation parity (fastest objective, 54 golden pairs), now measured
+against `fixtures/planner/plan_fastest.json` (the merged, ranked and presented
+`planner.plan` output, i.e. what `/api/v1/route/plan` returns): **54/54
+structural, 54/54 first-itinerary duration**. The planner was rewired from the
+bare `Search::dijkstra` onto `route::Router::route` per strategy, mirroring
+Python `planner.plan`:
 
-## R3b parity status (owner approval required)
+- per-strategy route call with the user-allowed base set intersected with the
+  bus/rural/rail/metro/louage/taxi subsets;
+- pure-walk deferral (`MAX_PURE_WALK_MIN`) and the excessive-walk filter;
+- direct-walk last resort, signature dedup and objective ranking;
+- `_present` metadata (mode, duration, fare, transfers, `searched_for`,
+  `modes_used`, ride legs/steps).
 
-Core Dijkstra path parity against the 54-pair x 9-strategy Python fixture
-(`scripts/gen_router_fixtures.py`, `tests/parity/router/`):
+The only remaining difference was a rounding tie in the fare total
+(`round(1.075, 2)`): Python rounds the exact binary value to 1.07, while
+`(x*100).round()/100` scales first and yields 1.08. `fares::round_dec` now uses
+correctly-rounded fixed-precision formatting so `fare_for_leg` and
+`fare_for_itinerary` match Python bit for bit; all 11 domain fare parity cases
+still pass.
+
+`BLEDI_REQUIRE_PARITY=1` passes for `tests/planner_parity.rs`.
+
+## R3b parity status (historical measurement)
+
+Core Dijkstra path parity against the 54-pair x 9-strategy fixture. The
+fixtures now record `Router.route` output (access/egress walks, fallbacks), so
+the *raw search* comparison is no longer like-for-like and is superseded by the
+R4 route-level test. It still prints its measurement but only fails when
+explicitly opted in with `BLEDI_REQUIRE_R3B_PARITY=1`:
 
 | strategy | identical | diff | total |
 |---|---:|---:|---:|
@@ -147,12 +166,8 @@ Core Dijkstra path parity against the 54-pair x 9-strategy Python fixture
 | taxi_only | 33 | 21 | 54 |
 | walk_only | 33 | 21 | 54 |
 
-These are **documented diffs, not accepted**: the Rust port reproduces the
-graph exactly (R3a checksum) and the cost/relaxation rules, but the comparison
-here is of the *core search path* against Python's full `Router.route` result,
-which also runs itinerary expansion, direct-taxi/walk fallbacks and the
-inter-governorate gate. R3c must close this gap or present a per-diff reason
-for the owner's approval before any cutover.
+These raw-search diffs are not cutover gates: `route_parity.rs` exercises the
+same fixtures at the `Router.route` level and is green (below).
 
 ## R4 route parity status
 
@@ -184,9 +199,10 @@ fallback, the direct walk/taxi ladder, the inter-governorate taxi gate and an
 
 Residual gaps (not accepted, still blocking cutover): geometry-derived leg
 geometry and durations (fixtures use `NoPathGeometry`; Python can substitute
-cached road geometry), and planner presentation (R3c, 16/54 above). The R3b
-table remains the historical core-search baseline for `tests/router_parity.rs`;
-the route-level test is the parity signal for cutover.
+cached road geometry), and `_geometry_report`/`geometry_complete`/`gaps`, which
+the route and planner fixtures do not carry yet. The R3b table remains the
+historical core-search baseline for `tests/router_parity.rs`; the route-level
+and planner-level tests are the parity signal for cutover.
 
 ## R2 status
 

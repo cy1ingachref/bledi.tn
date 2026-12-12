@@ -27,7 +27,8 @@ use bledi_transit_domain::modes::canonical_mode;
 use bledi_transit_domain::tunables::{
     speed_kmh_for_distance, BUS_FAMILY_MODES, DROPOFF_SEARCH_METERS, DROP_OFF_CANDIDATES,
     MAX_DIRECT_TAXI_M, MAX_DIRECT_WALK_M, MAX_END_WALK_METERS, MAX_START_WALK_METERS,
-    TAXI_MIN_DISTANCE_M, TAXI_SPEED_MS, TRANSFER_PENALTY_SEC, WALK_SPEED_MS,
+    TAXI_MIN_DISTANCE_M, TAXI_SPEED_KMH, TAXI_SPEED_MS, TRANSFER_PENALTY_SEC, WALK_SPEED_KMH,
+    WALK_SPEED_MS,
 };
 use bledi_transit_graph::{Edge, Graph};
 
@@ -40,11 +41,11 @@ const BUS_START_CAP_M: f64 = 3000.0;
 const TAXI_MODES: [&str; 2] = ["taxi", "louaj"];
 
 fn round1(x: f64) -> f64 {
-    (x * 10.0).round() / 10.0
+    bledi_transit_domain::fares::round_dec(x, 1)
 }
 
 fn round2(x: f64) -> f64 {
-    (x * 100.0).round() / 100.0
+    bledi_transit_domain::fares::round_dec(x, 2)
 }
 
 fn valid_coords(lat: f64, lon: f64) -> bool {
@@ -80,6 +81,26 @@ pub struct RideLeg {
     pub wait_s: f64,
 }
 
+/// One itinerary step: walk, transfer, ride or taxi hop.
+///
+/// Mirrors the Python step dictionaries closely enough for the planner to
+/// rebuild signatures, walk totals, modes and fares. Geometry and display
+/// labels are filled in by the presentation/geometry layer, not here.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RouteStep {
+    pub kind: &'static str,
+    pub mode: Option<String>,
+    pub line: Option<String>,
+    pub from_id: Option<String>,
+    pub to_id: Option<String>,
+    pub from: (f64, f64),
+    pub to: (f64, f64),
+    pub distance_m: f64,
+    pub duration_min: f64,
+    pub time_s: f64,
+    pub wait_min: f64,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct RoutePlan {
     pub mode: RouteMode,
@@ -87,6 +108,7 @@ pub struct RoutePlan {
     pub stations: Vec<String>,
     pub lines: Vec<String>,
     pub legs: Vec<RideLeg>,
+    pub steps: Vec<RouteStep>,
     pub fare_dinars: Option<f64>,
 }
 
@@ -109,6 +131,7 @@ struct Expanded {
     stations: Vec<String>,
     lines: Vec<String>,
     legs: Vec<RideLeg>,
+    steps: Vec<RouteStep>,
 }
 
 impl<'a> Router<'a> {
@@ -219,13 +242,27 @@ impl<'a> Router<'a> {
             if taxi_s < bound {
                 let (base, per_km) = fare_params("taxi");
                 let fare = base + per_km * direct_m / 1000.0;
+                let duration_min = round1(taxi_s / 60.0);
                 best = Some((
                     RoutePlan {
                         mode: RouteMode::Taxi,
-                        duration_min: round1(taxi_s / 60.0),
+                        duration_min,
                         stations: Vec::new(),
                         lines: Vec::new(),
                         legs: Vec::new(),
+                        steps: vec![RouteStep {
+                            kind: "taxi",
+                            mode: Some("taxi".into()),
+                            line: None,
+                            from_id: None,
+                            to_id: None,
+                            from: req.start,
+                            to: req.end,
+                            distance_m: direct_m.round(),
+                            duration_min,
+                            time_s: round1(taxi_s),
+                            wait_min: 0.0,
+                        }],
                         fare_dinars: Some(round2(fare)),
                     },
                     taxi_s,
@@ -258,13 +295,27 @@ impl<'a> Router<'a> {
             && allowed.is_none_or(|a| a.contains("walk"))
             && direct_m <= MAX_DIRECT_WALK_M
         {
+            let duration_min = round1(direct_walk_s / 60.0);
             best = Some((
                 RoutePlan {
                     mode: RouteMode::Walk,
-                    duration_min: round1(direct_walk_s / 60.0),
+                    duration_min,
                     stations: Vec::new(),
                     lines: Vec::new(),
                     legs: Vec::new(),
+                    steps: vec![RouteStep {
+                        kind: "walk",
+                        mode: Some("walk".into()),
+                        line: None,
+                        from_id: None,
+                        to_id: None,
+                        from: start,
+                        to: end,
+                        distance_m: direct_m.round(),
+                        duration_min,
+                        time_s: round1(direct_walk_s),
+                        wait_min: 0.0,
+                    }],
                     fare_dinars: None,
                 },
                 direct_walk_s,
@@ -312,13 +363,14 @@ impl<'a> Router<'a> {
             stations: expanded.stations,
             lines: expanded.lines,
             legs: expanded.legs,
+            steps: expanded.steps,
             fare_dinars: None,
         };
         Some((plan, result.cost_s))
     }
 
-    /// Python `expand_path`, reduced to ride legs and their timing. Access and
-    /// egress walks are folded into `total_min` exactly as Python does.
+    /// Python `expand_path`: turns the searched path into timed steps. Access
+    /// and egress walks are folded into `total_min` exactly as Python does.
     fn expand(
         &self,
         path: &SearchResult,
@@ -340,11 +392,26 @@ impl<'a> Router<'a> {
             start
         };
         let mut total_min = 0.0;
+        let mut steps: Vec<RouteStep> = Vec::new();
 
         if valid_coords(first.lat, first.lon) {
             let straight_m = haversine_m(start.0, start.1, first.lat, first.lon);
             if straight_m > 1.0 {
-                total_min += straight_m / WALK_SPEED_MS / 60.0;
+                let walk_min = straight_m / 1000.0 / WALK_SPEED_KMH * 60.0;
+                steps.push(RouteStep {
+                    kind: "walk",
+                    mode: None,
+                    line: None,
+                    from_id: None,
+                    to_id: None,
+                    from: start,
+                    to: (first.lat, first.lon),
+                    distance_m: straight_m.round(),
+                    duration_min: round1(walk_min),
+                    time_s: round1(walk_min * 60.0),
+                    wait_min: 0.0,
+                });
+                total_min += walk_min;
             }
         }
 
@@ -370,7 +437,21 @@ impl<'a> Router<'a> {
                 // Walk edge. Python only advances its cursor when the walk is
                 // longer than a metre; a zero-length edge is invisible.
                 if seg_m > 1.0 {
-                    total_min += seg_m / WALK_SPEED_MS / 60.0;
+                    let walk_min = seg_m / 1000.0 / WALK_SPEED_KMH * 60.0;
+                    steps.push(RouteStep {
+                        kind: "walk",
+                        mode: Some("walk".into()),
+                        line: None,
+                        from_id: Some(a.id.clone()),
+                        to_id: Some(b.id.clone()),
+                        from: (a.lat, a.lon),
+                        to: (b.lat, b.lon),
+                        distance_m: seg_m.round(),
+                        duration_min: round1(walk_min),
+                        time_s: round1(walk_min * 60.0),
+                        wait_min: 0.0,
+                    });
+                    total_min += walk_min;
                     prev = (b.lat, b.lon);
                 }
                 continue;
@@ -397,6 +478,19 @@ impl<'a> Router<'a> {
                 }
             }
             if transfer_min > 0.0 {
+                steps.push(RouteStep {
+                    kind: "transfer",
+                    mode: Some("transfer".into()),
+                    line: None,
+                    from_id: None,
+                    to_id: Some(a.id.clone()),
+                    from: prev,
+                    to: (a.lat, a.lon),
+                    distance_m: 0.0,
+                    duration_min: round1(transfer_min),
+                    time_s: round1(transfer_min * 60.0),
+                    wait_min: 0.0,
+                });
                 total_min += transfer_min;
             }
 
@@ -412,6 +506,19 @@ impl<'a> Router<'a> {
             if !lines.contains(&line.to_string()) {
                 lines.push(line.to_string());
             }
+            steps.push(RouteStep {
+                kind: "ride",
+                mode: Some(canonical_mode(&raw_mode).to_string()),
+                line: Some(line.to_string()),
+                from_id: Some(a.id.clone()),
+                to_id: Some(b.id.clone()),
+                from: (a.lat, a.lon),
+                to: (b.lat, b.lon),
+                distance_m: ride_m.round(),
+                duration_min: round1(display_ride_min),
+                time_s: round1(display_ride_min * 60.0),
+                wait_min: round1(wait_min),
+            });
             legs.push(RideLeg {
                 mode: canonical_mode(&raw_mode).to_string(),
                 line: line.to_string(),
@@ -435,9 +542,37 @@ impl<'a> Router<'a> {
             allowed.is_none_or(|a| a.iter().any(|m| TAXI_MODES.contains(&m.as_str())));
         let gap_city_ok = !crosses_governorate(prev, end);
         if straight_m > MAX_END_WALK_METERS && hop_permitted && gap_city_ok {
-            total_min += straight_m / TAXI_SPEED_MS / 60.0;
+            let hop_min = straight_m / 1000.0 / TAXI_SPEED_KMH * 60.0;
+            steps.push(RouteStep {
+                kind: "taxi",
+                mode: Some("taxi".into()),
+                line: None,
+                from_id: None,
+                to_id: None,
+                from: prev,
+                to: end,
+                distance_m: straight_m.round(),
+                duration_min: round1(hop_min),
+                time_s: round1(hop_min * 60.0),
+                wait_min: 0.0,
+            });
+            total_min += hop_min;
         } else if straight_m > 1.0 {
-            total_min += straight_m / WALK_SPEED_MS / 60.0;
+            let walk_min = straight_m / 1000.0 / WALK_SPEED_KMH * 60.0;
+            steps.push(RouteStep {
+                kind: "walk",
+                mode: None,
+                line: None,
+                from_id: None,
+                to_id: None,
+                from: prev,
+                to: end,
+                distance_m: straight_m.round(),
+                duration_min: round1(walk_min),
+                time_s: round1(walk_min * 60.0),
+                wait_min: 0.0,
+            });
+            total_min += walk_min;
         }
 
         Expanded {
@@ -445,6 +580,7 @@ impl<'a> Router<'a> {
             stations,
             lines,
             legs,
+            steps,
         }
     }
 }

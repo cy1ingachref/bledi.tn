@@ -8,10 +8,12 @@ not restarted. All latency numbers below are real `curl` timings against the liv
 `http://127.0.0.1:8000` (or the startup log at `logs/backend-8000.log`).
 
 **Execution status (2026-12-12):** the port is in progress and tracked in
-`docs/decisions/0004-rust-migration.md`. Route-level parity now matches the
-Python fixtures (54/54 on all nine strategies); geometry and planner
-presentation remain the open gaps. The increment list below is the design
-order, not a status report.
+`docs/decisions/0004-rust-migration.md`. Route-level parity matches the Python
+fixtures (54/54 on all nine strategies) and planner presentation now matches
+too (54/54 structural on the fastest objective, using `fixtures/planner/`).
+Geometry-derived legs and `geometry_complete`/`gaps` remain the open gaps, plus
+the HTTP surface. The increment list below is the design order, not a status
+report.
 
 ---
 
