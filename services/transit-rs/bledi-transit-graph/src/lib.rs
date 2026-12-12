@@ -349,7 +349,7 @@ pub fn build_graph(
     let span = if MAX_WALK_EDGE_M <= cell * 2.0 { 1 } else { 2 };
     let mut grid: HashMap<(i32, i32), Vec<usize>> = HashMap::new();
     for (idx, s) in stations.iter().enumerate() {
-        if s.lat == 0.0 && s.lon == 0.0 {
+        if s.lat == 0.0 || s.lon == 0.0 {
             continue;
         }
         grid.entry(((s.lat / cell) as i32, (s.lon / cell) as i32))
@@ -357,7 +357,7 @@ pub fn build_graph(
             .push(idx);
     }
     for (sid, s) in stations.iter().enumerate() {
-        if s.lat == 0.0 && s.lon == 0.0 {
+        if s.lat == 0.0 || s.lon == 0.0 {
             continue;
         }
         let cx = (s.lat / cell) as i32;
@@ -366,7 +366,10 @@ pub fn build_graph(
             for dy in -span..=span {
                 if let Some(others) = grid.get(&(cx + dx, cy + dy)) {
                     for &other in others {
-                        if other <= sid {
+                        // Python's guard compares station id strings, not
+                        // insertion indices; matching it keeps adjacency order
+                        // (and therefore Dijkstra tie-breaks) identical.
+                        if stations[other].id <= stations[sid].id {
                             continue;
                         }
                         let o = &stations[other];
@@ -417,28 +420,6 @@ pub fn build_graph(
 
     // Python merges louage stations only in add_louage_taxi_transfers, AFTER
     // add_walk_edges. Merge them here so walk edges see only main-seed stops.
-    for s in louage {
-        let id = format!("louage_{}", s.id.trim_start_matches("louage_"));
-        if id_to_index.contains_key(&id) {
-            continue;
-        }
-        if s.lat.unwrap_or(0.0) == 0.0 || s.lon.unwrap_or(0.0) == 0.0 {
-            continue;
-        }
-        let idx = stations.len();
-        id_to_index.insert(id.clone(), idx);
-        stations.push(Station {
-            id,
-            lat: s.lat.unwrap(),
-            lon: s.lon.unwrap(),
-            mode: "louaj".into(),
-            modes: vec![],
-        });
-        adjacency.push(Vec::new());
-    }
-
-    // Python merges louage stations only in add_louage_taxi_transfers, AFTER
-    // add_walk_edges. Merge here so walk edges see main-seed stops only.
     for s in louage {
         let id = format!("louage_{}", s.id.trim_start_matches("louage_"));
         if id_to_index.contains_key(&id) {

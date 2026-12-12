@@ -26,3 +26,5 @@ pub fn service_info(data_profile: &str) -> ServiceInfo {
 pub mod router;
 
 pub mod planner;
+
+pub mod route;

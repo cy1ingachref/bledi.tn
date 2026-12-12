@@ -1,17 +1,22 @@
-//! Dijkstra over the transit graph, ported from Python `Router.route`'s search.
+//! Dijkstra over the transit graph, ported from Python `Router.route`.
 //!
 //! Dense state ids: `state = station * K + slot`, where slot 0 = "no line"
 //! and slots 1..K index the lines serving that station. The heap key is the
 //! explicit tie-break `(cost, station_id, line_id)` — Python pushes
-//! `(cost, station_id, line_str)`; here line ids are translated to dense
-//! u32 indices whose order matches Python's string order because we sort the
-//! line ids lexicographically before assigning slots.
+//! `(cost, station_id, line_str)`; here station ids are mapped to a
+//! lexicographic rank and line ids to dense u32 slots (sorted by id) so the
+//! ordering matches Python's string tuple.
 //!
 //! Early termination: `if cost >= best_cost: break`, exactly as Python.
+//! When an end station is settled the access path is completed by the
+//! end-walk (taxi-speed past `MAX_END_WALK_METERS`) and the result only
+//! replaces the incumbent when that total is strictly cheaper.
 
 use std::cmp::Ordering;
-use std::collections::BinaryHeap;
+use std::collections::{BinaryHeap, HashSet};
 
+use bledi_transit_domain::geo::haversine_m;
+use bledi_transit_domain::tunables::{MAX_END_WALK_METERS, TAXI_SPEED_MS, WALK_SPEED_MS};
 use bledi_transit_graph::{Graph, WALK_EDGE};
 
 /// Candidate result from the core search: path of station indices and the
@@ -29,6 +34,7 @@ struct Item {
     cost: f64,
     station: u32,
     slot: u32,
+    rank: u32,
 }
 
 impl PartialEq for Item {
@@ -46,11 +52,12 @@ impl PartialOrd for Item {
 }
 impl Ord for Item {
     fn cmp(&self, o: &Self) -> Ordering {
-        // BinaryHeap is a max-heap; reverse so the smallest (cost,station,slot)
-        // pops first. Python's tuple order is cost, station id string, line id.
+        // BinaryHeap is a max-heap; reverse so the smallest (cost, station
+        // id, line id) pops first. `rank` preserves Python's station-id
+        // string order; `slot` preserves line-id string order.
         o.cost
             .total_cmp(&self.cost)
-            .then_with(|| o.station.cmp(&self.station))
+            .then_with(|| o.rank.cmp(&self.rank))
             .then_with(|| o.slot.cmp(&self.slot))
     }
 }
@@ -61,25 +68,43 @@ pub struct Search<'a> {
     pub line_ids: Vec<String>,
     /// station -> sorted line slots serving it.
     pub slots: Vec<Vec<u32>>,
+    /// station index -> lexicographic rank of its id string.
+    station_rank: Vec<u32>,
 }
 
 impl<'a> Search<'a> {
     pub fn new(graph: &'a Graph) -> Self {
         let mut line_ids: Vec<String> = graph.lines.iter().map(|l| l.id.clone()).collect();
         line_ids.sort();
+
         let mut slots = vec![Vec::new(); graph.stations.len()];
-        for (li, ln) in graph.lines.iter().enumerate() {
-            for sid in &ln.stops {
-                slots[*sid].push((li + 1) as u32);
+        let mut by_id: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
+        for (i, line) in graph.lines.iter().enumerate() {
+            by_id.insert(line.id.as_str(), i);
+        }
+        for (rank, id) in line_ids.iter().enumerate() {
+            if let Some(&li) = by_id.get(id.as_str()) {
+                for sid in &graph.lines[li].stops {
+                    slots[*sid].push((rank + 1) as u32);
+                }
             }
         }
         for s in &mut slots {
             s.sort();
         }
+
+        let mut order: Vec<usize> = (0..graph.stations.len()).collect();
+        order.sort_by(|&a, &b| graph.stations[a].id.cmp(&graph.stations[b].id));
+        let mut station_rank = vec![0u32; graph.stations.len()];
+        for (rank, &index) in order.iter().enumerate() {
+            station_rank[index] = rank as u32;
+        }
+
         Self {
             graph,
             line_ids,
             slots,
+            station_rank,
         }
     }
 
@@ -88,16 +113,41 @@ impl<'a> Search<'a> {
         station * k + line_slot as usize
     }
 
+    /// Stations within `cap` metres, nearest first. Matches Python's
+    /// `_nearest_stations`: insertion order breaks distance ties, and a
+    /// station missing either coordinate is skipped.
+    pub fn nearest_stations(&self, lat: f64, lon: f64, cap: f64) -> Vec<(usize, f64)> {
+        let mut out: Vec<(usize, f64)> = Vec::new();
+        for (i, s) in self.graph.stations.iter().enumerate() {
+            if s.lat == 0.0 || s.lon == 0.0 {
+                continue;
+            }
+            let d = haversine_m(lat, lon, s.lat, s.lon);
+            if d <= cap {
+                out.push((i, d));
+            }
+        }
+        out.sort_by(|a, b| a.1.total_cmp(&b.1));
+        out
+    }
+
     /// One multi-source Dijkstra from all start candidates (each with its
-    /// access-walk cost) to any end candidate, with Python's exact relaxation
-    /// and early termination.
-    pub fn dijkstra(
+    /// access-walk cost) to any end candidate, with Python's exact relaxation,
+    /// end-walk completion and early termination.
+    ///
+    /// `end_point` is `Some((lat, lon))` for a real destination: the incumbent
+    /// is then the station cost plus the end walk. `None` reproduces the plain
+    /// station-to-station search used by the planner fixtures.
+    #[allow(clippy::too_many_arguments)]
+    fn run(
         &self,
-        starts: &[(usize, f64)], // (station, access walk seconds)
-        ends: &[usize],
-        allowed_raw_modes: Option<&std::collections::HashSet<String>>,
+        starts: &[(usize, f64)],
+        ends: &HashSet<usize>,
+        allowed_raw_modes: Option<&HashSet<String>>,
         transfer_penalty_s: f64,
         best_cost_bound: f64,
+        end_point: Option<(f64, f64)>,
+        require_ride: bool,
     ) -> Option<SearchResult> {
         let k = self.line_ids.len() + 1;
         let n_states = self.graph.stations.len() * k;
@@ -112,25 +162,46 @@ impl<'a> Search<'a> {
                 cost: walk_s,
                 station: sid as u32,
                 slot: 0,
+                rank: self.station_rank[sid],
             });
         }
-        let end_set: std::collections::HashSet<usize> = ends.iter().copied().collect();
+
         let mut best_cost = best_cost_bound;
         let mut best_state: Option<usize> = None;
         let mut visited = vec![false; n_states];
         while let Some(item) = heap.pop() {
             if item.cost >= best_cost {
-                break;
-            } // Python's early termination
+                break; // Python's early termination
+            }
             let st = self.state(item.station as usize, item.slot);
             if visited[st] {
                 continue;
             }
             visited[st] = true;
-            if end_set.contains(&(item.station as usize)) && item.cost < best_cost {
-                best_cost = item.cost;
-                best_state = Some(st);
+
+            if ends.contains(&(item.station as usize)) {
+                let end_walk_s = end_point
+                    .map(|(end_lat, end_lon)| {
+                        let station = &self.graph.stations[item.station as usize];
+                        let end_walk_m = haversine_m(station.lat, station.lon, end_lat, end_lon);
+                        if end_walk_m > MAX_END_WALK_METERS {
+                            end_walk_m / TAXI_SPEED_MS
+                        } else {
+                            end_walk_m / WALK_SPEED_MS
+                        }
+                    })
+                    .unwrap_or(0.0);
+                let total_s = item.cost + end_walk_s;
+                if total_s < best_cost {
+                    let (_, lines) = self.reconstruct(&prev, st, k);
+                    let has_ride = lines.iter().skip(1).any(|line| line.is_some());
+                    if !require_ride || has_ride {
+                        best_cost = total_s;
+                        best_state = Some(st);
+                    }
+                }
             }
+
             for edge in self.graph.adjacency(item.station as usize) {
                 if let Some(allowed) = allowed_raw_modes {
                     if edge.mode != "walk" && !allowed.contains(&edge.mode) {
@@ -166,16 +237,80 @@ impl<'a> Search<'a> {
                         cost: new_cost,
                         station: edge.to as u32,
                         slot: arrived_slot,
+                        rank: self.station_rank[edge.to],
                     });
                 }
             }
         }
         let final_state = best_state?;
-        // Reconstruct, guarding cycles like Python _reconstruct.
+        let (stations, lines) = self.reconstruct(&prev, final_state, k);
+        let end_station = *stations.last()?;
+        Some(SearchResult {
+            cost_s: best_cost,
+            stations,
+            lines,
+            end_station,
+        })
+    }
+
+    /// Station-to-station search (planner fixtures): no end walk, any path.
+    pub fn dijkstra(
+        &self,
+        starts: &[(usize, f64)],
+        ends: &[usize],
+        allowed_raw_modes: Option<&HashSet<String>>,
+        transfer_penalty_s: f64,
+        best_cost_bound: f64,
+    ) -> Option<SearchResult> {
+        let end_set: HashSet<usize> = ends.iter().copied().collect();
+        self.run(
+            starts,
+            &end_set,
+            allowed_raw_modes,
+            transfer_penalty_s,
+            best_cost_bound,
+            None,
+            false,
+        )
+    }
+
+    /// Search to a geographic destination: end candidates are completed with
+    /// the walk/taxi-hop to the point, as Python `Router.route` does.
+    #[allow(clippy::too_many_arguments)]
+    pub fn dijkstra_to_point(
+        &self,
+        starts: &[(usize, f64)],
+        ends: &[usize],
+        allowed_raw_modes: Option<&HashSet<String>>,
+        transfer_penalty_s: f64,
+        best_cost_bound: f64,
+        end_lat: f64,
+        end_lon: f64,
+        require_ride: bool,
+    ) -> Option<SearchResult> {
+        let end_set: HashSet<usize> = ends.iter().copied().collect();
+        self.run(
+            starts,
+            &end_set,
+            allowed_raw_modes,
+            transfer_penalty_s,
+            best_cost_bound,
+            Some((end_lat, end_lon)),
+            require_ride,
+        )
+    }
+
+    fn reconstruct(
+        &self,
+        prev: &[Option<usize>],
+        final_state: usize,
+        k: usize,
+    ) -> (Vec<usize>, Vec<Option<usize>>) {
+        // Guard cycles like Python _reconstruct.
         let mut stations = Vec::new();
         let mut lines = Vec::new();
         let mut node = Some(final_state);
-        let mut seen = std::collections::HashSet::new();
+        let mut seen = HashSet::new();
         while let Some(s) = node {
             if !seen.insert(s) {
                 break;
@@ -188,13 +323,7 @@ impl<'a> Search<'a> {
         }
         stations.reverse();
         lines.reverse();
-        let end_station = *stations.last()?;
-        Some(SearchResult {
-            cost_s: best_cost,
-            stations,
-            lines,
-            end_station,
-        })
+        (stations, lines)
     }
 
     fn slot_for_line(&self, line: &str) -> u32 {
@@ -210,23 +339,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn heap_tie_break_is_cost_station_slot() {
+    fn heap_tie_break_is_cost_station_rank_slot() {
         let a = Item {
             cost: 1.0,
             station: 5,
             slot: 0,
+            rank: 5,
         };
         let b = Item {
             cost: 1.0,
             station: 3,
             slot: 0,
+            rank: 3,
         };
         let c = Item {
             cost: 1.0,
             station: 3,
             slot: 2,
+            rank: 3,
         };
-        // Smaller station pops first; equal station, smaller slot first.
+        // Smaller station rank pops first; equal station, smaller slot first.
         assert!(b > a); // max-heap: "greater" pops first
         assert!(b > c);
     }

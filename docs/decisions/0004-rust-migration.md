@@ -154,6 +154,40 @@ which also runs itinerary expansion, direct-taxi/walk fallbacks and the
 inter-governorate gate. R3c must close this gap or present a per-diff reason
 for the owner's approval before any cutover.
 
+## R4 route parity status
+
+`tests/route_parity.rs` compares the Rust `Router::route`
+(`bledi-transit-application/src/route.rs`) against the same 54-pair x
+9-strategy fixtures on the full route result: mode, ride stations/lines, ride
+leg shape, per-leg distance/time/wait, total duration and direct-taxi fare.
+The fixtures were regenerated with `scripts/gen_router_fixtures.py` against the
+current Python router because the committed copies predated the bus-only
+`require_ride` fix and the inter-governorate gate.
+
+| strategy | structural match | duration diff | fare diff | leg numeric diff |
+|---|---:|---:|---:|---:|
+| fastest | 54/54 | 0 | 0 | 0/474 |
+| fewest_transfers | 54/54 | 0 | 0 | 0/489 |
+| bus_preferred | 54/54 | 0 | 0 | 0/350 |
+| rail_preferred | 54/54 | 0 | 0 | 0/635 |
+| metro_preferred | 54/54 | 0 | 0 | 0/274 |
+| train_only | 54/54 | 0 | 0 | 0/438 |
+| louage_only | 54/54 | 0 | 0 | 0/29 |
+| taxi_only | 54/54 | 0 | 0 | 0/0 |
+| walk_only | 54/54 | 0 | 0 | 0/0 |
+
+Measured 2026-12-12; `BLEDI_REQUIRE_PARITY=1` passes for this test. The R4 port
+covers the start/end snap caps, the 3 km bus start gate, the 100 km served
+drop-off fallback, the end-walk objective, transit-only `require_ride`
+fallback, the direct walk/taxi ladder, the inter-governorate taxi gate and an
+`expand_path` equivalent for ride legs and timing.
+
+Residual gaps (not accepted, still blocking cutover): geometry-derived leg
+geometry and durations (fixtures use `NoPathGeometry`; Python can substitute
+cached road geometry), and planner presentation (R3c, 16/54 above). The R3b
+table remains the historical core-search baseline for `tests/router_parity.rs`;
+the route-level test is the parity signal for cutover.
+
 ## R2 status
 
 Domain port complete with Python parity evidence: 181 generated cases across
