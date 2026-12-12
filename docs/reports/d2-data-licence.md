@@ -133,8 +133,9 @@ Of the 8,808 non-Djerba records:
   record/database. The owner’s 2026-12-05 decision excludes Djerba outright.
 
 The practical ceiling for the open profile is therefore **8,808 stations**, not
-9,031. The current open seed has 4,103 OSM-only stations; the lead would add
-4,705 further stations if merged under these terms.
+9,031. The current open seed has 4,103 OSM-only stations; the lead’s non-Djerba
+set is 8,808 records, so a merge would be a potential 4,705 additional records
+after de-duplication (the current seed and the lead are not exact subsets).
 
 A stripped inventory with no photo URLs is outside the repo, at
 `Downloads/tunisia-transport-data/d2-licence-2026-12-12/station_inventory_all.csv`
