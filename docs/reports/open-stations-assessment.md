@@ -54,22 +54,22 @@ The remaining **80** of the 4,145 refs match none of the three stop-node sets. A
 
 Counts are per-source tags and overlap, so they sum to more than 9,031.
 
-| Source | Stations | Declared licence in the lead | May be considered for one ODbL database? |
+| Source | Stations | Declared licence in the lead | Status after D2 retrieval (2026-12-12) |
 |---|---:|---|---|
 | `osm` | 3,585 | ODbL 1.0 | Candidate — attribution/share-alike obligations to verify |
-| `ministry_2022` | 6,971 | "Attribution (portal terms)" — terms text not found | Unverified; hold pending licence retrieval |
-| `transtu_bus_2019` | 1,521 | "Attribution (portal terms)" | Unverified; hold pending terms |
-| `transtu_metro_2022` | 58 | "Attribution (portal terms)" | Unverified; hold pending terms |
-| `transtu_lines_2019` | 1,451 | "Attribution (portal terms)" | Unverified; hold pending terms |
-| `transtu_lines_2022` | 911 | "Attribution (portal terms)" | Unverified; hold pending terms |
-| `srtm_2018` | 150 | "Attribution (portal terms)" | Unverified; hold pending terms |
+| `ministry_2022` | 6,971 | “Attribution (portal terms)” | **Verified for review** — national licence (Decree 2021-3), compatible with CC BY 4.0; attribution required. See `docs/reports/d2-data-licence.md`. |
+| `transtu_bus_2019` | 1,521 | “Attribution (portal terms)” | **Verified for review** — portal default CC BY 4.0 (“Sauf indication contraire … Creative Commons Attribution 4.0”); attribution required. D2. |
+| `transtu_metro_2022` | 58 | “Attribution (portal terms)” | **Verified for review** — portal default CC BY 4.0; attribution required. D2. |
+| `transtu_lines_2019` | 1,451 | “Attribution (portal terms)” | **Verified for review** — portal default CC BY 4.0; attribution required. D2. |
+| `transtu_lines_2022` | 911 | “Attribution (portal terms)” | **Verified for review** — portal default CC BY 4.0; attribution required. D2. |
+| `srtm_2018` | 150 | “Attribution (portal terms)” | **Verified for review** — same portal default CC BY 4.0; page-specific SRT footer not separately captured; attribution required. D2. |
 | `geonames` | 183 | CC BY 4.0 | Candidate if attribution requirements are met and compatibility is verified |
 | `wikidata` | 159 | CC0 | Candidate if attribution expectations are documented |
 | `djerba_2017` | **223** | **CC BY-SA 4.0** | **Excluded (owner decision)** |
 
-This is **not** a legal conclusion. What must be verified before any merge: the exact ministry-portal terms and whether they permit redistribution/combining; each Transtu/SRT dataset's portal terms and archive date; whether CC BY 4.0 and CC0 records are attributed in the shipped product; whether ODbL share-alike would attach to the combined database; and the owner's decision on the excluded 223 CC BY-SA 4.0 records.
+This is **not** a legal conclusion. What must be verified before any merge: the exact ministry-portal terms and whether they permit redistribution/combining; each Transtu/SRT dataset's portal terms and archive date; whether CC BY 4.0 and CC0 records are attributed in the shipped product; whether ODbL share-alike would attach to the combined database; and the owner's decision on the excluded 223 CC BY-SA 4.0 records. **D2 retrieval (2026-12-12)** has now supplied the national licence PDF (Decree 2021-3, CC-BY compatible) and the TRANSTU portal CC BY 4.0 footer; see `docs/reports/d2-data-licence.md`. The owner's merge approval is still required.
 
-Steps to obtain and archive the ministry portal terms (not done here): identify the dataset page on `data.transport.tn` for the 2022 national stop reference; download the licence/terms page and any linked PDF as-of a recorded date; store the retrieved text and a SHA-256 in a provenance record; review it against the intended ODbL database; record the owner's decision. No licence text was found in the lead file itself.
+The steps to obtain and archive the ministry portal terms were completed on 2026-12-12 (D2 report, `docs/reports/d2-data-licence.md`): the dataset page was archived, the linked national licence PDF was retrieved and hashed, and the text was reviewed against the intended ODbL database. No licence text was found in the lead file itself.
 
 ## Assessment 2 — photo fields
 
@@ -147,13 +147,13 @@ The five decisions below were **confirmed by the owner on 2026-12-05**.
 
 - **Exclude** `djerba_2017` (223 records, CC BY-SA 4.0).
 - **Candidates for the merged set:** `osm`, `geonames`, `wikidata` (subject to the attribution/compatibility verification listed above).
-- **`ministry_2022`, all Transtu datasets and `srtm_2018` wait** for licence text before any merge.
+- **`ministry_2022`, all Transtu datasets and `srtm_2018` had licence text pending**; D2 retrieved the national licence PDF and the TRANSTU portal CC BY 4.0 footer on 2026-12-12 (`docs/reports/d2-data-licence.md`). The merge itself still requires the owner's approval.
 - **Always strip** the 3,425 photo URL fields before any use.
 - **No corpus re-record and no id-scheme change** as part of this work.
 
 ## Could not verify
 
-- No legal conclusion is made; the remaining licence questions are listed above.
+- No legal conclusion is made; the remaining licence questions are listed above. The licence text itself is now retrieved (D2 report); the remaining items are the SRTM page-specific footer, a live-portal re-check, and the owner's merge approval.
 - The lead file was read from the only available copy; the path supplied in the task did not exist. No copy was placed in the repo.
 - Old package PBF checksums for `261002`/`261003` could not be checked because Geofabrik does not publish those `.md5` files.
 - The "Geofabrik as of 2 Dec 2026" label for the lead's OSM part is unverified and probably wrong; the source extract cannot be identified from ids alone.

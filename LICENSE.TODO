@@ -6,6 +6,17 @@ rebuild (OSM public-transport relations / operator data). This file will be
 removed once the rebuild lands and the dataset license is stated in
 `data/SOURCES.md`.
 
+## The 2026-12-12 lead inventory
+
+`tunisia-transport-stations-2026-12-04.json` (9,031 records) has verified portal
+terms for its ministry/TRANSTU/SRT components: the national licence
+(Décret 2021-3) for the ministry referential and the portal CC BY 4.0 default
+for TRANSTU/SRT, with attribution required. See
+`docs/reports/d2-data-licence.md`. That does **not** resolve the legacy seed:
+`data/seed_all_tunisia_routes*.json` still mixes unverified Tunismapper and
+BizerteConnect sources and must not be redistributed. The open profile’s
+OSM-only seed is separate and remains ODbL/attribution-only.
+
 ## Data sources that are NOT licensed for redistribution
 
 The routing data in `data/seed_all_tunisia_routes.json` and

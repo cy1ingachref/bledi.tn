@@ -26,6 +26,33 @@ ODbL share-alike terms apply where relevant.
   heuristic; specific citations still to be gathered.
 - **RFR** — state buses.
 
+## Tunisian open-data portals (D2, 2026-12-12)
+
+The ministry referential and the TRANSTU/SRT datasets are published on the
+Tunisian open-data portals. Their terms were retrieved from archived portal
+pages and the national licence PDF; see `docs/reports/d2-data-licence.md`.
+
+- **Référentiel National des Arrêts (2022)** — Ministère des Transports et de la
+  Logistique, via `data.transport.tn` / `catalogue-data.transport.tn`. The
+  dataset metadata says “Other (Attribution)”; the applicable text is the
+  **Licence nationale de données publiques ouvertes** (Décret Gouvernemental
+  n° 2021-3 du 6 janvier 2021), which is compatible with CC BY 4.0. Attribution:
+  “Ministère des Transports et de la Logistique, *Référentiel National des
+  Arrêts* (2022), via data.transport.tn.”
+- **TRANSTU bus stations and itineraries** — Société des Transports de Tunis,
+  via `data.transport.tn`. Portal footer: “Sauf indication contraire,
+  data.transport.tn est autorisé sous la licence internationale Creative Commons
+  Attribution 4.0”. Attribution: “Société des Transports de Tunis,
+  data.transport.tn, CC BY 4.0.”
+- **SRT Médenine stations** — Société Régionale de Transport de Médenine, via
+  `data.transport.tn`. Same portal default CC BY 4.0. Attribution: “Société
+  Régionale de Transport de Médenine, data.transport.tn, CC BY 4.0.”
+- The **OTL** page (`data.industrie.gov.tn/licence/`) is a **non-commercial**
+  industry licence; it is not the transport dataset licence and must not be used
+  for these records.
+- **Djerba bus stations (2017)** — CC BY-SA 4.0; **excluded** from any merged
+  open set (owner decision 2026-12-05). Do not redistribute.
+
 ## Third-party sources with unverified redistribution terms
 
 - **Tunismapper** — 227 of 232 legacy lines and 1,315 of 1,711 legacy stations
