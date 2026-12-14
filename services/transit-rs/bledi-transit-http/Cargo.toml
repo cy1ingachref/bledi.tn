@@ -8,6 +8,7 @@ license.workspace = true
 bledi-common = { path = "../../common" }
 bledi-transit-domain = { path = "../bledi-transit-domain" }
 bledi-transit-application = { path = "../bledi-transit-application" }
+bledi-transit-graph = { path = "../bledi-transit-graph" }
 axum = { workspace = true }
 tower = { workspace = true }
 tower-http = { workspace = true }

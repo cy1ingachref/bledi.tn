@@ -9,13 +9,13 @@
         "louage_tunis_marine",
         "louage_tunis_marine",
         "terminus_tunis_marine_bus",
-        "sntri_7225",
+        "transtu_saad_zaghloul_11c199",
         "transtu_ali_derghouth_1088d38824",
         "rue_de_la_turquie",
         "farhat_hached",
-        "minist_re_du_tourisme",
         "jeans_jaures",
-        "sntri_7226"
+        "stil_7364",
+        "transtu_place_des_droits_de_l_homme_fc085f"
       ],
       "end_candidates": [
         "marsa_plage",
@@ -223,13 +223,13 @@
         "louage_tunis_marine",
         "louage_tunis_marine",
         "terminus_tunis_marine_bus",
-        "sntri_7225",
+        "transtu_saad_zaghloul_11c199",
         "transtu_ali_derghouth_1088d38824",
         "rue_de_la_turquie",
         "farhat_hached",
-        "minist_re_du_tourisme",
         "jeans_jaures",
-        "sntri_7226"
+        "stil_7364",
+        "transtu_place_des_droits_de_l_homme_fc085f"
       ],
       "end_candidates": [
         "carthage_salambo",
@@ -634,16 +634,16 @@
       "start_candidates": [
         "place_de_la_republique",
         "passage_jeans_jaures",
-        "sntri_7228",
         "steg_jeans_jaures",
-        "sntri_7227",
         "transtu_jardin_zayatin_retour_471458cf9e",
         "transtu_le_passage_6302c07da8",
         "transtu_avenue_elhorria__r_45197baedd",
         "jardin_thameur",
+        "transtu_place_des_droits_de_l_homme_fc085f",
         "place_des_droits_de_homme",
         "la_fayette",
-        "sntri_7224"
+        "transtu_habib_thamer_d8f4cbee45",
+        "transtu_mandella_3141e0c8ac"
       ],
       "end_candidates": [
         "ariana",
@@ -791,13 +791,13 @@
         "louage_tunis_marine",
         "louage_tunis_marine",
         "terminus_tunis_marine_bus",
-        "sntri_7225",
+        "transtu_saad_zaghloul_11c199",
         "transtu_ali_derghouth_1088d38824",
         "rue_de_la_turquie",
         "farhat_hached",
-        "minist_re_du_tourisme",
         "jeans_jaures",
-        "sntri_7226"
+        "stil_7364",
+        "transtu_place_des_droits_de_l_homme_fc085f"
       ],
       "end_candidates": [
         "ibn_khaldoun",
@@ -965,13 +965,13 @@
         "louage_tunis_marine",
         "louage_tunis_marine",
         "terminus_tunis_marine_bus",
-        "sntri_7225",
+        "transtu_saad_zaghloul_11c199",
         "transtu_ali_derghouth_1088d38824",
         "rue_de_la_turquie",
         "farhat_hached",
-        "minist_re_du_tourisme",
         "jeans_jaures",
-        "sntri_7226"
+        "stil_7364",
+        "transtu_place_des_droits_de_l_homme_fc085f"
       ],
       "end_candidates": [
         "el_mourouj_4",
@@ -1203,10 +1203,24 @@
       ],
       "result": {
         "mode": "transit",
-        "duration_min": 37.5,
+        "duration_min": 38.7,
         "fare_dinars": null,
         "stations": [
-          "station_barcelone",
+          "place_barcelone_nord",
+          "habib_thameur",
+          "place_de_la_republique",
+          "bab_el_khadhra",
+          "bab_laassal",
+          "bab_saadoun",
+          "bouchoucha",
+          "20_mars",
+          "bardo",
+          "essaidia",
+          "khaznadar",
+          "artisanat",
+          "denden",
+          "manouba",
+          "slimene_kehia",
           "moncef_bey",
           "aboubaker_errazi",
           "pole_technologique",
@@ -1215,18 +1229,143 @@
           "khaireddine"
         ],
         "lines": [
-          "bus_800_19e",
           "metro_53_4"
         ],
         "legs": [
           {
-            "mode": "bus",
-            "line": "bus_800_19e",
-            "from": "station_barcelone",
+            "mode": "metro",
+            "line": "metro_53_4",
+            "from": "place_barcelone_nord",
+            "to": "habib_thameur",
+            "distance_m": 1385,
+            "time_s": 586.2,
+            "wait_s": 420.0
+          },
+          {
+            "mode": "metro",
+            "line": "metro_53_4",
+            "from": "habib_thameur",
+            "to": "place_de_la_republique",
+            "distance_m": 608,
+            "time_s": 72.9,
+            "wait_s": 0.0
+          },
+          {
+            "mode": "metro",
+            "line": "metro_53_4",
+            "from": "place_de_la_republique",
+            "to": "bab_el_khadhra",
+            "distance_m": 1007,
+            "time_s": 120.9,
+            "wait_s": 0.0
+          },
+          {
+            "mode": "metro",
+            "line": "metro_53_4",
+            "from": "bab_el_khadhra",
+            "to": "bab_laassal",
+            "distance_m": 532,
+            "time_s": 63.8,
+            "wait_s": 0.0
+          },
+          {
+            "mode": "metro",
+            "line": "metro_53_4",
+            "from": "bab_laassal",
+            "to": "bab_saadoun",
+            "distance_m": 670,
+            "time_s": 80.4,
+            "wait_s": 0.0
+          },
+          {
+            "mode": "metro",
+            "line": "metro_53_4",
+            "from": "bab_saadoun",
+            "to": "bouchoucha",
+            "distance_m": 1132,
+            "time_s": 135.8,
+            "wait_s": 0.0
+          },
+          {
+            "mode": "metro",
+            "line": "metro_53_4",
+            "from": "bouchoucha",
+            "to": "20_mars",
+            "distance_m": 714,
+            "time_s": 85.6,
+            "wait_s": 0.0
+          },
+          {
+            "mode": "metro",
+            "line": "metro_53_4",
+            "from": "20_mars",
+            "to": "bardo",
+            "distance_m": 740,
+            "time_s": 88.8,
+            "wait_s": 0.0
+          },
+          {
+            "mode": "metro",
+            "line": "metro_53_4",
+            "from": "bardo",
+            "to": "essaidia",
+            "distance_m": 796,
+            "time_s": 95.5,
+            "wait_s": 0.0
+          },
+          {
+            "mode": "metro",
+            "line": "metro_53_4",
+            "from": "essaidia",
+            "to": "khaznadar",
+            "distance_m": 454,
+            "time_s": 54.4,
+            "wait_s": 0.0
+          },
+          {
+            "mode": "metro",
+            "line": "metro_53_4",
+            "from": "khaznadar",
+            "to": "artisanat",
+            "distance_m": 539,
+            "time_s": 64.7,
+            "wait_s": 0.0
+          },
+          {
+            "mode": "metro",
+            "line": "metro_53_4",
+            "from": "artisanat",
+            "to": "denden",
+            "distance_m": 476,
+            "time_s": 57.2,
+            "wait_s": 0.0
+          },
+          {
+            "mode": "metro",
+            "line": "metro_53_4",
+            "from": "denden",
+            "to": "manouba",
+            "distance_m": 718,
+            "time_s": 86.2,
+            "wait_s": 0.0
+          },
+          {
+            "mode": "metro",
+            "line": "metro_53_4",
+            "from": "manouba",
+            "to": "slimene_kehia",
+            "distance_m": 580,
+            "time_s": 69.6,
+            "wait_s": 0.0
+          },
+          {
+            "mode": "metro",
+            "line": "metro_53_4",
+            "from": "slimene_kehia",
             "to": "moncef_bey",
-            "distance_m": 9954,
-            "time_s": 1036.3,
-            "wait_s": 240.0
+            "distance_m": 819,
+            "time_s": 98.2,
+            "wait_s": 0.0
           },
           {
             "mode": "metro",
@@ -1234,8 +1373,8 @@
             "from": "moncef_bey",
             "to": "aboubaker_errazi",
             "distance_m": 771,
-            "time_s": 512.5,
-            "wait_s": 420.0
+            "time_s": 92.5,
+            "wait_s": 0.0
           },
           {
             "mode": "metro",
@@ -1492,116 +1631,90 @@
       ],
       "result": {
         "mode": "transit",
-        "duration_min": 69.6,
+        "duration_min": 70.0,
         "fare_dinars": null,
         "stations": [
-          "les_abattoirs",
-          "foyer_ariana",
-          "place_sala_centre",
-          "la_poste",
-          "lyc_e_kheredinne",
-          "el_anbaria",
-          "touta_10_decembre",
-          "10_decembre",
+          "ariana",
+          "independance",
+          "cite_des_sciences",
+          "10_decembre_1948",
+          "cite_sportive",
           "cit_sportive",
           "pharmacie_central",
           "minist_re_de_quipement",
-          "menzeh1",
-          "ambassade_iraq",
-          "tat_unis",
+          "cite_mahrajene",
+          "patisserie_ben_yeder",
+          "sntri_7984",
+          "place_jeans_dark",
+          "la_fayette",
+          "passage_jeans_jaures",
+          "steg_jeans_jaures",
+          "jeans_jaures",
+          "station_barcelone",
+          "dubosville",
+          "centre_de_coordination_ouardia",
+          "el_afrane",
+          "djebel_jelloud",
+          "protection_civile",
+          "sidi_fathallah1",
+          "sidi_fathallah2",
           "soned",
           "kiosque_mobil_ben_arous"
         ],
         "lines": [
-          "bus_775_460",
-          "bus_848_38c",
+          "metro_51_2",
+          "bus_873_5c",
           "bus_751_75"
         ],
         "legs": [
           {
-            "mode": "bus",
-            "line": "bus_775_460",
-            "from": "les_abattoirs",
-            "to": "foyer_ariana",
-            "distance_m": 434,
-            "time_s": 491.0,
+            "mode": "metro",
+            "line": "metro_51_2",
+            "from": "ariana",
+            "to": "independance",
+            "distance_m": 1565,
+            "time_s": 607.8,
             "wait_s": 420.0
           },
           {
-            "mode": "bus",
-            "line": "bus_775_460",
-            "from": "foyer_ariana",
-            "to": "place_sala_centre",
-            "distance_m": 296,
-            "time_s": 48.5,
+            "mode": "metro",
+            "line": "metro_51_2",
+            "from": "independance",
+            "to": "cite_des_sciences",
+            "distance_m": 1975,
+            "time_s": 237.0,
+            "wait_s": 0.0
+          },
+          {
+            "mode": "metro",
+            "line": "metro_51_2",
+            "from": "cite_des_sciences",
+            "to": "10_decembre_1948",
+            "distance_m": 1690,
+            "time_s": 202.8,
+            "wait_s": 0.0
+          },
+          {
+            "mode": "metro",
+            "line": "metro_51_2",
+            "from": "10_decembre_1948",
+            "to": "cite_sportive",
+            "distance_m": 705,
+            "time_s": 84.6,
             "wait_s": 0.0
           },
           {
             "mode": "bus",
-            "line": "bus_775_460",
-            "from": "place_sala_centre",
-            "to": "la_poste",
-            "distance_m": 722,
-            "time_s": 118.2,
-            "wait_s": 0.0
-          },
-          {
-            "mode": "bus",
-            "line": "bus_775_460",
-            "from": "la_poste",
-            "to": "lyc_e_kheredinne",
-            "distance_m": 433,
-            "time_s": 70.9,
-            "wait_s": 0.0
-          },
-          {
-            "mode": "bus",
-            "line": "bus_775_460",
-            "from": "lyc_e_kheredinne",
-            "to": "el_anbaria",
-            "distance_m": 352,
-            "time_s": 57.6,
-            "wait_s": 0.0
-          },
-          {
-            "mode": "bus",
-            "line": "bus_775_460",
-            "from": "el_anbaria",
-            "to": "touta_10_decembre",
-            "distance_m": 1258,
-            "time_s": 205.9,
-            "wait_s": 0.0
-          },
-          {
-            "mode": "bus",
-            "line": "bus_775_460",
-            "from": "touta_10_decembre",
-            "to": "10_decembre",
-            "distance_m": 369,
-            "time_s": 60.4,
-            "wait_s": 0.0
-          },
-          {
-            "mode": "bus",
-            "line": "bus_775_460",
-            "from": "10_decembre",
-            "to": "cit_sportive",
-            "distance_m": 400,
-            "time_s": 65.4,
-            "wait_s": 0.0
-          },
-          {
-            "mode": "bus",
-            "line": "bus_775_460",
+            "line": "bus_873_5c",
             "from": "cit_sportive",
             "to": "pharmacie_central",
             "distance_m": 530,
-            "time_s": 86.7,
-            "wait_s": 0.0
+            "time_s": 326.7,
+            "wait_s": 240.0
           },
           {
             "mode": "bus",
-            "line": "bus_775_460",
+            "line": "bus_873_5c",
             "from": "pharmacie_central",
             "to": "minist_re_de_quipement",
             "distance_m": 361,
@@ -1610,38 +1723,146 @@
           },
           {
             "mode": "bus",
-            "line": "bus_848_38c",
+            "line": "bus_873_5c",
             "from": "minist_re_de_quipement",
-            "to": "menzeh1",
-            "distance_m": 201,
-            "time_s": 1082.9,
-            "wait_s": 1050.0
-          },
-          {
-            "mode": "bus",
-            "line": "bus_848_38c",
-            "from": "menzeh1",
-            "to": "ambassade_iraq",
-            "distance_m": 1073,
-            "time_s": 175.7,
+            "to": "cite_mahrajene",
+            "distance_m": 340,
+            "time_s": 55.6,
             "wait_s": 0.0
           },
           {
             "mode": "bus",
-            "line": "bus_848_38c",
-            "from": "ambassade_iraq",
-            "to": "tat_unis",
-            "distance_m": 239,
-            "time_s": 39.1,
+            "line": "bus_873_5c",
+            "from": "cite_mahrajene",
+            "to": "patisserie_ben_yeder",
+            "distance_m": 264,
+            "time_s": 43.2,
             "wait_s": 0.0
           },
           {
             "mode": "bus",
-            "line": "bus_848_38c",
-            "from": "tat_unis",
+            "line": "bus_873_5c",
+            "from": "patisserie_ben_yeder",
+            "to": "sntri_7984",
+            "distance_m": 378,
+            "time_s": 61.8,
+            "wait_s": 0.0
+          },
+          {
+            "mode": "bus",
+            "line": "bus_873_5c",
+            "from": "sntri_7984",
+            "to": "place_jeans_dark",
+            "distance_m": 551,
+            "time_s": 90.1,
+            "wait_s": 0.0
+          },
+          {
+            "mode": "bus",
+            "line": "bus_873_5c",
+            "from": "place_jeans_dark",
+            "to": "la_fayette",
+            "distance_m": 873,
+            "time_s": 142.8,
+            "wait_s": 0.0
+          },
+          {
+            "mode": "bus",
+            "line": "bus_873_5c",
+            "from": "la_fayette",
+            "to": "passage_jeans_jaures",
+            "distance_m": 1038,
+            "time_s": 169.8,
+            "wait_s": 0.0
+          },
+          {
+            "mode": "bus",
+            "line": "bus_873_5c",
+            "from": "passage_jeans_jaures",
+            "to": "steg_jeans_jaures",
+            "distance_m": 162,
+            "time_s": 26.6,
+            "wait_s": 0.0
+          },
+          {
+            "mode": "bus",
+            "line": "bus_873_5c",
+            "from": "steg_jeans_jaures",
+            "to": "jeans_jaures",
+            "distance_m": 471,
+            "time_s": 77.1,
+            "wait_s": 0.0
+          },
+          {
+            "mode": "bus",
+            "line": "bus_751_75",
+            "from": "station_barcelone",
+            "to": "dubosville",
+            "distance_m": 2192,
+            "time_s": 576.2,
+            "wait_s": 240.0
+          },
+          {
+            "mode": "bus",
+            "line": "bus_751_75",
+            "from": "dubosville",
+            "to": "centre_de_coordination_ouardia",
+            "distance_m": 855,
+            "time_s": 139.9,
+            "wait_s": 0.0
+          },
+          {
+            "mode": "bus",
+            "line": "bus_751_75",
+            "from": "centre_de_coordination_ouardia",
+            "to": "el_afrane",
+            "distance_m": 137,
+            "time_s": 22.4,
+            "wait_s": 0.0
+          },
+          {
+            "mode": "bus",
+            "line": "bus_751_75",
+            "from": "el_afrane",
+            "to": "djebel_jelloud",
+            "distance_m": 1428,
+            "time_s": 233.7,
+            "wait_s": 0.0
+          },
+          {
+            "mode": "bus",
+            "line": "bus_751_75",
+            "from": "djebel_jelloud",
+            "to": "protection_civile",
+            "distance_m": 230,
+            "time_s": 37.6,
+            "wait_s": 0.0
+          },
+          {
+            "mode": "bus",
+            "line": "bus_751_75",
+            "from": "protection_civile",
+            "to": "sidi_fathallah1",
+            "distance_m": 473,
+            "time_s": 77.4,
+            "wait_s": 0.0
+          },
+          {
+            "mode": "bus",
+            "line": "bus_751_75",
+            "from": "sidi_fathallah1",
+            "to": "sidi_fathallah2",
+            "distance_m": 321,
+            "time_s": 52.5,
+            "wait_s": 0.0
+          },
+          {
+            "mode": "bus",
+            "line": "bus_751_75",
+            "from": "sidi_fathallah2",
             "to": "soned",
-            "distance_m": 9873,
-            "time_s": 789.8,
+            "distance_m": 208,
+            "time_s": 34.0,
             "wait_s": 0.0
           },
           {
@@ -1650,8 +1871,8 @@
             "from": "soned",
             "to": "kiosque_mobil_ben_arous",
             "distance_m": 1198,
-            "time_s": 436.0,
-            "wait_s": 240.0
+            "time_s": 196.0,
+            "wait_s": 0.0
           }
         ]
       }
@@ -2307,8 +2528,8 @@
         "transtu_oued_guieryena__r_d889ad444d",
         "oued_gueriana_l71",
         "environnement_mannouba",
-        "denden_7111",
-        "steg_mannouba"
+        "transtu_rue_inb_rachik_84b957",
+        "denden_7111"
       ],
       "result": {
         "mode": "transit",
@@ -2748,13 +2969,13 @@
         "louage_tunis_marine",
         "louage_tunis_marine",
         "terminus_tunis_marine_bus",
-        "sntri_7225",
+        "transtu_saad_zaghloul_11c199",
         "transtu_ali_derghouth_1088d38824",
         "rue_de_la_turquie",
         "farhat_hached",
-        "minist_re_du_tourisme",
         "jeans_jaures",
-        "sntri_7226"
+        "stil_7364",
+        "transtu_place_des_droits_de_l_homme_fc085f"
       ],
       "result": {
         "mode": "transit",
@@ -2946,13 +3167,13 @@
         "louage_tunis_marine",
         "louage_tunis_marine",
         "terminus_tunis_marine_bus",
-        "sntri_7225",
+        "transtu_saad_zaghloul_11c199",
         "transtu_ali_derghouth_1088d38824",
         "rue_de_la_turquie",
         "farhat_hached",
-        "minist_re_du_tourisme",
         "jeans_jaures",
-        "sntri_7226"
+        "stil_7364",
+        "transtu_place_des_droits_de_l_homme_fc085f"
       ],
       "result": {
         "mode": "transit",
@@ -4159,16 +4380,38 @@
       ],
       "result": {
         "mode": "transit",
-        "duration_min": 115.7,
+        "duration_min": 114.8,
         "fare_dinars": null,
         "stations": [
+          "station_barcelone",
+          "moncef_bey_7363",
+          "stil_7364",
           "louage_tunis_moncef_bey",
           "louage_sousse_al_lawajat_taffala"
         ],
         "lines": [
+          "bus_800_19e",
           "louage_002_tunis_moncef_sousse_al_law"
         ],
         "legs": [
+          {
+            "mode": "bus",
+            "line": "bus_800_19e",
+            "from": "station_barcelone",
+            "to": "moncef_bey_7363",
+            "distance_m": 669,
+            "time_s": 349.4,
+            "wait_s": 240.0
+          },
+          {
+            "mode": "bus",
+            "line": "bus_800_19e",
+            "from": "moncef_bey_7363",
+            "to": "stil_7364",
+            "distance_m": 429,
+            "time_s": 70.2,
+            "wait_s": 0.0
+          },
           {
             "mode": "louaj",
             "line": "louage_002_tunis_moncef_sousse_al_law",
@@ -4213,18 +4456,40 @@
       ],
       "result": {
         "mode": "transit",
-        "duration_min": 120.6,
+        "duration_min": 119.7,
         "fare_dinars": null,
         "stations": [
+          "station_barcelone",
+          "moncef_bey_7363",
+          "stil_7364",
           "louage_tunis_moncef_bey",
           "louage_sousse_al_lawajat_taffala",
           "louage_monastir_central_station"
         ],
         "lines": [
+          "bus_800_19e",
           "louage_002_tunis_moncef_sousse_al_law",
           "louage_009_sousse_al_law_monastir_cent"
         ],
         "legs": [
+          {
+            "mode": "bus",
+            "line": "bus_800_19e",
+            "from": "station_barcelone",
+            "to": "moncef_bey_7363",
+            "distance_m": 669,
+            "time_s": 349.4,
+            "wait_s": 240.0
+          },
+          {
+            "mode": "bus",
+            "line": "bus_800_19e",
+            "from": "moncef_bey_7363",
+            "to": "stil_7364",
+            "distance_m": 429,
+            "time_s": 70.2,
+            "wait_s": 0.0
+          },
           {
             "mode": "louaj",
             "line": "louage_002_tunis_moncef_sousse_al_law",
@@ -4278,18 +4543,40 @@
       ],
       "result": {
         "mode": "transit",
-        "duration_min": 157.6,
+        "duration_min": 156.6,
         "fare_dinars": null,
         "stations": [
+          "station_barcelone",
+          "moncef_bey_7363",
+          "stil_7364",
           "louage_tunis_moncef_bey",
           "louage_sousse_al_lawajat_taffala",
           "louage_mahdia_central_station"
         ],
         "lines": [
+          "bus_800_19e",
           "louage_002_tunis_moncef_sousse_al_law",
           "louage_008_sousse_al_law_mahdia_centra"
         ],
         "legs": [
+          {
+            "mode": "bus",
+            "line": "bus_800_19e",
+            "from": "station_barcelone",
+            "to": "moncef_bey_7363",
+            "distance_m": 669,
+            "time_s": 349.4,
+            "wait_s": 240.0
+          },
+          {
+            "mode": "bus",
+            "line": "bus_800_19e",
+            "from": "moncef_bey_7363",
+            "to": "stil_7364",
+            "distance_m": 429,
+            "time_s": 70.2,
+            "wait_s": 0.0
+          },
           {
             "mode": "louaj",
             "line": "louage_002_tunis_moncef_sousse_al_law",
@@ -4343,16 +4630,38 @@
       ],
       "result": {
         "mode": "transit",
-        "duration_min": 175.2,
+        "duration_min": 174.3,
         "fare_dinars": null,
         "stations": [
+          "station_barcelone",
+          "moncef_bey_7363",
+          "stil_7364",
           "louage_tunis_moncef_bey",
           "louage_sfax_gare_routière"
         ],
         "lines": [
+          "bus_800_19e",
           "louage_003_tunis_moncef_sfax_gare_rou"
         ],
         "legs": [
+          {
+            "mode": "bus",
+            "line": "bus_800_19e",
+            "from": "station_barcelone",
+            "to": "moncef_bey_7363",
+            "distance_m": 669,
+            "time_s": 349.4,
+            "wait_s": 240.0
+          },
+          {
+            "mode": "bus",
+            "line": "bus_800_19e",
+            "from": "moncef_bey_7363",
+            "to": "stil_7364",
+            "distance_m": 429,
+            "time_s": 70.2,
+            "wait_s": 0.0
+          },
           {
             "mode": "louaj",
             "line": "louage_003_tunis_moncef_sfax_gare_rou",
@@ -5101,16 +5410,38 @@
       ],
       "result": {
         "mode": "transit",
-        "duration_min": 226.5,
+        "duration_min": 225.6,
         "fare_dinars": null,
         "stations": [
+          "station_barcelone",
+          "moncef_bey_7363",
+          "stil_7364",
           "louage_tunis_moncef_bey",
           "louage_gabès_central_station"
         ],
         "lines": [
+          "bus_800_19e",
           "louage_004_tunis_moncef_gabès_central"
         ],
         "legs": [
+          {
+            "mode": "bus",
+            "line": "bus_800_19e",
+            "from": "station_barcelone",
+            "to": "moncef_bey_7363",
+            "distance_m": 669,
+            "time_s": 349.4,
+            "wait_s": 240.0
+          },
+          {
+            "mode": "bus",
+            "line": "bus_800_19e",
+            "from": "moncef_bey_7363",
+            "to": "stil_7364",
+            "distance_m": 429,
+            "time_s": 70.2,
+            "wait_s": 0.0
+          },
           {
             "mode": "louaj",
             "line": "louage_004_tunis_moncef_gabès_central",
@@ -5361,7 +5692,7 @@
       ],
       "result": {
         "mode": "transit",
-        "duration_min": 114.9,
+        "duration_min": 112.0,
         "fare_dinars": null,
         "stations": [
           "bab_saadoun",
@@ -5370,12 +5701,15 @@
           "place_de_la_republique",
           "habib_thameur",
           "place_barcelone_nord",
-          "farhat_hached",
+          "station_barcelone",
+          "moncef_bey_7363",
+          "stil_7364",
           "louage_tunis_moncef_bey",
           "louage_sousse_al_lawajat_taffala"
         ],
         "lines": [
           "metro_52_3",
+          "bus_800_19e",
           "louage_002_tunis_moncef_sousse_al_law"
         ],
         "legs": [
@@ -5425,12 +5759,21 @@
             "wait_s": 0.0
           },
           {
-            "mode": "metro",
-            "line": "metro_52_3",
-            "from": "place_barcelone_nord",
-            "to": "farhat_hached",
-            "distance_m": 722,
-            "time_s": 86.7,
+            "mode": "bus",
+            "line": "bus_800_19e",
+            "from": "station_barcelone",
+            "to": "moncef_bey_7363",
+            "distance_m": 669,
+            "time_s": 349.4,
+            "wait_s": 240.0
+          },
+          {
+            "mode": "bus",
+            "line": "bus_800_19e",
+            "from": "moncef_bey_7363",
+            "to": "stil_7364",
+            "distance_m": 429,
+            "time_s": 70.2,
             "wait_s": 0.0
           },
           {
@@ -5477,10 +5820,10 @@
       ],
       "result": {
         "mode": "transit",
-        "duration_min": 113.6,
+        "duration_min": 108.7,
         "fare_dinars": null,
         "stations": [
-          "bab_saadoun",
+          "bab_saadoun_7348",
           "charle_nicole",
           "telecom",
           "kasbah",
@@ -5499,10 +5842,10 @@
           {
             "mode": "bus",
             "line": "bus_749_72",
-            "from": "bab_saadoun",
+            "from": "bab_saadoun_7348",
             "to": "charle_nicole",
-            "distance_m": 1069,
-            "time_s": 685.0,
+            "distance_m": 952,
+            "time_s": 665.8,
             "wait_s": 510.0
           },
           {
@@ -5603,7 +5946,7 @@
       ],
       "result": {
         "mode": "transit",
-        "duration_min": 253.3,
+        "duration_min": 250.4,
         "fare_dinars": null,
         "stations": [
           "bab_saadoun",
@@ -5612,13 +5955,16 @@
           "place_de_la_republique",
           "habib_thameur",
           "place_barcelone_nord",
-          "farhat_hached",
+          "station_barcelone",
+          "moncef_bey_7363",
+          "stil_7364",
           "louage_tunis_moncef_bey",
           "louage_sfax_gare_routière",
           "louage_djerba_houmt_souk_station"
         ],
         "lines": [
           "metro_52_3",
+          "bus_800_19e",
           "louage_003_tunis_moncef_sfax_gare_rou",
           "louage_013_sfax_gare_rou_djerba_houmt"
         ],
@@ -5669,12 +6015,21 @@
             "wait_s": 0.0
           },
           {
-            "mode": "metro",
-            "line": "metro_52_3",
-            "from": "place_barcelone_nord",
-            "to": "farhat_hached",
-            "distance_m": 722,
-            "time_s": 86.7,
+            "mode": "bus",
+            "line": "bus_800_19e",
+            "from": "station_barcelone",
+            "to": "moncef_bey_7363",
+            "distance_m": 669,
+            "time_s": 349.4,
+            "wait_s": 240.0
+          },
+          {
+            "mode": "bus",
+            "line": "bus_800_19e",
+            "from": "moncef_bey_7363",
+            "to": "stil_7364",
+            "distance_m": 429,
+            "time_s": 70.2,
             "wait_s": 0.0
           },
           {
@@ -5730,7 +6085,7 @@
       ],
       "result": {
         "mode": "transit",
-        "duration_min": 318.6,
+        "duration_min": 315.6,
         "fare_dinars": null,
         "stations": [
           "bab_saadoun",
@@ -5739,13 +6094,16 @@
           "place_de_la_republique",
           "habib_thameur",
           "place_barcelone_nord",
-          "farhat_hached",
+          "station_barcelone",
+          "moncef_bey_7363",
+          "stil_7364",
           "louage_tunis_moncef_bey",
           "louage_gabès_central_station",
           "louage_tataouine_intercity_hub"
         ],
         "lines": [
           "metro_52_3",
+          "bus_800_19e",
           "louage_004_tunis_moncef_gabès_central",
           "louage_015_gabès_central_tataouine_int"
         ],
@@ -5796,12 +6154,21 @@
             "wait_s": 0.0
           },
           {
-            "mode": "metro",
-            "line": "metro_52_3",
-            "from": "place_barcelone_nord",
-            "to": "farhat_hached",
-            "distance_m": 722,
-            "time_s": 86.7,
+            "mode": "bus",
+            "line": "bus_800_19e",
+            "from": "station_barcelone",
+            "to": "moncef_bey_7363",
+            "distance_m": 669,
+            "time_s": 349.4,
+            "wait_s": 240.0
+          },
+          {
+            "mode": "bus",
+            "line": "bus_800_19e",
+            "from": "moncef_bey_7363",
+            "to": "stil_7364",
+            "distance_m": 429,
+            "time_s": 70.2,
             "wait_s": 0.0
           },
           {
@@ -6560,56 +6927,70 @@
       ],
       "result": {
         "mode": "transit",
-        "duration_min": 179.5,
+        "duration_min": 156.4,
         "fare_dinars": null,
         "stations": [
           "pont_bizerte",
-          "pont_bizerte_glasse",
+          "pont_bizerte_glasse_7907",
           "arr_t_el_kaabi",
           "oued_elmelah",
-          "canal_chorfech",
-          "chorfech_3",
-          "soned",
-          "djebal_jelloud",
-          "depot_farhat_hached",
-          "tunis_ville",
-          "place_barcelone_nord",
-          "habib_thameur",
-          "place_de_la_republique",
-          "bab_el_khadhra",
-          "bab_laassal",
-          "bab_saadoun",
+          "arr_t_usine",
+          "essalat",
+          "borj_youssef",
+          "borj_youssef_1",
+          "p_age",
+          "sabalet_ben_amar",
+          "kiosque_agile",
+          "geant",
+          "sidi_marouen",
+          "ben_arfa",
+          "sanheji",
+          "caf_maraya",
+          "borj_jebbes",
+          "kiosque_7859",
+          "mnihla",
+          "cit_errafeha_7561",
+          "lycee_cite_errafeha",
+          "intilaka",
+          "cite_el_intilaka",
+          "ettadhamen",
+          "el_omrane_superieur",
+          "ettahrir",
+          "les_jasmins",
+          "station_metro_14_janvier",
+          "campus_universitaire_el_manar",
+          "rommana",
+          "meftah_saadallah",
           "louage_tunis_bab_saadoun",
           "louage_bizerte_central_station"
         ],
         "lines": [
-          "bus_836_31b",
-          "rail_19_a",
-          "metro_52_3",
+          "bus_729_44",
+          "metro_54_5",
           "louage_005_tunis_bab_saa_bizerte_centr"
         ],
         "legs": [
           {
             "mode": "bus",
-            "line": "bus_836_31b",
+            "line": "bus_729_44",
             "from": "pont_bizerte",
-            "to": "pont_bizerte_glasse",
-            "distance_m": 510,
-            "time_s": 1283.5,
+            "to": "pont_bizerte_glasse_7907",
+            "distance_m": 560,
+            "time_s": 1291.6,
             "wait_s": 1200.0
           },
           {
             "mode": "bus",
-            "line": "bus_836_31b",
-            "from": "pont_bizerte_glasse",
+            "line": "bus_729_44",
+            "from": "pont_bizerte_glasse_7907",
             "to": "arr_t_el_kaabi",
-            "distance_m": 1035,
-            "time_s": 169.3,
+            "distance_m": 857,
+            "time_s": 140.2,
             "wait_s": 0.0
           },
           {
             "mode": "bus",
-            "line": "bus_836_31b",
+            "line": "bus_729_44",
             "from": "arr_t_el_kaabi",
             "to": "oued_elmelah",
             "distance_m": 1017,
@@ -6618,92 +6999,236 @@
           },
           {
             "mode": "bus",
-            "line": "bus_836_31b",
+            "line": "bus_729_44",
             "from": "oued_elmelah",
-            "to": "canal_chorfech",
-            "distance_m": 1571,
-            "time_s": 257.0,
+            "to": "arr_t_usine",
+            "distance_m": 972,
+            "time_s": 159.1,
             "wait_s": 0.0
           },
           {
             "mode": "bus",
-            "line": "bus_836_31b",
-            "from": "canal_chorfech",
-            "to": "chorfech_3",
-            "distance_m": 1856,
-            "time_s": 303.7,
+            "line": "bus_729_44",
+            "from": "arr_t_usine",
+            "to": "essalat",
+            "distance_m": 1052,
+            "time_s": 172.2,
             "wait_s": 0.0
           },
           {
             "mode": "bus",
-            "line": "bus_836_31b",
-            "from": "chorfech_3",
-            "to": "soned",
-            "distance_m": 34958,
-            "time_s": 2796.7,
+            "line": "bus_729_44",
+            "from": "essalat",
+            "to": "borj_youssef",
+            "distance_m": 2045,
+            "time_s": 329.5,
             "wait_s": 0.0
           },
           {
-            "mode": "train",
-            "line": "rail_19_a",
-            "from": "djebal_jelloud",
-            "to": "depot_farhat_hached",
-            "distance_m": 1986,
-            "time_s": 340.0,
-            "wait_s": 210.0
+            "mode": "bus",
+            "line": "bus_729_44",
+            "from": "borj_youssef",
+            "to": "borj_youssef_1",
+            "distance_m": 656,
+            "time_s": 107.3,
+            "wait_s": 0.0
           },
           {
-            "mode": "train",
-            "line": "rail_19_a",
-            "from": "depot_farhat_hached",
-            "to": "tunis_ville",
-            "distance_m": 1575,
-            "time_s": 103.1,
+            "mode": "bus",
+            "line": "bus_729_44",
+            "from": "borj_youssef_1",
+            "to": "p_age",
+            "distance_m": 1644,
+            "time_s": 269.0,
+            "wait_s": 0.0
+          },
+          {
+            "mode": "bus",
+            "line": "bus_729_44",
+            "from": "p_age",
+            "to": "sabalet_ben_amar",
+            "distance_m": 2152,
+            "time_s": 334.4,
+            "wait_s": 0.0
+          },
+          {
+            "mode": "bus",
+            "line": "bus_729_44",
+            "from": "sabalet_ben_amar",
+            "to": "kiosque_agile",
+            "distance_m": 1190,
+            "time_s": 194.6,
+            "wait_s": 0.0
+          },
+          {
+            "mode": "bus",
+            "line": "bus_729_44",
+            "from": "kiosque_agile",
+            "to": "geant",
+            "distance_m": 544,
+            "time_s": 89.0,
+            "wait_s": 0.0
+          },
+          {
+            "mode": "bus",
+            "line": "bus_729_44",
+            "from": "geant",
+            "to": "sidi_marouen",
+            "distance_m": 596,
+            "time_s": 97.5,
+            "wait_s": 0.0
+          },
+          {
+            "mode": "bus",
+            "line": "bus_729_44",
+            "from": "sidi_marouen",
+            "to": "ben_arfa",
+            "distance_m": 1266,
+            "time_s": 207.2,
+            "wait_s": 0.0
+          },
+          {
+            "mode": "bus",
+            "line": "bus_729_44",
+            "from": "ben_arfa",
+            "to": "sanheji",
+            "distance_m": 577,
+            "time_s": 94.5,
+            "wait_s": 0.0
+          },
+          {
+            "mode": "bus",
+            "line": "bus_729_44",
+            "from": "sanheji",
+            "to": "caf_maraya",
+            "distance_m": 27,
+            "time_s": 4.5,
+            "wait_s": 0.0
+          },
+          {
+            "mode": "bus",
+            "line": "bus_729_44",
+            "from": "caf_maraya",
+            "to": "borj_jebbes",
+            "distance_m": 721,
+            "time_s": 118.0,
+            "wait_s": 0.0
+          },
+          {
+            "mode": "bus",
+            "line": "bus_729_44",
+            "from": "borj_jebbes",
+            "to": "kiosque_7859",
+            "distance_m": 424,
+            "time_s": 69.4,
+            "wait_s": 0.0
+          },
+          {
+            "mode": "bus",
+            "line": "bus_729_44",
+            "from": "kiosque_7859",
+            "to": "mnihla",
+            "distance_m": 1175,
+            "time_s": 192.3,
+            "wait_s": 0.0
+          },
+          {
+            "mode": "bus",
+            "line": "bus_729_44",
+            "from": "mnihla",
+            "to": "cit_errafeha_7561",
+            "distance_m": 711,
+            "time_s": 116.4,
+            "wait_s": 0.0
+          },
+          {
+            "mode": "bus",
+            "line": "bus_729_44",
+            "from": "cit_errafeha_7561",
+            "to": "lycee_cite_errafeha",
+            "distance_m": 645,
+            "time_s": 105.6,
+            "wait_s": 0.0
+          },
+          {
+            "mode": "bus",
+            "line": "bus_729_44",
+            "from": "lycee_cite_errafeha",
+            "to": "intilaka",
+            "distance_m": 635,
+            "time_s": 104.0,
             "wait_s": 0.0
           },
           {
             "mode": "metro",
-            "line": "metro_52_3",
-            "from": "place_barcelone_nord",
-            "to": "habib_thameur",
-            "distance_m": 1385,
-            "time_s": 586.2,
+            "line": "metro_54_5",
+            "from": "cite_el_intilaka",
+            "to": "ettadhamen",
+            "distance_m": 394,
+            "time_s": 467.3,
             "wait_s": 420.0
           },
           {
             "mode": "metro",
-            "line": "metro_52_3",
-            "from": "habib_thameur",
-            "to": "place_de_la_republique",
-            "distance_m": 608,
-            "time_s": 72.9,
+            "line": "metro_54_5",
+            "from": "ettadhamen",
+            "to": "el_omrane_superieur",
+            "distance_m": 1473,
+            "time_s": 176.8,
             "wait_s": 0.0
           },
           {
             "mode": "metro",
-            "line": "metro_52_3",
-            "from": "place_de_la_republique",
-            "to": "bab_el_khadhra",
-            "distance_m": 1007,
-            "time_s": 120.9,
+            "line": "metro_54_5",
+            "from": "el_omrane_superieur",
+            "to": "ettahrir",
+            "distance_m": 427,
+            "time_s": 51.2,
             "wait_s": 0.0
           },
           {
             "mode": "metro",
-            "line": "metro_52_3",
-            "from": "bab_el_khadhra",
-            "to": "bab_laassal",
-            "distance_m": 532,
-            "time_s": 63.8,
+            "line": "metro_54_5",
+            "from": "ettahrir",
+            "to": "les_jasmins",
+            "distance_m": 665,
+            "time_s": 79.8,
             "wait_s": 0.0
           },
           {
             "mode": "metro",
-            "line": "metro_52_3",
-            "from": "bab_laassal",
-            "to": "bab_saadoun",
-            "distance_m": 670,
-            "time_s": 80.4,
+            "line": "metro_54_5",
+            "from": "les_jasmins",
+            "to": "station_metro_14_janvier",
+            "distance_m": 1097,
+            "time_s": 131.6,
+            "wait_s": 0.0
+          },
+          {
+            "mode": "metro",
+            "line": "metro_54_5",
+            "from": "station_metro_14_janvier",
+            "to": "campus_universitaire_el_manar",
+            "distance_m": 507,
+            "time_s": 60.8,
+            "wait_s": 0.0
+          },
+          {
+            "mode": "metro",
+            "line": "metro_54_5",
+            "from": "campus_universitaire_el_manar",
+            "to": "rommana",
+            "distance_m": 1963,
+            "time_s": 235.6,
+            "wait_s": 0.0
+          },
+          {
+            "mode": "metro",
+            "line": "metro_54_5",
+            "from": "rommana",
+            "to": "meftah_saadallah",
+            "distance_m": 1292,
+            "time_s": 155.0,
             "wait_s": 0.0
           },
           {
@@ -6726,13 +7251,13 @@
         "louage_tunis_marine",
         "louage_tunis_marine",
         "terminus_tunis_marine_bus",
-        "sntri_7225",
+        "transtu_saad_zaghloul_11c199",
         "transtu_ali_derghouth_1088d38824",
         "rue_de_la_turquie",
         "farhat_hached",
-        "minist_re_du_tourisme",
         "jeans_jaures",
-        "sntri_7226"
+        "stil_7364",
+        "transtu_place_des_droits_de_l_homme_fc085f"
       ],
       "end_candidates": [
         "tunis_marine",
@@ -6740,13 +7265,13 @@
         "louage_tunis_marine",
         "louage_tunis_marine",
         "terminus_tunis_marine_bus",
-        "sntri_7225",
+        "transtu_saad_zaghloul_11c199",
         "transtu_ali_derghouth_1088d38824",
         "rue_de_la_turquie",
         "farhat_hached",
-        "minist_re_du_tourisme",
         "jeans_jaures",
-        "sntri_7226"
+        "stil_7364",
+        "transtu_place_des_droits_de_l_homme_fc085f"
       ],
       "result": {
         "mode": "walk",

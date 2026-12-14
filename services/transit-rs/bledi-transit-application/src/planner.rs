@@ -7,7 +7,7 @@ use std::collections::HashSet;
 
 use crate::route::{RideLeg, RouteMode, RoutePlan, RouteRequest, RouteStep, Router};
 use crate::router::{Search, SearchResult};
-use bledi_transit_domain::fares::fare_for_itinerary;
+use bledi_transit_domain::fares::{fare_for_itinerary, round_dec};
 use bledi_transit_domain::geo::haversine_m;
 use bledi_transit_domain::modes::{canonical_mode, label_fr, USER_MODES};
 use bledi_transit_domain::tunables::{
@@ -166,7 +166,7 @@ pub fn present(c: &Candidate, n: usize) -> Presented {
         label: String::new(),
         rank_reason: String::new(),
         mode: None,
-        duration_min: (c.duration_s / 60.0 * 10.0).round() / 10.0,
+        duration_min: round_dec(c.duration_s / 60.0, 1),
         duration_s: c.duration_s,
         transfers: c.transfers,
         fare_estimate_dinars: c.fare_dinars,
@@ -393,12 +393,21 @@ fn walk_candidate(start: (f64, f64), end: (f64, f64)) -> RouteCandidate {
         line: None,
         from_id: None,
         to_id: None,
+        from_name: None,
+        to_name: None,
         from: start,
         to: end,
-        distance_m: direct_m.round(),
+        distance_m: round_dec(direct_m, 0),
+        straight_m: None,
         duration_min,
         time_s: round1(walk_s),
         wait_min: 0.0,
+        label: format!(
+            "Marcher {} m (~{} min)",
+            round_dec(direct_m, 0) as i64,
+            round_dec(walk_s / 60.0, 0) as i64
+        ),
+        geometry: Vec::new(),
     };
     let plan = RoutePlan {
         mode: RouteMode::Walk,
@@ -417,8 +426,8 @@ fn walk_candidate(start: (f64, f64), end: (f64, f64)) -> RouteCandidate {
         duration_s: walk_s,
         transfers: 0,
         fare_estimate: 0.0,
-        modes_used: Vec::new(),
-        walk_m: direct_m.round(),
+        modes_used: vec!["walk".into()],
+        walk_m: round_dec(direct_m, 0),
         walk_min: duration_min,
     }
 }
@@ -559,6 +568,10 @@ fn present_route(c: &RouteCandidate, n: usize, objective: &str) -> Presented {
         duration_s: round1(c.duration_s),
         transfers: c.transfers,
         fare_estimate_dinars: c.fare_estimate,
+        // Python `_uses_estimated_defaults` is false only for a step carrying
+        // `official` / `license_status == "official-public"`. The route layer
+        // does not carry that marker yet, and every current fixture reports
+        // true, so estimates are surfaced truthfully.
         estimated: true,
         searched_for: c.searched_for.clone(),
         modes_used: c.modes_used.clone(),
@@ -569,7 +582,8 @@ fn present_route(c: &RouteCandidate, n: usize, objective: &str) -> Presented {
 }
 
 fn fmt_dur_fr(minutes: f64) -> String {
-    let m = minutes.round() as i64;
+    // Python `int(round(minutes))` (banker's rounding at exact halves).
+    let m = round_dec(minutes, 0) as i64;
     if m < 60 {
         return format!("{m} min");
     }

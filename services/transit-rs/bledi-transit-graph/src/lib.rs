@@ -42,8 +42,12 @@ pub struct LineSeed {
     pub id: String,
     #[serde(default = "default_bus")]
     pub mode: String,
+    /// Python accepts `stations` or `stops`; the open profile seeds only
+    /// `stops`, so it is folded into `stations` at load time.
     #[serde(default)]
     pub stations: Vec<String>,
+    #[serde(default)]
+    pub stops: Option<Vec<String>>,
     #[serde(default)]
     pub departures: Vec<String>,
     #[serde(default)]
@@ -115,6 +119,13 @@ impl Loader for JsonLoader {
                     .collect()
             })
             .unwrap_or_default();
+        for ln in &mut seed.lines {
+            if ln.stations.is_empty() {
+                if let Some(stops) = ln.stops.take() {
+                    ln.stations = stops;
+                }
+            }
+        }
         if let Some(path) = &self.overlay {
             // Overlay: { "lines": { "<id>": { "departures": [...], ... } } }
             let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
@@ -133,7 +144,28 @@ impl Loader for JsonLoader {
                 }
             }
         }
+        sanitize_seed(&mut seed);
         Ok((seed, louage))
+    }
+}
+
+/// Python `SeedFileNetwork._sanitize`: drop audit stations with no coordinates
+/// that no line references, and de-duplicate repeated stop ids inside a line.
+fn sanitize_seed(seed: &mut SeedFile) {
+    let referenced: HashSet<&str> = seed
+        .lines
+        .iter()
+        .flat_map(|ln| ln.stations.iter().map(String::as_str))
+        .filter(|id| !id.is_empty())
+        .collect();
+    seed.stations.retain(|s| {
+        let has_coords = s.lat.unwrap_or(0.0) != 0.0 && s.lon.unwrap_or(0.0) != 0.0;
+        has_coords || referenced.contains(s.id.as_str())
+    });
+    for ln in &mut seed.lines {
+        let mut seen: HashSet<String> = HashSet::new();
+        ln.stations
+            .retain(|id| id.is_empty() || seen.insert(id.clone()));
     }
 }
 
@@ -146,11 +178,15 @@ pub struct Edge {
     pub distance_m: f64,
     pub time_s: f64,
     pub straight_m: f64,
+    /// Cached track in travel order, empty when the pair has none. Mirrors
+    /// Python `Edge.geometry`, which `/route/transit` draws.
+    pub geometry: Vec<[f64; 2]>,
 }
 
 #[derive(Debug, Clone)]
 pub struct Station {
     pub id: String,
+    pub name: Option<String>,
     pub lat: f64,
     pub lon: f64,
     pub mode: String,
@@ -174,11 +210,44 @@ pub struct Graph {
     pub id_to_index: HashMap<String, usize>,
     pub offsets: Vec<usize>,
     pub edges: Vec<Edge>,
+    /// Cached route tracks keyed `min(a,b)|max(a,b)`, as Python
+    /// `Network.segments`. Kept so `/route/transit` can draw cached geometry
+    /// without reloading `route_geometry.json`.
+    pub route_segments: Map<String, serde_json::Value>,
 }
 
 impl Graph {
     pub fn adjacency(&self, station: usize) -> &[Edge] {
         &self.edges[self.offsets[station]..self.offsets[station + 1]]
+    }
+    /// Cached polyline between two stops in travel order; empty when absent.
+    /// Mirrors Python `Network.segment_geometry`.
+    pub fn segment_geometry(&self, from_id: Option<&str>, to_id: Option<&str>) -> Vec<[f64; 2]> {
+        let (Some(from_id), Some(to_id)) = (from_id, to_id) else {
+            return Vec::new();
+        };
+        let key = if from_id <= to_id {
+            format!("{from_id}|{to_id}")
+        } else {
+            format!("{to_id}|{from_id}")
+        };
+        let Some(entry) = self.route_segments.get(&key) else {
+            return Vec::new();
+        };
+        let Some(geom) = entry.get("geometry").and_then(|v| v.as_array()) else {
+            return Vec::new();
+        };
+        let mut pts: Vec<[f64; 2]> = geom
+            .iter()
+            .filter_map(|p| {
+                let arr = p.as_array()?;
+                Some([arr.first()?.as_f64()?, arr.get(1)?.as_f64()?])
+            })
+            .collect();
+        if from_id > to_id {
+            pts.reverse();
+        }
+        pts
     }
     pub fn edge_count(&self) -> usize {
         self.edges.len()
@@ -209,6 +278,7 @@ fn directed_edge(
         format!("{b_id}|{a_id}")
     };
     let mut real = straight;
+    let mut geometry: Vec<[f64; 2]> = Vec::new();
     if let Some(entry) = segments.get(&key) {
         if let Some(geom) = entry.get("geometry").and_then(|v| v.as_array()) {
             let pts: Vec<[f64; 2]> = geom
@@ -229,6 +299,7 @@ fn directed_edge(
                 let cand = polyline_length(&oriented);
                 if cand >= 0.95 * straight {
                     real = cand;
+                    geometry = oriented;
                 }
             }
         }
@@ -245,6 +316,7 @@ fn directed_edge(
         distance_m: real,
         time_s: if speed > 0.0 { real / speed } else { 0.0 },
         straight_m: straight,
+        geometry,
     }
 }
 
@@ -255,6 +327,19 @@ fn load_segments(path: &Path) -> Map<String, serde_json::Value> {
         .map(|v| v.get("segments").cloned().unwrap_or(v))
         .and_then(|v| v.as_object().cloned())
         .unwrap_or_default()
+}
+
+/// Load the default legacy seed pair from `data_dir` and build the graph.
+/// Convenience for the composition root; tests build via `JsonLoader`
+/// directly when they need an overlay.
+pub fn load_legacy(data_dir: &Path) -> Result<Graph, String> {
+    let loader = JsonLoader {
+        seed: data_dir.join("seed_all_tunisia_routes.tagged.json"),
+        louage_seed: Some(data_dir.join("seed_routes_destination_tunis.json")),
+        overlay: None,
+    };
+    let (seed, louage) = loader.load()?;
+    build_graph(&seed, &louage, data_dir)
 }
 
 pub fn build_graph(
@@ -271,6 +356,7 @@ pub fn build_graph(
         id_to_index.insert(s.id.clone(), idx);
         stations.push(Station {
             id: s.id.clone(),
+            name: s.name.clone(),
             lat,
             lon,
             mode: s.mode.clone().unwrap_or_default(),
@@ -410,6 +496,7 @@ pub fn build_graph(
                                 distance_m: wlen,
                                 time_s: time,
                                 straight_m: d,
+                                geometry: Vec::new(),
                             });
                         }
                     }
@@ -432,6 +519,7 @@ pub fn build_graph(
         id_to_index.insert(id.clone(), idx);
         stations.push(Station {
             id,
+            name: None,
             lat: s.lat.unwrap(),
             lon: s.lon.unwrap(),
             mode: "louaj".into(),
@@ -490,6 +578,7 @@ pub fn build_graph(
                         distance_m: 0.0,
                         time_s: 0.0,
                         straight_m: d,
+                        geometry: Vec::new(),
                     });
                 }
                 same_done.insert(pair);
@@ -511,6 +600,7 @@ pub fn build_graph(
                         distance_m: d,
                         time_s: time,
                         straight_m: d,
+                        geometry: Vec::new(),
                     });
                 }
                 near_done.insert(pair);
@@ -548,6 +638,7 @@ pub fn build_graph(
                     distance_m: d,
                     time_s: time,
                     straight_m: d,
+                    geometry: Vec::new(),
                 });
             }
         }
@@ -567,6 +658,7 @@ pub fn build_graph(
         id_to_index,
         offsets,
         edges,
+        route_segments,
     })
 }
 

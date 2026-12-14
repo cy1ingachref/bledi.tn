@@ -1,6 +1,6 @@
 # Decision 0004 — Rust migration and launch readiness
 
-Status: accepted plan, execution pending. Date: 2026-11-29.
+Status: accepted plan, execution in progress. Date: 2026-11-29.
 
 Based on `docs/rust_routing_port_plan.md` and the handoff
 `bledi-rust-migration-and-quality-handoff.md` (basis `origin/main` 4cd3140).
@@ -203,6 +203,61 @@ cached road geometry), and `_geometry_report`/`geometry_complete`/`gaps`, which
 the route and planner fixtures do not carry yet. The R3b table remains the
 historical core-search baseline for `tests/router_parity.rs`; the route-level
 and planner-level tests are the parity signal for cutover.
+
+## HTTP surface status
+
+`bledi-transit-http` now serves the routing slice of the Python `/api/v1`
+surface with `axum`:
+
+| path | status |
+|---|---|
+| `/api/v1/health` | Python-shaped body: `status, version, service, seed_file, stations_count, lines_count, road_graph, rail_graph, geometry_mode, foot_overlay`. The three geometry fields deliberately report `missing`/`degraded` because live geometry is not ported. |
+| `/api/v1/` | Python catalog root body (`service, version, description, docs, endpoints`). |
+| `/api/v1/route/plan` | `planner.plan` port: coordinate/objective/cap validation, mode resolution, Python `query` echo, walk-only 1 km cap message, `_no_route_message`, and the full itinerary presentation. |
+| `/api/v1/route/transit` | `transit_itinerary` envelope (`source`, `best_fastest`, `legs`). |
+| `/health`, `/ready` | scaffold liveness/readiness, unchanged. |
+
+`bledi-transit-server` resolves the seed through `BLEDI_DATA_DIR` or the nearest
+ancestor `data/` directory, loads it with `load_legacy`, and keeps serving
+health when the graph fails; the routing endpoints then answer 503.
+
+Real comparison (2026-12-14) against Python built with `NoPathGeometry`, i.e.
+the same geometry mode as the fixtures, for G01 (Tunis Marine → Marsa Plage,
+metro), B01 (Médenine → Djerba, taxi) and one mixed short case: both
+`/route/plan` and `/route/transit` bodies are structurally identical (0 diffs at
+1e-6), including the `query` echo, `message`, labels and durations. The earlier
+label mismatch was the `48.5 → 48` rounding tie, fixed below.
+
+Error envelopes follow the Python `AppError` mapping: 400 `{"detail": ...}`,
+503 `{"detail": ...}`, 500 `{"error": "internal"}`. Residual gap: FastAPI's own
+request-validation errors (missing or non-numeric query parameter) are a 422
+with a list `detail` in Python; the Rust extractor answers 400
+`{"detail": "invalid request"}`. That case is not in the recorded corpus and is
+recorded here as an open diff, not an accepted deviation.
+
+### Graph sanitation and regenerated fixtures
+
+Rust graph loading now mirrors Python `SeedFileNetwork._sanitize`: unreferenced
+stations with null coordinates are dropped and repeated stops inside a line are
+de-duplicated. Lines are also read from `stops` when `stations` is absent, as
+the open profile seeds only `stops`; `stations` still wins when both exist. That changed the built graph (7436 stations, 260 lines, 6115
+nodes, 45436 edges), so `fixtures/router/*.json` and
+`fixtures/planner/plan_fastest.json` were regenerated from Python with
+`scripts/gen_router_fixtures.py`, and `fixtures/router/graph_structure.json` with
+`scripts/gen_graph_fixtures.py`. Fixtures are never hand-edited.
+
+### Decimal rounding parity
+
+Every presentation rounding that Python performs with `round(x)` now goes
+through `round_dec(x, 0)` (correctly-rounded fixed precision, ties to even)
+instead of `f64::round`, which rounds halves away from zero. This fixed the G01
+label (`48 min`, not `49`) and matches Python for direct/walk/ride distances and
+per-leg duration minutes. `round_dec` remains the single implementation in
+`bledi-transit-domain::fares`.
+
+Remaining cutover gap is unchanged: live road/rail geometry and the geometry
+report (`geometry_complete`/`gaps`) are not ported, and the catalog endpoints
+are not implemented in Rust yet.
 
 ## R2 status
 

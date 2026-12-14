@@ -21,7 +21,7 @@
 use std::collections::{HashMap, HashSet};
 
 use bledi_transit_domain::cities::{nearest_city, UNASSIGNED_CITY};
-use bledi_transit_domain::fares::fare_params;
+use bledi_transit_domain::fares::{fare_params, round_dec};
 use bledi_transit_domain::geo::haversine_m;
 use bledi_transit_domain::modes::canonical_mode;
 use bledi_transit_domain::tunables::{
@@ -93,12 +93,19 @@ pub struct RouteStep {
     pub line: Option<String>,
     pub from_id: Option<String>,
     pub to_id: Option<String>,
+    pub from_name: Option<String>,
+    pub to_name: Option<String>,
     pub from: (f64, f64),
     pub to: (f64, f64),
     pub distance_m: f64,
+    pub straight_m: Option<f64>,
     pub duration_min: f64,
     pub time_s: f64,
     pub wait_min: f64,
+    /// Rider-facing instruction, exactly as Python builds it per step.
+    pub label: String,
+    /// Drawable polyline in `[lat, lon]` travel order; empty = none.
+    pub geometry: Vec<[f64; 2]>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -256,12 +263,22 @@ impl<'a> Router<'a> {
                             line: None,
                             from_id: None,
                             to_id: None,
+                            from_name: None,
+                            to_name: None,
                             from: req.start,
                             to: req.end,
-                            distance_m: direct_m.round(),
+                            distance_m: round_dec(direct_m, 0),
+                            straight_m: Some(round_dec(direct_m, 0)),
                             duration_min,
                             time_s: round1(taxi_s),
                             wait_min: 0.0,
+                            label: format!(
+                                "Taxi — {:.1} km (~{} min, {:.2} DT)",
+                                round_dec(direct_m / 1000.0, 1),
+                                round_dec(taxi_s / 60.0, 0) as i64,
+                                round_dec(fare, 2)
+                            ),
+                            geometry: Vec::new(),
                         }],
                         fare_dinars: Some(round2(fare)),
                     },
@@ -305,16 +322,25 @@ impl<'a> Router<'a> {
                     legs: Vec::new(),
                     steps: vec![RouteStep {
                         kind: "walk",
-                        mode: Some("walk".into()),
+                        mode: None,
                         line: None,
                         from_id: None,
                         to_id: None,
+                        from_name: None,
+                        to_name: None,
                         from: start,
                         to: end,
-                        distance_m: direct_m.round(),
+                        distance_m: round_dec(direct_m, 0),
+                        straight_m: None,
                         duration_min,
                         time_s: round1(direct_walk_s),
                         wait_min: 0.0,
+                        label: format!(
+                            "Marcher {} m (~{} min)",
+                            round_dec(direct_m, 0) as i64,
+                            round_dec(direct_walk_s / 60.0, 0) as i64
+                        ),
+                        geometry: Vec::new(),
                     }],
                     fare_dinars: None,
                 },
@@ -391,6 +417,11 @@ impl<'a> Router<'a> {
         } else {
             start
         };
+        let mut prev_name: Option<String> = if valid_coords(first.lat, first.lon) {
+            first.name.clone()
+        } else {
+            Some("Départ".to_string())
+        };
         let mut total_min = 0.0;
         let mut steps: Vec<RouteStep> = Vec::new();
 
@@ -404,12 +435,22 @@ impl<'a> Router<'a> {
                     line: None,
                     from_id: None,
                     to_id: None,
+                    from_name: None,
+                    to_name: first.name.clone(),
                     from: start,
                     to: (first.lat, first.lon),
-                    distance_m: straight_m.round(),
+                    distance_m: round_dec(straight_m, 0),
+                    straight_m: Some(round_dec(straight_m, 0)),
                     duration_min: round1(walk_min),
                     time_s: round1(walk_min * 60.0),
                     wait_min: 0.0,
+                    label: format!(
+                        "Marcher {} m (~{} min) jusqu'à {}",
+                        round_dec(straight_m, 0) as i64,
+                        round_dec(walk_min, 0) as i64,
+                        first.name.as_deref().unwrap_or("")
+                    ),
+                    geometry: vec![[start.0, start.1], [first.lat, first.lon]],
                 });
                 total_min += walk_min;
             }
@@ -444,15 +485,25 @@ impl<'a> Router<'a> {
                         line: None,
                         from_id: Some(a.id.clone()),
                         to_id: Some(b.id.clone()),
+                        from_name: a.name.clone(),
+                        to_name: b.name.clone(),
                         from: (a.lat, a.lon),
                         to: (b.lat, b.lon),
-                        distance_m: seg_m.round(),
+                        distance_m: round_dec(seg_m, 0),
+                        straight_m: None,
                         duration_min: round1(walk_min),
                         time_s: round1(walk_min * 60.0),
                         wait_min: 0.0,
+                        label: format!(
+                            "Marcher {} m jusqu'à {}",
+                            round_dec(seg_m, 0) as i64,
+                            b.name.as_deref().unwrap_or("")
+                        ),
+                        geometry: vec![[a.lat, a.lon], [b.lat, b.lon]],
                     });
                     total_min += walk_min;
                     prev = (b.lat, b.lon);
+                    prev_name = b.name.clone();
                 }
                 continue;
             };
@@ -483,13 +534,21 @@ impl<'a> Router<'a> {
                     mode: Some("transfer".into()),
                     line: None,
                     from_id: None,
-                    to_id: Some(a.id.clone()),
+                    to_id: None,
+                    from_name: None,
+                    to_name: a.name.clone(),
                     from: prev,
                     to: (a.lat, a.lon),
                     distance_m: 0.0,
+                    straight_m: None,
                     duration_min: round1(transfer_min),
                     time_s: round1(transfer_min * 60.0),
                     wait_min: 0.0,
+                    label: format!(
+                        "Correspondance : marcher jusqu'a {}",
+                        a.name.as_deref().unwrap_or("")
+                    ),
+                    geometry: Vec::new(),
                 });
                 total_min += transfer_min;
             }
@@ -506,25 +565,43 @@ impl<'a> Router<'a> {
             if !lines.contains(&line.to_string()) {
                 lines.push(line.to_string());
             }
+            let ride_mode = canonical_mode(&raw_mode).to_string();
+            let wait_label = if wait_min > 0.0 {
+                format!(" (~{} min d'attente)", round_dec(wait_min, 0) as i64)
+            } else {
+                String::new()
+            };
+            let ride_label = format!(
+                "{} — {} → {}{}",
+                ride_mode,
+                a.name.as_deref().unwrap_or(""),
+                b.name.as_deref().unwrap_or(""),
+                wait_label
+            );
             steps.push(RouteStep {
                 kind: "ride",
-                mode: Some(canonical_mode(&raw_mode).to_string()),
+                mode: Some(ride_mode.clone()),
                 line: Some(line.to_string()),
                 from_id: Some(a.id.clone()),
                 to_id: Some(b.id.clone()),
+                from_name: a.name.clone(),
+                to_name: b.name.clone(),
                 from: (a.lat, a.lon),
                 to: (b.lat, b.lon),
-                distance_m: ride_m.round(),
+                distance_m: round_dec(ride_m, 0),
+                straight_m: Some(round_dec(straight_m, 0)),
                 duration_min: round1(display_ride_min),
                 time_s: round1(display_ride_min * 60.0),
                 wait_min: round1(wait_min),
+                label: ride_label,
+                geometry: edge.map(|e| e.geometry.clone()).unwrap_or_default(),
             });
             legs.push(RideLeg {
                 mode: canonical_mode(&raw_mode).to_string(),
                 line: line.to_string(),
                 from: a.id.clone(),
                 to: b.id.clone(),
-                distance_m: ride_m.round(),
+                distance_m: round_dec(ride_m, 0),
                 time_s: round1(display_ride_min * 60.0),
                 wait_s: if wait_min > 0.0 {
                     round1(wait_min) * 60.0
@@ -533,6 +610,7 @@ impl<'a> Router<'a> {
                 },
             });
             prev = (b.lat, b.lon);
+            prev_name = b.name.clone();
         }
 
         // End walk. Distance decides walk vs taxi hop, and a gap taxi must not
@@ -549,12 +627,20 @@ impl<'a> Router<'a> {
                 line: None,
                 from_id: None,
                 to_id: None,
+                from_name: prev_name.clone(),
+                to_name: None,
                 from: prev,
                 to: end,
-                distance_m: straight_m.round(),
+                distance_m: round_dec(straight_m, 0),
+                straight_m: Some(round_dec(straight_m, 0)),
                 duration_min: round1(hop_min),
                 time_s: round1(hop_min * 60.0),
                 wait_min: 0.0,
+                label: format!(
+                    "Taxi local ~{:.1} km jusqu'a destination (aucun arret de transport a proximite)",
+                    round_dec(straight_m / 1000.0, 1)
+                ),
+                geometry: vec![[prev.0, prev.1], [end.0, end.1]],
             });
             total_min += hop_min;
         } else if straight_m > 1.0 {
@@ -565,12 +651,21 @@ impl<'a> Router<'a> {
                 line: None,
                 from_id: None,
                 to_id: None,
+                from_name: None,
+                to_name: None,
                 from: prev,
                 to: end,
-                distance_m: straight_m.round(),
+                distance_m: round_dec(straight_m, 0),
+                straight_m: Some(round_dec(straight_m, 0)),
                 duration_min: round1(walk_min),
                 time_s: round1(walk_min * 60.0),
                 wait_min: 0.0,
+                label: format!(
+                    "Marcher {} m (~{} min) jusqu'a destination",
+                    round_dec(straight_m, 0) as i64,
+                    round_dec(walk_min, 0) as i64
+                ),
+                geometry: vec![[prev.0, prev.1], [end.0, end.1]],
             });
             total_min += walk_min;
         }
