@@ -182,11 +182,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             None
         }
     };
+    let geocoder = match bledi_transit_http::geocode::Geocoder::from_env() {
+        Ok(g) => Some(Arc::new(g)),
+        Err(err) => {
+            tracing::error!(%err, "geocoder unavailable");
+            None
+        }
+    };
     let state = AppState {
         info: service_info(&config.data_profile),
         ready: true,
         graph,
         catalog,
+        geocoder,
         seed_file: SEED_FILE.into(),
         rail_graph_file: data_dir.join("rail_graph.npz").is_file(),
         foot_overlay_file: data_dir.join("map_roads.geojson").is_file(),

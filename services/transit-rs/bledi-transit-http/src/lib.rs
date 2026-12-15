@@ -31,6 +31,7 @@ use bledi_transit_domain::modes::{canonical_mode, resolve_allowed_modes, USER_MO
 use bledi_transit_domain::tunables::{MAX_DIRECT_WALK_M, TRANSFER_PENALTY_SEC};
 use bledi_transit_graph::Graph;
 
+pub mod geocode;
 pub mod rate_limit;
 
 pub const MAX_BODY_BYTES: usize = 2 * 1024 * 1024;
@@ -46,6 +47,8 @@ pub struct AppState {
     pub graph: Option<Arc<Graph>>,
     /// Catalog index over the raw seed and overlays; `None` when unavailable.
     pub catalog: Option<Arc<Catalog>>,
+    /// Place geocoder (Nominatim). `None` disables `/api/v1/geocode`.
+    pub geocoder: Option<Arc<geocode::Geocoder>>,
     /// Seed file basename reported by `/api/v1/health`.
     pub seed_file: String,
     /// Whether `rail_graph.npz` exists at the data dir (Python reports this as
@@ -601,6 +604,17 @@ struct SearchQuery {
     near_lon: Option<f64>,
 }
 
+#[derive(Debug, Deserialize)]
+struct GeocodeQuery {
+    q: String,
+    #[serde(default = "default_geocode_limit")]
+    limit: i64,
+}
+
+fn default_geocode_limit() -> i64 {
+    3
+}
+
 async fn api_search(
     State(state): State<AppState>,
     query: Result<Query<SearchQuery>, axum::extract::rejection::QueryRejection>,
@@ -618,6 +632,86 @@ async fn api_search(
     };
     let limit = q.limit.max(0) as usize;
     Json(catalog.search(&q.q, limit, near)).into_response()
+}
+
+async fn api_geocode(
+    State(state): State<AppState>,
+    query: Result<Query<GeocodeQuery>, axum::extract::rejection::QueryRejection>,
+) -> Response {
+    let Query(q) = match query {
+        Ok(q) => q,
+        Err(_) => return invalid("invalid request"),
+    };
+    let needle = q.q.trim();
+    if needle.chars().count() < 2 || needle.chars().count() > 200 {
+        return invalid("invalid request");
+    }
+    let limit = q.limit.clamp(1, 10) as usize;
+    let Some(geocoder) = state.geocoder.as_ref() else {
+        return unavailable("geocoder unavailable");
+    };
+    let Some(catalog) = state.catalog.as_ref() else {
+        return no_catalog();
+    };
+
+    let raw = geocoder.search(needle).await;
+    let (source, items): (&str, Vec<Value>) = match raw {
+        None => return unavailable("geocoder unavailable"),
+        Some(v) if v.is_empty() => {
+            let local = catalog.search(needle, limit, None);
+            let arr = local
+                .get("results")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            ("local", arr)
+        }
+        Some(v) => ("nominatim", v),
+    };
+
+    let mut results: Vec<Value> = Vec::new();
+    for item in items.into_iter().take(limit) {
+        let Some(lat) = parse_f64(item.get("lat")) else {
+            continue;
+        };
+        let Some(lon) = parse_f64(item.get("lon")) else {
+            continue;
+        };
+        let display_name = item
+            .get("display_name")
+            .or_else(|| item.get("name"))
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        let typ = item
+            .get("type")
+            .or_else(|| item.get("kind"))
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        results.push(json!({
+            "lon": lon,
+            "lat": lat,
+            "display_name": display_name,
+            "type": typ,
+        }));
+    }
+    let count = results.len();
+    Json(json!({
+        "query": needle,
+        "results": results,
+        "count": count,
+        "source": source,
+    }))
+    .into_response()
+}
+
+fn parse_f64(v: Option<&Value>) -> Option<f64> {
+    match v {
+        Some(Value::Number(n)) => n.as_f64(),
+        Some(Value::String(s)) => s.parse().ok(),
+        _ => None,
+    }
 }
 
 async fn api_encyclopedia(State(state): State<AppState>) -> Response {
@@ -669,6 +763,7 @@ pub fn router_with_limiter(
         .route("/api/v1/lines", get(api_lines))
         .route("/api/v1/lines/:line_identifier", get(api_line_detail))
         .route("/api/v1/search", get(api_search))
+        .route("/api/v1/geocode", get(api_geocode))
         .route("/api/v1/encyclopedia", get(api_encyclopedia))
         .layer(TimeoutLayer::new(Duration::from_secs(30)))
         .layer(tower::limit::ConcurrencyLimitLayer::new(concurrency))
@@ -733,6 +828,7 @@ mod tests {
             ready: true,
             graph,
             catalog,
+            geocoder: None,
             seed_file: "seed_all_tunisia_routes.tagged.json".into(),
             rail_graph_file,
             foot_overlay_file,
@@ -761,6 +857,13 @@ mod tests {
                 .unwrap();
             assert_eq!(res.status(), StatusCode::OK);
         }
+    }
+
+    #[tokio::test]
+    async fn geocode_unavailable_returns_503() {
+        let (status, body) = get(router(state(), 16), "/api/v1/geocode?q=tunis").await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(body["detail"], "geocoder unavailable");
     }
 
     #[tokio::test]
