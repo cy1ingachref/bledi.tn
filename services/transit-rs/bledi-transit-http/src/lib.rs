@@ -247,6 +247,29 @@ fn no_route_message(include: &[String], exclude: &[String]) -> String {
     "Aucun itineraire trouve entre ces deux points.".to_string()
 }
 
+fn validate_plan_bounds(q: &PlanQuery) -> Result<(), String> {
+    check_lat(q.start_lat)?;
+    check_lon(q.start_lon)?;
+    check_lat(q.end_lat)?;
+    check_lon(q.end_lon)?;
+    if !OBJECTIVES.contains(&q.objective.as_str()) {
+        return Err(format!(
+            "unknown objective '{}'; expected one of ['fastest', 'cheapest', 'fewest_transfers']",
+            q.objective
+        ));
+    }
+    if q.max_transfers.is_some_and(|n| n < 0) {
+        return Err("max_transfers must be >= 0".to_owned());
+    }
+    if q.max_walk_m.is_some_and(|m| m <= 0.0) {
+        return Err("max_walk_m must be > 0".to_owned());
+    }
+    if !(1..=8).contains(&q.max_itineraries) {
+        return Err("max_itineraries must be between 1 and 8".to_owned());
+    }
+    Ok(())
+}
+
 async fn route_plan(
     State(state): State<AppState>,
     query: Result<Query<PlanQuery>, axum::extract::rejection::QueryRejection>,
@@ -258,30 +281,11 @@ async fn route_plan(
     let Some(graph) = state.graph.as_ref() else {
         return unavailable("routing data unavailable");
     };
-
-    let start = match check_lat(q.start_lat).and_then(|lat| Ok((lat, check_lon(q.start_lon)?))) {
-        Ok(p) => p,
-        Err(detail) => return invalid(detail),
-    };
-    let end = match check_lat(q.end_lat).and_then(|lat| Ok((lat, check_lon(q.end_lon)?))) {
-        Ok(p) => p,
-        Err(detail) => return invalid(detail),
-    };
-    if !OBJECTIVES.contains(&q.objective.as_str()) {
-        return invalid(format!(
-            "unknown objective '{}'; expected one of ['fastest', 'cheapest', 'fewest_transfers']",
-            q.objective
-        ));
+    if let Err(detail) = validate_plan_bounds(&q) {
+        return invalid(detail);
     }
-    if q.max_transfers.is_some_and(|n| n < 0) {
-        return invalid("max_transfers must be >= 0");
-    }
-    if q.max_walk_m.is_some_and(|m| m <= 0.0) {
-        return invalid("max_walk_m must be > 0");
-    }
-    if !(1..=8).contains(&q.max_itineraries) {
-        return invalid("max_itineraries must be between 1 and 8");
-    }
+    let start = (q.start_lat, q.start_lon);
+    let end = (q.end_lat, q.end_lon);
 
     let include = split_modes(q.modes_include.as_deref());
     let exclude = split_modes(q.modes_exclude.as_deref());
@@ -427,6 +431,9 @@ async fn api_network(
         Ok(q) => q,
         Err(_) => return invalid("invalid request"),
     };
+    if !(0.0..=0.01).contains(&q.simplify) {
+        return invalid("invalid request");
+    }
     let Some(catalog) = state.catalog.as_ref() else {
         return no_catalog();
     };
@@ -518,6 +525,9 @@ async fn api_stations_near(
         Ok(q) => q,
         Err(_) => return invalid("invalid request"),
     };
+    if q.limit < 1 {
+        return invalid("invalid request");
+    }
     let Some(catalog) = state.catalog.as_ref() else {
         return no_catalog();
     };
@@ -623,6 +633,10 @@ async fn api_search(
         Ok(q) => q,
         Err(_) => return invalid("invalid request"),
     };
+    let needle = q.q.trim();
+    if needle.chars().count() < 2 || !(1..=25).contains(&q.limit) {
+        return invalid("invalid request");
+    }
     let Some(catalog) = state.catalog.as_ref() else {
         return no_catalog();
     };
@@ -630,8 +644,7 @@ async fn api_search(
         (Some(lat), Some(lon)) => Some((lat, lon)),
         _ => None,
     };
-    let limit = q.limit.max(0) as usize;
-    Json(catalog.search(&q.q, limit, near)).into_response()
+    Json(catalog.search(needle, q.limit as usize, near)).into_response()
 }
 
 async fn api_geocode(
@@ -646,7 +659,10 @@ async fn api_geocode(
     if needle.chars().count() < 2 || needle.chars().count() > 200 {
         return invalid("invalid request");
     }
-    let limit = q.limit.clamp(1, 10) as usize;
+    if !(1..=10).contains(&q.limit) {
+        return invalid("invalid request");
+    }
+    let limit = q.limit as usize;
     let Some(geocoder) = state.geocoder.as_ref() else {
         return unavailable("geocoder unavailable");
     };
@@ -972,6 +988,38 @@ mod tests {
             .as_str()
             .unwrap()
             .starts_with("latitude out of range:"));
+    }
+
+    #[tokio::test]
+    async fn search_rejects_short_query() {
+        let app = router(state(), 8);
+        let (status, body) = get(app, "/api/v1/search?q=t&limit=8").await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body["detail"], "invalid request");
+    }
+
+    #[tokio::test]
+    async fn search_rejects_out_of_range_limit() {
+        let app = router(state(), 8);
+        let (status, body) = get(app, "/api/v1/search?q=Tunis&limit=0").await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body["detail"], "invalid request");
+    }
+
+    #[tokio::test]
+    async fn geocode_rejects_out_of_range_limit() {
+        let app = router(state(), 8);
+        let (status, body) = get(app, "/api/v1/geocode?q=Tunis&limit=11").await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body["detail"], "invalid request");
+    }
+
+    #[tokio::test]
+    async fn network_rejects_out_of_range_simplify() {
+        let app = router(state(), 8);
+        let (status, body) = get(app, "/api/v1/network?simplify=0.02").await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body["detail"], "invalid request");
     }
 
     #[tokio::test]
