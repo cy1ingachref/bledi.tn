@@ -51,6 +51,54 @@ fn fold_latin(ch: char) -> char {
     }
 }
 
+const SMALL_WORDS: [&str; 13] = [
+    "de", "du", "des", "la", "le", "les", "el", "al", "et", "sur", "en", "d", "l",
+];
+
+/// Title-case an ALL-CAPS stop name ("BIZERTE" -> "Bizerte"); mixed case is
+/// left alone. Mirrors Python `textnorm.pretty`.
+pub fn pretty(name: &str) -> String {
+    let n = name.trim();
+    let letters: Vec<char> = n.chars().filter(|c| c.is_alphabetic()).collect();
+    if letters.is_empty() || !letters.iter().all(|c| c.is_uppercase()) {
+        return n.to_string();
+    }
+    let mut out: Vec<String> = Vec::new();
+    for (i, w) in n.split(' ').enumerate() {
+        let upper = py_isupper(w);
+        let short_tag =
+            w.chars().count() <= 3 && upper && matches!(w, "TGM" | "RFR" | "RR" | "RN" | "GP");
+        if w.chars().any(|c| c.is_numeric()) || short_tag {
+            out.push(w.to_string());
+        } else if i > 0 && SMALL_WORDS.contains(&w.to_lowercase().as_str()) {
+            out.push(w.to_lowercase());
+        } else {
+            let parts: Vec<String> = w.split('-').map(py_capitalize).collect();
+            out.push(parts.join("-"));
+        }
+    }
+    out.join(" ")
+}
+
+/// Python `str.isupper`: at least one cased character, and all of them upper.
+fn py_isupper(s: &str) -> bool {
+    let cased: Vec<char> = s.chars().filter(|c| c.is_alphabetic()).collect();
+    !cased.is_empty() && cased.iter().all(|c| c.is_uppercase())
+}
+
+/// Python `str.capitalize`: first character upper-case, the rest lower-case.
+fn py_capitalize(s: &str) -> String {
+    let mut chars = s.chars();
+    match chars.next() {
+        None => String::new(),
+        Some(first) => {
+            let mut out: String = first.to_uppercase().collect();
+            out.extend(chars.flat_map(char::to_lowercase));
+            out
+        }
+    }
+}
+
 pub fn core_tokens(folded: &str) -> Vec<&str> {
     let toks: Vec<&str> = folded.split_whitespace().collect();
     let core: Vec<&str> = toks

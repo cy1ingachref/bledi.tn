@@ -166,11 +166,30 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             None
         }
     };
+    let catalog = match bledi_transit_graph::catalog_data::CatalogData::load(&data_dir) {
+        Ok(data) => {
+            tracing::info!(
+                stations = data.stations.len(),
+                lines = data.lines.len(),
+                "loaded catalog data"
+            );
+            Some(Arc::new(bledi_transit_application::catalog::Catalog::new(
+                data,
+            )))
+        }
+        Err(err) => {
+            tracing::error!(path = %data_dir.display(), %err, "catalog data unavailable");
+            None
+        }
+    };
     let state = AppState {
         info: service_info(&config.data_profile),
         ready: true,
         graph,
+        catalog,
         seed_file: SEED_FILE.into(),
+        rail_graph_file: data_dir.join("rail_graph.npz").is_file(),
+        foot_overlay_file: data_dir.join("map_roads.geojson").is_file(),
     };
     let app: Router = router(state, config.concurrency);
     let addr = SocketAddr::from(([0, 0, 0, 0], config.port));

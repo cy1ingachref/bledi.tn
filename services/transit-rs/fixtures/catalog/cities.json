@@ -1,0 +1,306 @@
+{
+  "endpoint": "/api/v1/cities",
+  "query": {},
+  "status": 200,
+  "recorded_at": "2026-12-14T04:02:07+00:00",
+  "body": {
+    "cities": [
+      {
+        "name": "Médenine",
+        "lat": 33.43126345039933,
+        "lon": 10.595644883369836,
+        "station_count": 849,
+        "by_mode": {
+          "bus": 844,
+          "rural": 4,
+          "louage": 1
+        }
+      },
+      {
+        "name": "Manouba",
+        "lat": 36.8011233562627,
+        "lon": 9.996769730762946,
+        "station_count": 817,
+        "by_mode": {
+          "train": 12,
+          "rail": 8,
+          "metro": 21,
+          "bus": 746,
+          "unknown": 30
+        }
+      },
+      {
+        "name": "Ben Arous",
+        "lat": 36.71532721117987,
+        "lon": 10.258929654791359,
+        "station_count": 695,
+        "by_mode": {
+          "train": 14,
+          "rail": 11,
+          "metro": 21,
+          "bus": 639,
+          "unknown": 10
+        }
+      },
+      {
+        "name": "Ghorbel",
+        "lat": 34.78230118218966,
+        "lon": 10.676324662570359,
+        "station_count": 534,
+        "by_mode": {
+          "train": 9,
+          "bus": 525
+        }
+      },
+      {
+        "name": "Other",
+        "lat": 33.838609971861054,
+        "lon": 10.769841654442976,
+        "station_count": 520,
+        "by_mode": {
+          "train": 9,
+          "bus": 505,
+          "louage": 1,
+          "taxi": 2,
+          "rural": 3
+        }
+      },
+      {
+        "name": "Sousse",
+        "lat": 35.840441198353005,
+        "lon": 10.547175306431454,
+        "station_count": 510,
+        "by_mode": {
+          "train": 20,
+          "bus": 485,
+          "louage": 3,
+          "metro": 1,
+          "taxi": 1
+        }
+      },
+      {
+        "name": "Ariana",
+        "lat": 36.887235062781194,
+        "lon": 10.2062475605317,
+        "station_count": 489,
+        "by_mode": {
+          "metro": 19,
+          "bus": 455,
+          "unknown": 15
+        }
+      },
+      {
+        "name": "Nabeul",
+        "lat": 36.60377110021414,
+        "lon": 10.718374637546479,
+        "station_count": 366,
+        "by_mode": {
+          "train": 11,
+          "bus": 353,
+          "louage": 2
+        }
+      },
+      {
+        "name": "Tataouine",
+        "lat": 32.934445689338595,
+        "lon": 10.503782410433683,
+        "station_count": 327,
+        "by_mode": {
+          "bus": 326,
+          "louage": 1
+        }
+      },
+      {
+        "name": "Mahdia",
+        "lat": 35.42886181979792,
+        "lon": 10.89600615304092,
+        "station_count": 289,
+        "by_mode": {
+          "train": 13,
+          "bus": 272,
+          "louage": 3,
+          "taxi": 1
+        }
+      },
+      {
+        "name": "Sfax",
+        "lat": 34.76686929157089,
+        "lon": 10.899438043039595,
+        "station_count": 261,
+        "by_mode": {
+          "train": 1,
+          "bus": 258,
+          "louage": 2
+        }
+      },
+      {
+        "name": "Kairouan",
+        "lat": 35.63282541229491,
+        "lon": 10.038927157439367,
+        "station_count": 255,
+        "by_mode": {
+          "train": 2,
+          "bus": 251,
+          "louage": 2
+        }
+      },
+      {
+        "name": "Tunis",
+        "lat": 36.805560402892574,
+        "lon": 10.171564476446283,
+        "station_count": 242,
+        "by_mode": {
+          "train": 5,
+          "rail": 5,
+          "metro": 23,
+          "bus": 181,
+          "unknown": 21,
+          "louage": 7
+        }
+      },
+      {
+        "name": "Gabès",
+        "lat": 33.88908217106362,
+        "lon": 10.044885195290593,
+        "station_count": 241,
+        "by_mode": {
+          "train": 7,
+          "bus": 232,
+          "louage": 2
+        }
+      },
+      {
+        "name": "Monastir",
+        "lat": 35.676944790726566,
+        "lon": 10.795257682621939,
+        "station_count": 237,
+        "by_mode": {
+          "train": 21,
+          "bus": 213,
+          "louage": 3
+        }
+      },
+      {
+        "name": "Zaghouan",
+        "lat": 36.31796213603988,
+        "lon": 10.116700014321772,
+        "station_count": 173,
+        "by_mode": {
+          "train": 9,
+          "bus": 164
+        }
+      },
+      {
+        "name": "Béja",
+        "lat": 36.8576846236564,
+        "lon": 9.183179757924611,
+        "station_count": 107,
+        "by_mode": {
+          "train": 12,
+          "bus": 95
+        }
+      },
+      {
+        "name": "Le Kef",
+        "lat": 36.04559081959237,
+        "lon": 8.762013305748967,
+        "station_count": 103,
+        "by_mode": {
+          "train": 14,
+          "bus": 89
+        }
+      },
+      {
+        "name": "Kassab",
+        "lat": 35.252756066248274,
+        "lon": 8.946796403666783,
+        "station_count": 100,
+        "by_mode": {
+          "train": 12,
+          "bus": 77,
+          "louage": 4,
+          "rural": 7
+        }
+      },
+      {
+        "name": "Bizerte",
+        "lat": 37.1706981435864,
+        "lon": 9.766775524017381,
+        "station_count": 71,
+        "by_mode": {
+          "train": 14,
+          "bus": 41,
+          "louage": 9,
+          "taxi": 7
+        }
+      },
+      {
+        "name": "Sidi Bouzid",
+        "lat": 36.28801851730837,
+        "lon": 9.608130093134728,
+        "station_count": 71,
+        "by_mode": {
+          "train": 7,
+          "bus": 64
+        }
+      },
+      {
+        "name": "Jendouba",
+        "lat": 36.57314691164668,
+        "lon": 8.753889552996666,
+        "station_count": 60,
+        "by_mode": {
+          "train": 5,
+          "bus": 53,
+          "louage": 2
+        }
+      },
+      {
+        "name": "Siliana",
+        "lat": 36.22180239768446,
+        "lon": 9.232535178382465,
+        "station_count": 57,
+        "by_mode": {
+          "train": 5,
+          "bus": 51,
+          "rural": 1
+        }
+      },
+      {
+        "name": "Kébili",
+        "lat": 33.99323520040411,
+        "lon": 8.933982191566788,
+        "station_count": 34,
+        "by_mode": {
+          "train": 8,
+          "bus": 20,
+          "rural": 2,
+          "taxi": 2,
+          "louage": 2
+        }
+      },
+      {
+        "name": "Tozeur",
+        "lat": 34.14198150509924,
+        "lon": 8.180837252037653,
+        "station_count": 27,
+        "by_mode": {
+          "train": 10,
+          "bus": 14,
+          "rural": 1,
+          "louage": 2
+        }
+      },
+      {
+        "name": "Kef",
+        "lat": 36.174,
+        "lon": 8.705,
+        "station_count": 1,
+        "by_mode": {
+          "louage": 1
+        }
+      }
+    ],
+    "count": 26
+  }
+}

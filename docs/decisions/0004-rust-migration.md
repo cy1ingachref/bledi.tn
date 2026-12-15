@@ -215,7 +215,38 @@ surface with `axum`:
 | `/api/v1/` | Python catalog root body (`service, version, description, docs, endpoints`). |
 | `/api/v1/route/plan` | `planner.plan` port: coordinate/objective/cap validation, mode resolution, Python `query` echo, walk-only 1 km cap message, `_no_route_message`, and the full itinerary presentation. |
 | `/api/v1/route/transit` | `transit_itinerary` envelope (`source`, `best_fastest`, `legs`). |
+| `/api/v1/stations` | Python `StationsResponse` GeoJSON collection (`type, features, metadata`), filtered/paged like `Catalog.stations`. |
+| `/api/v1/stations/near` | `{near, query}`; `dist_m` is emitted as a float, matching `NearStation`. |
+| `/api/v1/stations/overpass-taxi-louage` | pass-through of `data/osm_overpass/taxi_louage_stations.json`. |
+| `/api/v1/stations/{id}` | `Catalog.station_detail`: `id, name, lat, lon, city, modes, lines, count, lines_known`, 404 `Station '...' not found`. |
+| `/api/v1/network` | `Catalog.track`: `segments` + `metadata{count,by_mode,missing_geometry,available_modes}`, mode/bbox/simplify filters, 400 for malformed `bbox`, 503 `{error,detail,segments}` when `route_geometry.json` is absent. |
+| `/api/v1/map/rail`, `/api/v1/map/roads`, `/api/v1/map/overlays` | `Catalog.map_layer`: `LineString` features with `[lat,lon]` coordinates, `kind` and merged `metadata.returned`; `overlays` nests `rail`/`roads` and reports a missing layer as `{"features": [], "error": ...}`. |
+| `/api/v1/lines` | `{lines, count}`, sorted like Python `_by_count`. |
+| `/api/v1/lines/{identifier}` | `Catalog.line`: stops, stitched cached geometry, `geometry_complete`/`gaps`; 404 `Line '...' not found`. |
+| `/api/v1/cities` | `{cities, count}` sorted by `-station_count`, first-encountered `by_mode` order. |
+| `/api/v1/search` | `{results, query, count}`; folded-name stop merge, `(score, kind_rank, dist, name)` ranking, `score` stripped. |
+| `/api/v1/louage/links`, `/api/v1/encyclopedia` | pass-through of the resolved data files. |
 | `/health`, `/ready` | scaffold liveness/readiness, unchanged. |
+
+`/api/v1/geocode` is **not** ported. It is a Nominatim client with a 1 req/s
+throttle, TTL/LRU cache, 503-on-outage and a local fallback; the Rust service has
+no HTTP-client dependency yet. This is an open gap, not an accepted deviation.
+
+Every other catalog path is byte-for-byte identical to a live Python instance
+built in the degraded (no road graph) profile, compared on 2026-12-14 over the
+full response bodies of: `/`, `stations`, `stations?limit=10000`,
+`stations/near`, `stations/{id}`, `lines`, `lines/bus_700_23`, `cities`,
+`search` (three queries), `network` (unfiltered plus train/multi-mode with bbox
+and simplify), `map/rail`, `map/roads`, `map/overlays`, `louage/links`,
+`encyclopedia`, `stations/overpass-taxi-louage`, and the 404/400 error bodies.
+Python's FastAPI response models reorder/coerce some catalog output; the Rust
+handlers apply the same model defaults (`StationGeoJSON.type`, the seven
+`StopInfo` fields, float `dist_m`) so the serialized bytes agree.
+
+Residual catalog diff: a line whose stops have live road/rail geometry (for
+example `lines/train_1_sncft`) gets a stitched live `geometry` in Python, while
+Rust reports the cache-only geometry and flags the missing pairs as gaps. This is
+the same live-geometry gap as the route endpoints and is recorded below.
 
 `bledi-transit-server` resolves the seed through `BLEDI_DATA_DIR` or the nearest
 ancestor `data/` directory, loads it with `load_legacy`, and keeps serving
@@ -256,8 +287,9 @@ per-leg duration minutes. `round_dec` remains the single implementation in
 `bledi-transit-domain::fares`.
 
 Remaining cutover gap is unchanged: live road/rail geometry and the geometry
-report (`geometry_complete`/`gaps`) are not ported, and the catalog endpoints
-are not implemented in Rust yet.
+report (`geometry_complete`/`gaps`) are not ported for route legs or line
+detail. The catalog queries themselves are ported; see the catalog rows above
+for the per-endpoint status and the byte-level comparison.
 
 ## R2 status
 

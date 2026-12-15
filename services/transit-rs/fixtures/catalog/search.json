@@ -1,0 +1,108 @@
+{
+  "endpoint": "/api/v1/search",
+  "query": {
+    "q": "Tunis",
+    "limit": 8
+  },
+  "status": 200,
+  "recorded_at": "2026-12-14T04:02:08+00:00",
+  "body": {
+    "results": [
+      {
+        "kind": "city",
+        "id": "city_Tunis",
+        "name": "Tunis",
+        "lat": 36.8065,
+        "lon": 10.1815,
+        "modes": [],
+        "city": "Tunis",
+        "display_name": "Tunis"
+      },
+      {
+        "kind": "place",
+        "id": "place_aeroport_tunis_carthage",
+        "name": "Aéroport Tunis-Carthage",
+        "lat": 36.851,
+        "lon": 10.2272,
+        "modes": [],
+        "city": "Tunis",
+        "display_name": "Aéroport Tunis-Carthage"
+      },
+      {
+        "kind": "stop",
+        "id": "louage_tunis_bab_alioua",
+        "name": "Tunis - Bab Alioua",
+        "lat": 36.7865,
+        "lon": 10.1825,
+        "modes": [
+          "louaj"
+        ],
+        "city": "Tunis",
+        "display_name": "Tunis - Bab Alioua · Tunis"
+      },
+      {
+        "kind": "stop",
+        "id": "louage_tunis_bab_saadoun",
+        "name": "Tunis - Bab Saadoun",
+        "lat": 36.809,
+        "lon": 10.1575,
+        "modes": [
+          "louaj"
+        ],
+        "city": "Tunis",
+        "display_name": "Tunis - Bab Saadoun · Tunis"
+      },
+      {
+        "kind": "stop",
+        "id": "louage_tunis_moncef_bey",
+        "name": "Tunis - Moncef Bey",
+        "lat": 36.7905,
+        "lon": 10.1915,
+        "modes": [
+          "louaj"
+        ],
+        "city": "Tunis",
+        "display_name": "Tunis - Moncef Bey · Tunis"
+      },
+      {
+        "kind": "stop",
+        "id": "tunis_marine",
+        "name": "Tunis Marine",
+        "lat": 36.8002,
+        "lon": 10.19283,
+        "modes": [
+          "metro",
+          "louaj"
+        ],
+        "city": "Tunis",
+        "display_name": "Tunis Marine · Tunis"
+      },
+      {
+        "kind": "stop",
+        "id": "tunis_marine_nord",
+        "name": "Tunis Marine Nord",
+        "lat": 36.8006935,
+        "lon": 10.1917429,
+        "modes": [
+          "metro"
+        ],
+        "city": "Tunis",
+        "display_name": "Tunis Marine Nord · Tunis"
+      },
+      {
+        "kind": "stop",
+        "id": "tunis_ville",
+        "name": "Tunis Ville",
+        "lat": 36.7947693,
+        "lon": 10.1803806,
+        "modes": [
+          "train"
+        ],
+        "city": "Tunis",
+        "display_name": "Tunis Ville · Tunis"
+      }
+    ],
+    "query": "Tunis",
+    "count": 23
+  }
+}

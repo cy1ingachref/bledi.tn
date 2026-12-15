@@ -10,6 +10,7 @@ pub mod fares;
 pub mod geo;
 pub mod mode_defaults;
 pub mod modes;
+pub mod places;
 pub mod stations;
 pub mod textnorm;
 pub mod timetable;

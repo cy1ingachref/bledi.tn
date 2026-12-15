@@ -257,6 +257,8 @@ impl Graph {
     }
 }
 
+pub mod catalog_data;
+
 // Mirrors the Python line_edge signature.
 #[allow(clippy::too_many_arguments)]
 fn directed_edge(
