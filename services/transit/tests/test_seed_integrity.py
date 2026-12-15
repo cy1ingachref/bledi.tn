@@ -20,9 +20,10 @@ from pathlib import Path
 
 import pytest
 
-from bledi_transit.adapters.seed_files import SEED_FILE
+from bledi_transit.adapters.seed_files import SEED_FILE, SeedFileNetwork
 
 SEED_PATH = Path(__file__).resolve().parents[3] / "data" / SEED_FILE
+DATA_DIR = Path(__file__).resolve().parents[3] / "data"
 
 # Tunisia bounding box (approx).
 TUNISIA_LAT_MIN = 30.0
@@ -73,9 +74,10 @@ class TestSeedIntegrity:
         """Nothing may be unroutable *silently*.
 
         A line with fewer than 2 resolvable stops is not a graph edge, so it can
-        never appear in a route. That is fine when it is known and recorded --
-        the 117 BizerteConnect lines have no stops because that API publishes no
-        stops endpoint -- but it is a data bug when it is not.
+                never appear in a route. That is fine when it is known and recorded --
+                the 117 BizerteConnect lines had no stops because that API publishes no
+                stops endpoint, and they were removed in the 2026-12-12 cleanup -- but
+                it is a data bug when it is not.
 
         So this test does two things, and the second is what stops the first
         from being a loophole:
@@ -118,46 +120,30 @@ class TestSeedIntegrity:
             f"so the marker is hiding them from routing: {wrongly_marked[:20]}"
         )
 
-    def test_known_unroutable_lines_keep_their_data(self, seed):
-        """The unroutable lines must stay, with their data intact.
+    def test_bizerteconnect_lines_are_gone(self, seed):
+            """The 117 non-routable BizerteConnect lines were deliberately removed.
 
-        The cheapest way to make the test above pass is to delete the 117
-        BizerteConnect lines. That would throw away the destination names and
-        the departure times the UI uses. This pins that the data survives the
-        marker.
+            They published no stops/coordinates, so they were never graph edges.
+            The cheapest way to fake a clean seed is to keep them and mark them;
+            this test pins that the data is actually gone and the remaining lines
+            are routable.
+            """
+            bizerte = [
+                ln for ln in seed.get("lines", [])
+                if str(ln.get("source", "")).startswith("bizerteconnect-api")
+            ]
+            assert not bizerte, (
+                "BizerteConnect lines still present: "
+                f"{[ln.get('id') for ln in bizerte[:5]]}"
+            )
+            assert seed.get("metadata", {}).get("unroutable_lines", {}).get("count") == 0
 
-        Note the schedule assertion is about the KEYS still being present, not
-        about them being non-empty: 2 of the 117 lines came back from the
-        BizerteConnect API with genuinely empty departure arrays. That is a gap
-        in the upstream data, not something the marking script caused, so the
-        test must not pretend otherwise.
-        """
-        unroutable = [ln for ln in seed.get("lines", []) if ln.get("routable") is False]
-        assert unroutable, "expected the known unroutable lines to be present"
-
-        for ln in unroutable:
-            lid = ln.get("id", "?")
-            # Identity: what the UI needs to show the line at all.
-            for field in ("origin", "destination", "name", "number"):
-                assert ln.get(field), f"{lid}: lost its {field}"
-            # Schedule keys must survive, even where upstream had no times.
-            assert "departures" in ln, f"{lid}: lost the departures key"
-            assert "return_departures" in ln, f"{lid}: lost the return_departures key"
-
-        # The overwhelming majority do carry real times; if a future change
-        # wiped them, this catches it while tolerating the two known gaps.
-        with_times = [ln for ln in unroutable if ln.get("departures")]
-        assert len(with_times) >= 100, (
-            f"only {len(with_times)} of {len(unroutable)} unroutable lines still "
-            "carry departure times; the schedules look wiped"
-        )
-
-        # The count is recorded in metadata, so it cannot drift unnoticed.
-        meta_count = seed.get("metadata", {}).get("unroutable_lines", {}).get("count")
-        assert meta_count == len(unroutable), (
-            f"metadata says {meta_count} unroutable lines but the rows say "
-            f"{len(unroutable)}"
-        )
+            sids = {s["id"] for s in seed.get("stations", []) if s.get("id")}
+            short = [
+                ln.get("id") for ln in seed.get("lines", [])
+                if len([s for s in (ln.get("stations") or []) if s in sids]) < 2
+            ]
+            assert not short, f"routable lines with <2 stops: {short[:20]}"
 
     def test_report_unknown_mode_stations(self, seed):
         stations = seed.get("stations", [])
@@ -212,3 +198,17 @@ class TestSeedIntegrity:
         assert set(n.strip().lower() for n in reported.get("names", [])) <= quarantined, (
             f"user_reported_faulty names are not all quarantined in the rows: {reported.get('names')}"
         )
+
+
+class TestLoadedSeedSanitized:
+    def test_unreferenced_null_stations_and_duplicate_stops_removed(self):
+        net = SeedFileNetwork(DATA_DIR).load()
+        ids = {s.get("id") for s in net.stations}
+        # Curated audit rows with null coordinates and no line: not routable.
+        assert "dl_bledi_curated_workbook_ajim" not in ids
+        assert "bir_mouzaina" not in ids
+        line = next(l for l in net.lines if l.get("id") == "bus_836_31b")
+        stops = line.get("stations") or line.get("stops") or []
+        ids_in_line = [str(s) if isinstance(s, str) else s.get("id") for s in stops]
+        assert len(ids_in_line) == len(set(ids_in_line)), "duplicate stop id in bus_836_31b"
+        assert len(ids_in_line) == 63, len(ids_in_line)

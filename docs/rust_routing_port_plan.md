@@ -7,6 +7,19 @@ Scope: read-only on the backend. No source was modified and the running server w
 not restarted. All latency numbers below are real `curl` timings against the live
 `http://127.0.0.1:8000` (or the startup log at `logs/backend-8000.log`).
 
+**Execution status (2026-12-14):** the port is in progress and tracked in
+`docs/decisions/0004-rust-migration.md`. Route-level parity matches the Python
+fixtures (54/54 on all nine strategies) and planner presentation now matches
+too (54/54 structural on the fastest objective, using `fixtures/planner/`).
+The axum service now serves `/api/v1/health`, `/api/v1/`, `/api/v1/route/plan`
+and `/api/v1/route/transit`; a real HTTP-vs-Python comparison of the plan and
+transit envelopes is identical for a metro, a taxi and a mixed case. The catalog
+endpoints (`/stations*`, `/lines*`, `/network`, `/map/*`, `/search`, `/geocode`,
+…) are not ported yet. Live geometry (`paths.road`/`rail`, `resolve_walk_geometry`)
+and the `geometry_complete`/`gaps` report remain the open gaps, so plan legs use
+cached/straight geometry. The increment list below is the design order, not a
+status report.
+
 ---
 
 ## 0. Method and verification limits

@@ -16,6 +16,9 @@ pub fn speed_kmh(raw_mode: &str) -> f64 {
     }
 }
 
+pub const TAXI_SPEED_KMH: f64 = 45.0;
+pub const TAXI_SPEED_MS: f64 = TAXI_SPEED_KMH / 3.6;
+
 pub const BOARDING_WAIT_CAP: f64 = 20.0 * 60.0;
 pub fn boarding_wait_cap_for_mode(mode: &str) -> f64 {
     if mode == "metro" || mode == "light_rail" {
@@ -77,4 +80,12 @@ pub const MAX_WALK_EDGE_METERS: f64 = 900.0;
 pub const TAXI_MIN_DISTANCE_M: f64 = 3000.0;
 pub const MAX_DIRECT_TAXI_M: f64 = 150_000.0;
 pub const MAX_DIRECT_WALK_M: f64 = 1000.0;
+pub const MAX_PURE_WALK_MIN: f64 = 120.0;
+pub const DROPOFF_SEARCH_METERS: f64 = 100_000.0;
+pub const DROP_OFF_CANDIDATES: usize = 1;
 pub const GEOMETRY_REQUIRED_M: f64 = 300.0;
+
+/// Modes that may carry a ride across governorates; walk/taxi may not.
+pub const INTER_GOVERNORATE_MODES: [&str; 9] = [
+    "louage", "louaj", "bus", "rfr", "tram", "rural", "train", "rail", "metro",
+];

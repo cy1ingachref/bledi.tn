@@ -60,9 +60,11 @@ export default function LinesCatalog({ lang, onPickLine, onClose }: Props) {
     const needle = q.trim().toLowerCase();
     return lines.filter((l) => {
       if (tab !== "all" && l.mode !== tab) return false;
-      // Lines with no stops at all cannot show a stop table; hide them unless
-      // the rider is explicitly searching for one.
-      if (l.stops_count === 0 && !needle) return false;
+      // Lines with no stops cannot show a stop table or be routed; hide them
+      // from the catalog and say how many are unavailable.
+      // Lines without stops have no stop table and cannot be routed; never
+      // present them as service lines.
+      if (l.stops_count === 0) return false;
       if (!needle) return true;
       const hay = `${l.number || ""} ${l.short_name || ""} ${l.long_name || ""} ${l.id}`.toLowerCase();
       return hay.includes(needle);
@@ -199,7 +201,7 @@ export default function LinesCatalog({ lang, onPickLine, onClose }: Props) {
           {visible.length === 0 && !error && lines.length > 0 && (
             <div className="px-4 py-3 text-xs text-slate-500">{t.noLines}</div>
           )}
-          {!q && hiddenEmpty > 0 && (
+          {hiddenEmpty > 0 && (
             <div className="border-b border-slate-100 px-4 py-2 text-[11px] text-slate-400 dark:border-slate-800">
               {fmt(t.hiddenEmptyLines, { n: hiddenEmpty })}
             </div>

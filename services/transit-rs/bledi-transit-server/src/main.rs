@@ -5,6 +5,8 @@
 //! optional feature, off by default (Linux-only; CPU-bound routing).
 
 use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::sync::Arc;
 
 use axum::Router;
 use bledi_transit_application::service_info;
@@ -47,6 +49,24 @@ fn default_profile() -> String {
 }
 fn default_concurrency() -> usize {
     128
+}
+
+const SEED_FILE: &str = "seed_all_tunisia_routes.tagged.json";
+
+/// `BLEDI_DATA_DIR`, else the first ancestor `data/` holding the pinned seed.
+/// The binary is usually run from the repo root or `services/transit-rs`.
+fn resolve_data_dir() -> PathBuf {
+    if let Some(dir) = std::env::var_os("BLEDI_DATA_DIR") {
+        return PathBuf::from(dir);
+    }
+    std::env::current_dir()
+        .ok()
+        .and_then(|cwd| {
+            cwd.ancestors()
+                .map(|a| a.join("data"))
+                .find(|d| d.join(SEED_FILE).is_file())
+        })
+        .unwrap_or_else(|| PathBuf::from("data"))
 }
 
 impl Config {
@@ -128,9 +148,48 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let config = Config::from_env().map_err(|e| format!("invalid config: {e}"))?;
+    let data_dir = resolve_data_dir();
+    let graph = match bledi_transit_graph::load_legacy(&data_dir) {
+        Ok(graph) => {
+            tracing::info!(
+                path = %data_dir.display(),
+                stations = graph.stations.len(),
+                lines = graph.lines.len(),
+                "loaded routing graph"
+            );
+            Some(Arc::new(graph))
+        }
+        Err(err) => {
+            // Serve health/root, but routing endpoints answer 503 rather than
+            // inventing a network.
+            tracing::error!(path = %data_dir.display(), %err, "routing graph unavailable");
+            None
+        }
+    };
+    let catalog = match bledi_transit_graph::catalog_data::CatalogData::load(&data_dir) {
+        Ok(data) => {
+            tracing::info!(
+                stations = data.stations.len(),
+                lines = data.lines.len(),
+                "loaded catalog data"
+            );
+            Some(Arc::new(bledi_transit_application::catalog::Catalog::new(
+                data,
+            )))
+        }
+        Err(err) => {
+            tracing::error!(path = %data_dir.display(), %err, "catalog data unavailable");
+            None
+        }
+    };
     let state = AppState {
         info: service_info(&config.data_profile),
         ready: true,
+        graph,
+        catalog,
+        seed_file: SEED_FILE.into(),
+        rail_graph_file: data_dir.join("rail_graph.npz").is_file(),
+        foot_overlay_file: data_dir.join("map_roads.geojson").is_file(),
     };
     let app: Router = router(state, config.concurrency);
     let addr = SocketAddr::from(([0, 0, 0, 0], config.port));

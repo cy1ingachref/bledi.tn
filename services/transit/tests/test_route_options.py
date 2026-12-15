@@ -15,10 +15,11 @@ from bledi_transit.domain.modes import BUS_MODES, RAIL_MODES, TAXI_MODES
 
 # Tunis -> Sfax: a trip with real rail, but NO buses (only trains).
 # Use a destination that IS reachable by bus for the bus option test.
-# sidi_salah is the southernmost bus stop (lat 34.858), ~223 km from Tunis.
+# The Sfax "sidi_salah" rail station is train-only; the bus line 18B ends at
+# the Sidi Salah bus stop in the Tunis area (36.884, 10.221).
 TUNIS = (36.8065, 10.1815)
 SFAX = (34.7406, 10.7603)  # rail/taxi only
-SIDI_SALAH = (34.8580193, 10.7673434)  # reachable by bus
+SIDI_SALAH_BUS = (36.884337, 10.2212754)  # bus stop at the end of 18B
 TUNIS_LOCAL = (36.84, 10.15)  # ~4.7 km, same Tunis seat (taxi allowed)
 
 
@@ -35,8 +36,8 @@ class TestOptionModeFamilies:
 
 class TestOptionsAreSeparatelyComputed:
     def test_bus_option_contains_only_bus_family_rides(self, router):
-        # Use a destination that actually has bus service (sidi_salah)
-        res = router.route(*TUNIS, *SIDI_SALAH, allowed_modes=BUS_MODES)
+        # Use a destination that actually has bus service (Sidi Salah bus stop)
+        res = router.route(*TUNIS, *SIDI_SALAH_BUS, allowed_modes=BUS_MODES)
         modes = _ride_modes(res)
         assert modes, "bus option produced no ride at all"
         assert modes <= BUS_MODES, f"bus option leaked other modes: {modes - BUS_MODES}"
@@ -90,8 +91,8 @@ class TestOptionEdgesCarryRealMetrics:
                 "client can tell 'no path' from 'straight line'"
             )
 
-        # Bus to sidi_salah (which has bus service)
-        res = router.route(*TUNIS, *SIDI_SALAH, allowed_modes=BUS_MODES)
+        # Bus to the Sidi Salah bus stop (which has bus service)
+        res = router.route(*TUNIS, *SIDI_SALAH_BUS, allowed_modes=BUS_MODES)
         rides = [s for s in res.get("steps", []) if s.get("type") == "ride"]
         assert rides, "bus option has no ride steps"
         for s in rides:
@@ -145,3 +146,25 @@ class TestWalkEdgesAlwaysPermitted:
         res = router.route(*TUNIS, *SFAX, allowed_modes=RAIL_MODES)
         for e in res.get("_edges", []) or []:
             assert e.mode in RAIL_MODES or e.mode == "walk"
+
+
+class TestTransitOnlyRequiresARide:
+    def test_bus_only_never_answers_with_a_pure_walk(self, router):
+        """Bardo->Chebbi is a short hop that the walk network can do alone.
+
+        Before the transit-only fix the Dijkstra accepted an end candidate that
+        was also the start station (or a pure walk), so a bus-only request
+        returned a 5.8-minute walk instead of a bus ride. The path must contain
+        at least one ride, even when walking is faster.
+        """
+        res = router.route(36.80724, 10.13523, 36.809075, 10.132595, allowed_modes=frozenset({"bus"}))
+        steps = res.get("steps", [])
+        assert any(s.get("type") == "ride" for s in steps), res
+        assert not (len(steps) == 1 and steps[0].get("type") == "walk"), res
+
+    def test_bus_only_keeps_a_real_long_route(self, router):
+        """The transit-only search still finds multi-leg bus paths."""
+        res = router.route(36.8150, 10.1700, 36.9300, 9.9000, allowed_modes=frozenset({"bus"}))
+        steps = res.get("steps", [])
+        assert any(s.get("type") == "ride" for s in steps), res
+        assert len([s for s in steps if s.get("type") == "ride"]) >= 2, res

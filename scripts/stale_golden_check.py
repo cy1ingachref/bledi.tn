@@ -3,7 +3,15 @@
 Replays a corpus group against the CURRENT Python router in both builds
 (degraded: road missing; live: road loaded), decodes the stored corpus (not gzip
 bytes), and prints a diff report per pair: identical / differs (with the changed
-fields) / covered by a ledger entry.
+fields) / covered by a ledger entry / not comparable.
+
+Strict coverage (step 1): a real diff is covered only if every changed path is
+under an accepted pointer for that corpus file AND the replayed value at each
+pointer matches the accepted sha256 (canonical JSON). A PENDING entry covers
+nothing. Descriptors (no stored body) are compared by shape and sha256: a sha256
+match is content-verified identical; a sha256 mismatch with the same shape is
+not comparable (old content not stored, so sha256-only regression detection is
+unreliable); a shape mismatch is a structural regression.
 
 Exit code rule per ADR: non-zero ONLY for diffs NOT covered by the ledger.
 `--report-only` forces exit 0 (report only). Never writes to tests/parity or any
@@ -33,8 +41,8 @@ DESCRIPTOR_KEYS = ("_fingerprint", "bytes", "sha256", "shape")
 
 def _is_descriptor(body) -> bool:
     """True when a stored body is a descriptor (fingerprint/bytes/sha256/shape)
-    and not the actual route/plan response (no 'itineraries'). Such a pair cannot
-    be diffed and is reported 'not comparable (fingerprint only)'."""
+    and not the actual route/plan response (no 'itineraries'). Such a pair is not
+    diffable; it is compared by shape and sha256 instead (see _descriptor_verdict)."""
     return (
         isinstance(body, dict)
         and "itineraries" not in body
@@ -42,19 +50,65 @@ def _is_descriptor(body) -> bool:
     )
 
 
+def _shape_of(body) -> dict:
+    """A flat shape signature: top-level key -> len (or 1 for scalars)."""
+    if not isinstance(body, dict):
+        return {}
+    return {k: (len(v) if isinstance(v, (list, dict)) else 1) for k, v in body.items()}
+
+
+def _descriptor_signature(body) -> dict:
+    """Rebuild the descriptor's shape signature: {'counts': {list/dict key: len},
+    'keys': sorted top-level keys} -- the same structure stored in a descriptor's
+    'shape' field, so descriptors compare like-for-like."""
+    if not isinstance(body, dict):
+        return {}
+    counts = {k: len(v) for k, v in body.items() if isinstance(v, (list, dict))}
+    return {"counts": counts, "keys": sorted(body.keys())}
+
+
+def _descriptor_verdict(stored_descriptor, replayed):
+    """Compare a descriptor against a replayed body by shape and sha256 (step 6).
+
+    Returns (class, evidence). A descriptor stores no body, so:
+      - sha256 match  -> content-verified identical (identical);
+      - sha256 differ, shape same -> content changed but the old body is not stored
+        (descriptor stub), so sha256-only regression detection is UNRELIABLE
+        (cannot distinguish volatile fields such as elapsed_s from a real regression);
+        reported not_comparable with the evidence;
+      - shape differ  -> a real structural regression (uncovered; old body not stored).
+    """
+    desc_sha = stored_descriptor.get("sha256")
+    replayed_sha = core.canonical_sha256(replayed)
+    shape_matches = stored_descriptor.get("shape") == _descriptor_signature(replayed)
+    if desc_sha is not None and replayed_sha == desc_sha:
+        return "identical", f"descriptor sha256 matches replayed ({replayed_sha[:12]}...)"
+    if shape_matches:
+        return "not_comparable", (
+            "descriptor: shape matches but sha256 differs "
+            f"(replayed {replayed_sha[:12]}... != stored {str(desc_sha)[:12]}...); "
+            "old content not stored -> sha256-only regression detection unreliable "
+            "(cannot distinguish volatile fields from a real regression)"
+        )
+    return "uncovered", f"descriptor: shape mismatch (structural regression; old content not stored)"
+
+
 def classify_entry(stored_body, replayed, ledger, corpus_path, pair_id):
     """Classify one stored/replayed pair. Returns (class, changes).
 
     class is one of: identical, covered, uncovered, not_comparable.
-    A descriptor stored body is not_comparable (never a regression); a real diff
-    is covered when a ledger entry covers (corpus_path, pair_id), else uncovered.
+    A descriptor stored body is compared by shape and sha256 (never a regression
+    by sha256 alone); a real diff is covered ONLY under strict ledger coverage
+    (every changed path under an accepted pointer AND the replayed value at each
+    pointer matching its accepted sha256), else uncovered. A PENDING entry covers nothing.
     """
     if _is_descriptor(stored_body):
-        return "not_comparable", []
+        kind, evidence = _descriptor_verdict(stored_body, replayed)
+        return kind, [{"path": f"(descriptor: {evidence})", "before": "-", "after": "-"}]
     changes = core.diff_responses(stored_body, replayed)
     if not changes:
         return "identical", changes
-    if core.ledger_covers(ledger, corpus_path, pair_id) is not None:
+    if core.ledger_covers(ledger, corpus_path, pair_id, changes, replayed) is not None:
         return "covered", changes
     return "uncovered", changes
 
@@ -100,7 +154,8 @@ def check_build(build: str, corpus_path: Path, ledger, report_only: bool) -> tup
             shown = "; ".join(f"{c['path']}: {c['before']} -> {c['after']}" for c in changes[:4])
             if kind == "not_comparable":
                 not_comparable += 1
-                lines.append(f"  {pair_id}: NOT COMPARABLE (fingerprint only; stored body is a descriptor, not the route/plan response)")
+                evidence = changes[0]["path"] if changes else ""
+                lines.append(f"  {pair_id}: NOT COMPARABLE ({evidence})")
             elif kind == "covered":
                 covered += 1
                 lines.append(f"  {pair_id}: COVERED by ledger ({len(changes)} changed field(s)); {shown}")

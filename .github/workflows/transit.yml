@@ -8,6 +8,10 @@ on:
       - 'services/transit/**'
       - 'data/**'
       - '.github/workflows/transit.yml'
+      - 'scripts/parity_*.py'
+      - 'scripts/stale_golden_check.py'
+      - 'tests/parity/**'
+      - 'docs/parity-ledger.md'
   workflow_dispatch:
 
 concurrency:
@@ -19,6 +23,7 @@ permissions:
 
 jobs:
   check:
+    if: github.event.action != 'labeled'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:

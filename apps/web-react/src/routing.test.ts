@@ -304,5 +304,23 @@ describe("3b grouped ride contiguity", () => {
       { type: "ride", mode: "train", line: "bus_1", from_name: "B", to_name: "C", from_id: "b", to_id: "c", duration_min: 10, distance_m: 100 },
     ]));
     expect((await plan()).steps).toHaveLength(2);
-  });
-});
+      });
+    });
+
+    describe("3c per-type route segments", () => {
+      it("tags every leg with its transport type and colour", async () => {
+        mockFetch({ itineraries: [{
+          id: "opt_1", label: "Bus + Train", duration_min: 30, estimated: false,
+          modes_used: ["bus", "train"], geometry_complete: true, legs: [
+            { type: "ride", mode: "bus", line: "bus_1", from_name: "A", to_name: "B", from_id: "a", to_id: "b", duration_min: 10, distance_m: 1000, geometry: [[36.8, 10.1], [36.81, 10.11]] },
+            { type: "ride", mode: "train", line: "train_1", from_name: "B", to_name: "C", from_id: "b", to_id: "c", duration_min: 20, distance_m: 2000, geometry: [[36.81, 10.11], [36.82, 10.12]] },
+          ],
+        }] });
+        const result = await planRoutes(from, to, new Date("2026-01-01T08:00:00Z"));
+        if (!("routes" in result)) throw new Error("expected ok");
+        const route = result.routes[0];
+        expect(route.segments).toHaveLength(2);
+        expect(route.segments[0]).toMatchObject({ mode: "bus", color: "#2e9e5b", kind: "ride" });
+        expect(route.segments[1]).toMatchObject({ mode: "train", color: "#7b2d8e", kind: "ride" });
+      });
+    });

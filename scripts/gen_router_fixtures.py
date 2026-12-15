@@ -22,7 +22,7 @@ from bledi_transit.application.routing.legs import NoPathGeometry  # noqa: E402
 from bledi_transit.adapters.seed_files import SeedFileNetwork  # noqa: E402
 from bledi_transit.application.routing.router import Router  # noqa: E402
 from bledi_transit.application.routing.planner import (  # noqa: E402
-    TRANSFER_PENALTY_SEC, FEWEST_TRANSFERS_PENALTY_SEC,
+    TRANSFER_PENALTY_SEC, FEWEST_TRANSFERS_PENALTY_SEC, plan,
 )
 
 OUT = REPO / "services" / "transit-rs" / "fixtures" / "router"
@@ -117,6 +117,43 @@ def main() -> None:
         total += len(cases)
         print(f"{strategy}: {len(cases)} cases")
     print("TOTAL", total)
+
+    # Planner-level fixtures: the nine strategies merged, ranked and presented,
+    # i.e. what /api/v1/route/plan returns. Router fixtures above cannot check
+    # the planner because a strategy can yield several candidates.
+    planner_cases = []
+    for p in pairs:
+        a, b = p["from"], p["to"]
+        out = plan(
+            router, a["lat"], a["lon"], b["lat"], b["lon"],
+            objective="fastest", max_itineraries=3,
+        )
+        itineraries = []
+        for it in out["itineraries"]:
+            base = compact({
+                "mode": it.get("mode"),
+                "duration_min": it.get("duration_min"),
+                "fare_dinars": it.get("fare_estimate_dinars"),
+                "steps": it.get("steps"),
+            })
+            base.update({
+                "id": it.get("id"),
+                "duration_s": it.get("duration_s"),
+                "transfers": it.get("transfers"),
+                "estimated": it.get("estimated"),
+                "searched_for": it.get("searched_for"),
+                "modes_used": it.get("modes_used"),
+            })
+            itineraries.append(base)
+        planner_cases.append({"id": p["id"], "itineraries": itineraries})
+    planner_out = OUT.parent / "planner"
+    planner_out.mkdir(parents=True, exist_ok=True)
+    (planner_out / "plan_fastest.json").write_text(
+        json.dumps({"objective": "fastest", "cases": planner_cases},
+                   ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    print("PLANNER", len(planner_cases))
 
 
 if __name__ == "__main__":

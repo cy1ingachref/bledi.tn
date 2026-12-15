@@ -1,0 +1,19 @@
+{
+  "endpoint": "/api/v1/",
+  "query": {},
+  "status": 200,
+  "recorded_at": "2026-12-14T04:02:06+00:00",
+  "body": {
+    "service": "bledi.tn",
+    "version": "0.2.0",
+    "description": "Tunisia public transport routing",
+    "docs": "/docs",
+    "endpoints": {
+      "stations": "/api/v1/stations",
+      "stations/near": "/api/v1/stations/near",
+      "lines": "/api/v1/lines",
+      "lines-by-number": "/api/v1/lines/{line_number}",
+      "geocode": "/api/v1/geocode"
+    }
+  }
+}

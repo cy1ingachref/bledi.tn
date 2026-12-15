@@ -1,5 +1,12 @@
 //! R3b parity: core Dijkstra path against station-level Python fixtures.
 //!
+//! Historical measurement. The fixtures under `fixtures/router/` now record
+//! `Router.route` output (access/egress walks, fallbacks), so this raw-search
+//! comparison is no longer apples to apples and is superseded by
+//! `route_parity.rs` for the strict cutover gate. It still prints how close the
+//! bare search is, but only fails when explicitly opted in with
+//! `BLEDI_REQUIRE_R3B_PARITY=1`.
+//!
 //! Compares snapped station ids and line ids for the search result, not the
 //! full itinerary expansion (that arrives in R3c). Costs are compared with
 //! 1e-9 tolerance only where Python's fixture exposes them.
@@ -167,7 +174,7 @@ fn core_paths_match_python_by_station_and_line() {
             "R3B_PARITY {strategy}: identical={identical} diff={diffs} of {}",
             cases.len()
         );
-        if std::env::var("BLEDI_REQUIRE_PARITY").as_deref() == Ok("1") {
+        if std::env::var("BLEDI_REQUIRE_R3B_PARITY").as_deref() == Ok("1") {
             assert_eq!(diffs, 0, "unaccepted Rust path differences for {strategy}");
         }
     }

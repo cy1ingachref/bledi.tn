@@ -24,8 +24,17 @@ pub fn fare_cap(mode: &str) -> Option<f64> {
     }
 }
 
-/// Round to 4 decimals (Python `round(fare, 4)`, banker's rounding is not
-/// material for these values; fixtures confirm equality).
+/// Python `round(x, ndigits)`: round the *exact binary value* to the nearest
+/// decimal, ties to even. `(x * 10^N).round() / 10^N` scales first and rounds
+/// a different value, so it disagrees on ties (e.g. 1.075 is stored just below
+/// 1.075 and Python rounds it to 1.07, while `(1.075*100).round()/100` is
+/// 1.08). Rust's fixed-precision formatting is correctly rounded the same way,
+/// so round-trip through it.
+pub fn round_dec(value: f64, ndigits: usize) -> f64 {
+    format!("{:.*}", ndigits, value).parse().unwrap_or(value)
+}
+
+/// Round to 4 decimals (Python `round(fare, 4)`).
 pub fn fare_for_leg(mode: &str, distance_m: f64) -> f64 {
     let (base, per_km) = fare_params(mode);
     let km = distance_m.max(0.0) / 1000.0;
@@ -33,7 +42,7 @@ pub fn fare_for_leg(mode: &str, distance_m: f64) -> f64 {
     if let Some(cap) = fare_cap(mode) {
         fare = fare.min(cap);
     }
-    (fare * 10_000.0).round() / 10_000.0
+    round_dec(fare, 4)
 }
 
 /// One leg: (mode, line, distance_m), in travel order.
@@ -50,10 +59,8 @@ pub fn fare_for_itinerary(legs: &[(String, String, f64)]) -> f64 {
         if current_line.as_deref() != Some(line.as_str())
             || current_mode.as_deref() != Some(raw_mode.as_str())
         {
-            if let Some(line) = current_line.as_deref() {
-                if !line.is_empty() {
-                    total += fare_for_leg(current_mode.as_deref().unwrap_or(""), current_m);
-                }
+            if current_line.is_some() {
+                total += fare_for_leg(current_mode.as_deref().unwrap_or(""), current_m);
             }
             current_line = Some(line.clone());
             current_mode = Some(raw_mode.clone());
@@ -61,8 +68,8 @@ pub fn fare_for_itinerary(legs: &[(String, String, f64)]) -> f64 {
         }
         current_m += distance_m.max(0.0);
     }
-    if current_line.as_deref().is_some_and(|l| !l.is_empty()) {
+    if current_line.is_some() {
         total += fare_for_leg(current_mode.as_deref().unwrap_or(""), current_m);
     }
-    (total * 100.0).round() / 100.0
+    round_dec(total, 2)
 }

@@ -1,51 +1,61 @@
 DATA LICENSE — TRANSITIONAL (see docs/provenance.md, docs/decisions/0002-owner-decisions.md)
 
-The CODE is now licensed under MIT (see LICENSE). The DATA remains transitional:
-the Tunismapper-derived seed is being retired in favour of an open-source
-rebuild (OSM public-transport relations / operator data). This file will be
-removed once the rebuild lands and the dataset license is stated in
+The CODE is licensed under MIT (see LICENSE). The DATA is transitional: the
+tunismapper/BizerteConnect blockers were removed from the runtime seed on
+2026-12-12, and the bus network was rebuilt from the official Transtu 2019
+line-stop CSV. This file records what is cleared and what is not; it will be
+removed once the remaining 76 unknown-source stations and the inferred
+official citations are resolved and the dataset license is stated in
 `data/SOURCES.md`.
 
-## Data sources that are NOT licensed for redistribution
+## What is cleared for the runtime seed
 
-The routing data in `data/seed_all_tunisia_routes.json` and
-`data/seed_all_tunisia_routes.tagged.json` is derived from more than one
-third-party source. None of their terms have been verified:
+`data/seed_all_tunisia_routes.tagged.json` and
+`data/seed_all_tunisia_routes.CLEANED.corrected.json` contain **zero**
+tunismapper and zero BizerteConnect records. The bus network is:
 
-1. **Tunismapper** (tunismapper.com) — the majority of the data.
-   227 of 232 lines, and most stations. See docs/provenance.md.
+- 187 lines rebuilt from the official Transtu 2019 line-stop CSV
+  (`data.transport.tn`, CC BY 4.0), plus 1,282 stations reused or created from
+  that CSV;
+- 43 `official-public` lines (39 SNCFT/TGM + 4 Tebourba PDF) and 323
+  `official-public` stations (266 inferred + 3 PDF + 54 SNCFT/ONCF inferred);
+- 148 curated-workbook and 92 downloads-transport-export stations as
+  `own-field-data`;
+- 30 louage lines / 13 louage stations, user-compiled and common knowledge
+  (louage is a familiar public service; metadata-only is enough for routing).
 
-2. **BizerteConnect API** — the 117 `bc_bus_*` lines and their schedules in
-   `data/bizerteconnect_network.json`, plus the `bizerteconnect_import` block in
-   the seed metadata. Scraped from a private-sector operator's undocumented
-   JSON API (`scripts/scrape_bizerteconnect.py`). Terms unknown.
-   NOTE: this source publishes no stops endpoint, so these lines carry named
-   endpoints and schedules but no intermediate stops and no coordinates. They
-   are therefore not routable. See "BizerteConnect" in docs/provenance.md.
+Attribution for the CC BY 4.0 portion: “Société des Transports de Tunis,
+data.transport.tn, CC BY 4.0.”
 
-3. **Raw upstream scrapes** — `scripts/tunismapper_all_routes_stops.json`,
-   `scripts/tunismapper_station_details.json` and
-   `apps/mobile/tool/osm_nodes_cache.json` are inputs to the committed
-   converters. They are no longer committed (see .gitignore) but they were
-   present in earlier history.
+The original `data/seed_all_tunisia_routes.json` (232 lines / 1,711 stations)
+is the untouched historical import and still contains tunismapper-derived
+records; it is not redistributed. The raw tunismapper/Bizerte scrapes and the
+234 derived Bizerte tables are no longer tracked. The open profile
+(`data/seed_open_source.json`, 4,103 OSM stations / 19 OSM lines) remains
+OSM/ODbL attribution-only.
 
-## What IS redistributable
+## What is NOT cleared
 
-- The **code** (this is a separate question from the data, and is answered
-  below).
-- Data explicitly marked `official-public` in the tagged seed: the Transtu PDF
-  lines, and the official public station lists. See docs/provenance.md for the
-  per-record breakdown.
-- Anything derived from **OpenStreetMap**, which is ODbL and requires
-  attribution. The routing graphs (`data/road_graph.npz`, `data/rail_graph.npz`)
-  and the geometry caches are derived from OSM extracts. If this repository ever
-  ships OSM-derived artifacts, it must carry ODbL attribution.
+1. **76 `unknown` bus/unknown-mode stops** used by live lines. Their upstream
+   source was never recorded. They are flagged, not silently licensed. Record
+   the source or explicitly accept them as unverified. (Louage itself is
+   user-compiled/common knowledge and accepted.)
+2. **Inferred `official-public` citations.** The 39 SNCFT/TGM lines, 4 PDF
+   lines, 266 inferred stations and 54 SNCFT/ONCF stations are classified from
+   mode/publication type, not from a line-by-line source citation. Gather the
+   specific sources before a legal release.
+3. **Louage** — accepted as common knowledge / user-compiled; no action. The
+   76 unknown stops above are bus/unknown-mode, not louage.
 
-## Decisions needed before a license can be chosen
+## Raw upstream scrapes
 
-- Contact Tunismapper to clarify terms, or replace that data with licensable
-  sources (Transtu PDFs, SNCFT, OSM under ODbL, or own field data).
-- Contact BizerteConnect, or drop the 117 non-routable `bc_bus_*` lines.
-- Code license: **MIT** (owner decision, 2026-11-26). Data still transitional: open-source rebuild in progress.
+`scripts/tunismapper_all_routes_stops.json`, `scripts/tunismapper_station_details.json`
+and `apps/mobile/tool/osm_nodes_cache.json` are inputs to historical converters,
+are no longer committed, and are not part of the runtime seed. The BizerteConnect
+raw scrape, geocoded caches, endpoint file, 234 derived per-line tables and
+Bizerte-specific import/geocode scripts were removed in this cleanup.
 
-See docs/provenance.md for the current provenance audit.
+## Code license
+
+**MIT** (owner decision, 2026-11-26). Data remains transitional as described
+above. See docs/provenance.md for the current audit.

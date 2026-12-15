@@ -197,116 +197,146 @@ class Router:
 
         direct_m = haversine_m(start_lat, start_lon, end_lat, end_lon)
         direct_walk_s = direct_m / WALK_SPEED_MS
-        # A walk across the country (it used to win when no taxi was allowed) is not an answer.
-        if (allowed_modes is None or "walk" in allowed_modes) and direct_m <= MAX_DIRECT_WALK_M:
-            best = {
-                "mode": "walk",
-                "duration_min": round(direct_walk_s / 60, 1),
-                "walk_m": round(direct_m),
-                "fare_dinars": None,
-                "steps": [
-                    {
-                        "type": "walk",
-                        "from": {"lat": start_lat, "lon": start_lon},
-                        "to": {"lat": end_lat, "lon": end_lon},
-                        "distance_m": round(direct_m),
-                        "duration_min": round(direct_walk_s / 60, 1),
-                        "label": f"Marcher {round(direct_m)} m (~{round(direct_walk_s / 60)} min)",
-                    }
-                ],
-            }
-            best_cost = direct_walk_s
+        # A bus/rail-only request must not answer with a pure walk. Walk edges
+        # are still allowed for access/egress and transfers, but the transit-only
+        # search only accepts a path that contains at least one ride. If the
+        # network has no ride at all, fall back to the walk-edge search so a
+        # genuinely walk-only request still answers.
+        transit_only = allowed_modes is not None and "walk" not in allowed_modes
 
-        # Walking-only request: the user asked for directions on foot, so no
-        # transit search and no vehicle fallback should run.
-        if allowed_modes is not None and not (allowed_modes - {"walk"}):
-            return best
+        def _search(
+            allow_walk_edges: bool,
+            include_direct_walk: bool,
+            require_ride: bool = False,
+        ):
+            best_local: dict[str, Any] | None = None
+            best_cost_local = float("inf")
+            if (
+                include_direct_walk
+                and (allowed_modes is None or "walk" in allowed_modes)
+                and direct_m <= MAX_DIRECT_WALK_M
+            ):
+                best_local = {
+                    "mode": "walk",
+                    "duration_min": round(direct_walk_s / 60, 1),
+                    "walk_m": round(direct_m),
+                    "fare_dinars": None,
+                    "steps": [
+                        {
+                            "type": "walk",
+                            "from": {"lat": start_lat, "lon": start_lon},
+                            "to": {"lat": end_lat, "lon": end_lon},
+                            "distance_m": round(direct_m),
+                            "duration_min": round(direct_walk_s / 60, 1),
+                            "label": f"Marcher {round(direct_m)} m (~{round(direct_walk_s / 60)} min)",
+                        }
+                    ],
+                }
+                best_cost_local = direct_walk_s
 
-        if start_candidates and end_candidates:
-            dist: dict[tuple[str, str | None], float] = {}
-            prev: dict[tuple[str, str | None], tuple[str, str | None] | None] = {}
-            pq: list[tuple[float, str, str]] = []
-            for sc in start_candidates:
-                sid = sc["id"]
-                walk_s = sc["_dist_m"] / WALK_SPEED_MS
-                state: tuple[str, str | None] = (sid, None)
-                dist[state] = walk_s
-                prev[state] = None
-                heapq.heappush(pq, (walk_s, sid, ""))
+            # Walking-only request: the user asked for directions on foot, so no
+            # transit search and no vehicle fallback should run.
+            if allowed_modes is not None and not (allowed_modes - {"walk"}):
+                return best_local, best_cost_local
 
-            visited: set[tuple[str, str | None]] = set()
-            while pq:
-                cost, cur, _tie = heapq.heappop(pq)
-                # The heap stores "" for "no line": costs tie constantly in the
-                # walk network, and comparing None with a str raises TypeError.
-                cur_line = _tie or None
-                if cost >= best_cost:
-                    break
-                state = (cur, cur_line)
-                if state in visited:
-                    continue
-                visited.add(state)
-
-                if cur in end_ids:
-                    ec = self.stations.get(cur)
-                    if ec and ec.get("lat") and ec.get("lon"):
-                        end_walk_m = haversine_m(ec["lat"], ec["lon"], end_lat, end_lon)
-                        # A gap past MAX_END_WALK_METERS is a taxi hop. Distance
-                        # alone decides, here and in expand_path, so the cost and
-                        # the drawn leg agree.
-                        if end_walk_m > MAX_END_WALK_METERS:
-                            end_walk_s = end_walk_m / TAXI_SPEED_MS
-                        else:
-                            end_walk_s = end_walk_m / WALK_SPEED_MS
-                        total_s = cost + end_walk_s
-                        if total_s < best_cost:
-                            path_stations, path_lines = self._reconstruct(prev, state)
-                            total_min, steps = expand_path(
-                                self,
-                                path_stations,
-                                path_lines,
-                                start_lat, start_lon,
-                                end_lat, end_lon,
-                                self.stations.get(path_stations[0]) if path_stations else None,
-                                ec,
-                                allowed_modes,
-                            )
-                            best = {
-                                "mode": "transit",
-                                "duration_min": total_min,
-                                "steps": steps,
-                                "fare_dinars": None,
-                            }
-                            best_cost = total_s
-
-                if not self.stations.get(cur):
-                    continue
-                for edge in self.adj.get(cur, ()):
-                    # Walking is always permitted: every option starts and ends
-                    # on foot, and it is the only way to reach a stop the
-                    # restricted network does not serve.
-                    if (
-                        allowed_modes is not None
-                        and edge.mode != "walk"
-                        and edge.mode not in allowed_modes
-                    ):
+            if start_candidates and end_candidates:
+                dist: dict[tuple[str, str | None], float] = {}
+                prev: dict[tuple[str, str | None], tuple[str, str | None] | None] = {}
+                pq: list[tuple[float, str, str]] = []
+                for sc in start_candidates:
+                    sid = sc["id"]
+                    walk_s = sc["_dist_m"] / WALK_SPEED_MS
+                    state: tuple[str, str | None] = (sid, None)
+                    dist[state] = walk_s
+                    prev[state] = None
+                    heapq.heappush(pq, (walk_s, sid, ""))
+                visited: set[tuple[str, str | None]] = set()
+                while pq:
+                    cost, cur, _tie = heapq.heappop(pq)
+                    # The heap stores "" for "no line": costs tie constantly in
+                    # the walk network, and comparing None with a str raises TypeError.
+                    cur_line = _tie or None
+                    if cost >= best_cost_local:
+                        break
+                    state = (cur, cur_line)
+                    if state in visited:
                         continue
-                    if banned and (cur, edge.to_id) in banned:
+                    visited.add(state)
+
+                    if cur in end_ids:
+                        ec = self.stations.get(cur)
+                        if ec and ec.get("lat") and ec.get("lon"):
+                            end_walk_m = haversine_m(ec["lat"], ec["lon"], end_lat, end_lon)
+                            # A gap past MAX_END_WALK_METERS is a taxi hop. Distance
+                            # alone decides, here and in expand_path, so the cost and
+                            # the drawn leg agree.
+                            if end_walk_m > MAX_END_WALK_METERS:
+                                end_walk_s = end_walk_m / TAXI_SPEED_MS
+                            else:
+                                end_walk_s = end_walk_m / WALK_SPEED_MS
+                            total_s = cost + end_walk_s
+                            if total_s < best_cost_local:
+                                path_stations, path_lines = self._reconstruct(prev, state)
+                                total_min, steps = expand_path(
+                                    self,
+                                    path_stations,
+                                    path_lines,
+                                    start_lat, start_lon,
+                                    end_lat, end_lon,
+                                    self.stations.get(path_stations[0]) if path_stations else None,
+                                    ec,
+                                    allowed_modes,
+                                )
+                                # A transit-only search must not accept a path
+                                # that is only an access/egress walk (the end
+                                # radius can include the start station); that
+                                # would report a walk for a bus-only request.
+                                # Walk edges are still allowed for transfers.
+                                if not require_ride or any(s.get("type") == "ride" for s in steps):
+                                    best_local = {
+                                        "mode": "transit",
+                                        "duration_min": total_min,
+                                        "steps": steps,
+                                        "fare_dinars": None,
+                                    }
+                                    best_cost_local = total_s
+
+                    if not self.stations.get(cur):
                         continue
-                    is_walk = edge.mode == "walk"
-                    arrived_line = None if is_walk else edge.line
-                    segment_cost = edge.time_s
-                    if not is_walk:
-                        if cur_line != edge.line:
-                            segment_cost += edge.wait_s
-                        if cur_line is not None and cur_line != edge.line:
-                            segment_cost += transfer_penalty
-                    new_cost = cost + segment_cost
-                    new_state: tuple[str, str | None] = (edge.to_id, arrived_line)
-                    if new_cost < dist.get(new_state, float("inf")):
-                        dist[new_state] = new_cost
-                        prev[new_state] = state
-                        heapq.heappush(pq, (new_cost, edge.to_id, arrived_line or ""))
+                    for edge in self.adj.get(cur, ()):
+                        # Walk edges are permitted for access/egress and
+                        # transfers; a path with no ride is rejected above.
+                        if (
+                            allowed_modes is not None
+                            and edge.mode != "walk"
+                            and edge.mode not in allowed_modes
+                        ):
+                            continue
+                        if banned and (cur, edge.to_id) in banned:
+                            continue
+                        is_walk = edge.mode == "walk"
+                        arrived_line = None if is_walk else edge.line
+                        segment_cost = edge.time_s
+                        if not is_walk:
+                            if cur_line != edge.line:
+                                segment_cost += edge.wait_s
+                            if cur_line is not None and cur_line != edge.line:
+                                segment_cost += transfer_penalty
+                        new_cost = cost + segment_cost
+                        new_state: tuple[str, str | None] = (edge.to_id, arrived_line)
+                        if new_cost < dist.get(new_state, float("inf")):
+                            dist[new_state] = new_cost
+                            prev[new_state] = state
+                            heapq.heappush(pq, (new_cost, edge.to_id, arrived_line or ""))
+            return best_local, best_cost_local
+
+        if transit_only:
+            best, best_cost = _search(True, False, require_ride=True)
+            if best is None:
+                # No bus/rail path at all: fall back to the walk-edge search.
+                best, best_cost = _search(True, True)
+        else:
+            best, best_cost = _search(True, True)
 
         # A direct taxi is only an alternative when transit exists, or one taxi
         # line would replace every transit route it beats on time. It also needs

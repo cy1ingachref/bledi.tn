@@ -37,7 +37,7 @@ class SeedFileNetwork:
         seed_path = self.data_dir / SEED_FILE
         seed = _read_json(seed_path)
         louage = self._optional(LOUAGE_SEED_FILE) or {}
-        stations, lines = seed.get("stations", []), seed.get("lines", [])
+        stations, lines = self._sanitize(seed.get("stations", []), seed.get("lines", []))
         corridors = self._optional(CORRIDORS_FILE)
         if corridors:
             stations, lines, report = merge_corridors(
@@ -60,6 +60,61 @@ class SeedFileNetwork:
             len(network.stations), len(network.lines), len(network.louage_stations), seed_path.name,
         )
         return network
+
+    @staticmethod
+    def _stop_id(stop: Any) -> str:
+        return stop if isinstance(stop, str) else str(stop.get("id") or "")
+
+    @classmethod
+    def _sanitize(cls, stations: list[Any], lines: list[Any]) -> tuple[list[Any], list[Any]]:
+        """Drop unreferenced null-coordinate stations and de-duplicate line stops.
+
+        The curated seed keeps audit rows (quarantined/incorrect points with
+        null coordinates) and occasionally repeats a stop id inside one line.
+        Neither can be routed, and a repeated stop creates a zero-length hop,
+        so both are removed at load time while the source file stays intact.
+        """
+        referenced = {
+            cls._stop_id(sid)
+            for ln in lines
+            for sid in (ln.get("stations") or ln.get("stops") or [])
+            if cls._stop_id(sid)
+        }
+        kept: list[Any] = []
+        dropped_null = 0
+        for st in stations:
+            lat, lon = st.get("lat"), st.get("lon")
+            has_coords = bool(lat and lon)
+            if not has_coords and cls._stop_id(st) not in referenced:
+                dropped_null += 1
+                continue
+            kept.append(st)
+        clean_lines: list[Any] = []
+        deduped_stops = 0
+        deduped_lines = 0
+        for ln in lines:
+            raw_stops = ln.get("stations") or ln.get("stops") or []
+            seen: set[str] = set()
+            stops: list[Any] = []
+            for stop in raw_stops:
+                sid = cls._stop_id(stop)
+                if sid and sid in seen:
+                    deduped_stops += 1
+                    continue
+                if sid:
+                    seen.add(sid)
+                stops.append(stop)
+            if len(stops) != len(raw_stops):
+                deduped_lines += 1
+                ln = {**ln, "stations": stops, "stops": stops}
+            clean_lines.append(ln)
+        if dropped_null or deduped_stops:
+            log.warning(
+                "seed sanitized: dropped %d unreferenced null-coordinate station(s), "
+                "deduplicated %d stop(s) on %d line(s)",
+                dropped_null, deduped_stops, deduped_lines,
+            )
+        return kept, clean_lines
 
     def route_segments(self) -> Segments:
         segs = self._segments(ROUTE_GEOMETRY_FILE)

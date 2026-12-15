@@ -1,6 +1,6 @@
 # Decision 0004 — Rust migration and launch readiness
 
-Status: accepted plan, execution pending. Date: 2026-11-29.
+Status: accepted plan, execution in progress. Date: 2026-11-29.
 
 Based on `docs/rust_routing_port_plan.md` and the handoff
 `bledi-rust-migration-and-quality-handoff.md` (basis `origin/main` 4cd3140).
@@ -121,19 +121,38 @@ parity gate: the itinerary sets differ (measured 26 identical / 2 accepted /
 No Rust code is added here; this PR only lands the R0 scripts, corpus, baseline
 report and this decision update. R1 is a separate PR and is not started.
 
-## R3c parity status (owner approval required)
+## R3c parity status
 
-Planner presentation parity (fastest strategy, 54 golden pairs): 16 matched,
-38 differ. The Rust planner reproduces the nine strategies, dedup, ranking,
-fare-once-per-line, the estimated flag and official-overlay wait replacement,
-but full step-by-step itinerary expansion still depends on the Python sidecar's
-cached geometry. These 38 diffs are **not accepted**: they need either a port
-of `expand_path` or an explicit per-diff owner approval before cutover.
+Planner presentation parity (fastest objective, 54 golden pairs), now measured
+against `fixtures/planner/plan_fastest.json` (the merged, ranked and presented
+`planner.plan` output, i.e. what `/api/v1/route/plan` returns): **54/54
+structural, 54/54 first-itinerary duration**. The planner was rewired from the
+bare `Search::dijkstra` onto `route::Router::route` per strategy, mirroring
+Python `planner.plan`:
 
-## R3b parity status (owner approval required)
+- per-strategy route call with the user-allowed base set intersected with the
+  bus/rural/rail/metro/louage/taxi subsets;
+- pure-walk deferral (`MAX_PURE_WALK_MIN`) and the excessive-walk filter;
+- direct-walk last resort, signature dedup and objective ranking;
+- `_present` metadata (mode, duration, fare, transfers, `searched_for`,
+  `modes_used`, ride legs/steps).
 
-Core Dijkstra path parity against the 54-pair x 9-strategy Python fixture
-(`scripts/gen_router_fixtures.py`, `tests/parity/router/`):
+The only remaining difference was a rounding tie in the fare total
+(`round(1.075, 2)`): Python rounds the exact binary value to 1.07, while
+`(x*100).round()/100` scales first and yields 1.08. `fares::round_dec` now uses
+correctly-rounded fixed-precision formatting so `fare_for_leg` and
+`fare_for_itinerary` match Python bit for bit; all 11 domain fare parity cases
+still pass.
+
+`BLEDI_REQUIRE_PARITY=1` passes for `tests/planner_parity.rs`.
+
+## R3b parity status (historical measurement)
+
+Core Dijkstra path parity against the 54-pair x 9-strategy fixture. The
+fixtures now record `Router.route` output (access/egress walks, fallbacks), so
+the *raw search* comparison is no longer like-for-like and is superseded by the
+R4 route-level test. It still prints its measurement but only fails when
+explicitly opted in with `BLEDI_REQUIRE_R3B_PARITY=1`:
 
 | strategy | identical | diff | total |
 |---|---:|---:|---:|
@@ -147,12 +166,130 @@ Core Dijkstra path parity against the 54-pair x 9-strategy Python fixture
 | taxi_only | 33 | 21 | 54 |
 | walk_only | 33 | 21 | 54 |
 
-These are **documented diffs, not accepted**: the Rust port reproduces the
-graph exactly (R3a checksum) and the cost/relaxation rules, but the comparison
-here is of the *core search path* against Python's full `Router.route` result,
-which also runs itinerary expansion, direct-taxi/walk fallbacks and the
-inter-governorate gate. R3c must close this gap or present a per-diff reason
-for the owner's approval before any cutover.
+These raw-search diffs are not cutover gates: `route_parity.rs` exercises the
+same fixtures at the `Router.route` level and is green (below).
+
+## R4 route parity status
+
+`tests/route_parity.rs` compares the Rust `Router::route`
+(`bledi-transit-application/src/route.rs`) against the same 54-pair x
+9-strategy fixtures on the full route result: mode, ride stations/lines, ride
+leg shape, per-leg distance/time/wait, total duration and direct-taxi fare.
+The fixtures were regenerated with `scripts/gen_router_fixtures.py` against the
+current Python router because the committed copies predated the bus-only
+`require_ride` fix and the inter-governorate gate.
+
+| strategy | structural match | duration diff | fare diff | leg numeric diff |
+|---|---:|---:|---:|---:|
+| fastest | 54/54 | 0 | 0 | 0/474 |
+| fewest_transfers | 54/54 | 0 | 0 | 0/489 |
+| bus_preferred | 54/54 | 0 | 0 | 0/350 |
+| rail_preferred | 54/54 | 0 | 0 | 0/635 |
+| metro_preferred | 54/54 | 0 | 0 | 0/274 |
+| train_only | 54/54 | 0 | 0 | 0/438 |
+| louage_only | 54/54 | 0 | 0 | 0/29 |
+| taxi_only | 54/54 | 0 | 0 | 0/0 |
+| walk_only | 54/54 | 0 | 0 | 0/0 |
+
+Measured 2026-12-12; `BLEDI_REQUIRE_PARITY=1` passes for this test. The R4 port
+covers the start/end snap caps, the 3 km bus start gate, the 100 km served
+drop-off fallback, the end-walk objective, transit-only `require_ride`
+fallback, the direct walk/taxi ladder, the inter-governorate taxi gate and an
+`expand_path` equivalent for ride legs and timing.
+
+Residual gaps (not accepted, still blocking cutover): geometry-derived leg
+geometry and durations (fixtures use `NoPathGeometry`; Python can substitute
+cached road geometry), and `_geometry_report`/`geometry_complete`/`gaps`, which
+the route and planner fixtures do not carry yet. The R3b table remains the
+historical core-search baseline for `tests/router_parity.rs`; the route-level
+and planner-level tests are the parity signal for cutover.
+
+## HTTP surface status
+
+`bledi-transit-http` now serves the routing slice of the Python `/api/v1`
+surface with `axum`:
+
+| path | status |
+|---|---|
+| `/api/v1/health` | Python-shaped body: `status, version, service, seed_file, stations_count, lines_count, road_graph, rail_graph, geometry_mode, foot_overlay`. The three geometry fields deliberately report `missing`/`degraded` because live geometry is not ported. |
+| `/api/v1/` | Python catalog root body (`service, version, description, docs, endpoints`). |
+| `/api/v1/route/plan` | `planner.plan` port: coordinate/objective/cap validation, mode resolution, Python `query` echo, walk-only 1 km cap message, `_no_route_message`, and the full itinerary presentation. |
+| `/api/v1/route/transit` | `transit_itinerary` envelope (`source`, `best_fastest`, `legs`). |
+| `/api/v1/stations` | Python `StationsResponse` GeoJSON collection (`type, features, metadata`), filtered/paged like `Catalog.stations`. |
+| `/api/v1/stations/near` | `{near, query}`; `dist_m` is emitted as a float, matching `NearStation`. |
+| `/api/v1/stations/overpass-taxi-louage` | pass-through of `data/osm_overpass/taxi_louage_stations.json`. |
+| `/api/v1/stations/{id}` | `Catalog.station_detail`: `id, name, lat, lon, city, modes, lines, count, lines_known`, 404 `Station '...' not found`. |
+| `/api/v1/network` | `Catalog.track`: `segments` + `metadata{count,by_mode,missing_geometry,available_modes}`, mode/bbox/simplify filters, 400 for malformed `bbox`, 503 `{error,detail,segments}` when `route_geometry.json` is absent. |
+| `/api/v1/map/rail`, `/api/v1/map/roads`, `/api/v1/map/overlays` | `Catalog.map_layer`: `LineString` features with `[lat,lon]` coordinates, `kind` and merged `metadata.returned`; `overlays` nests `rail`/`roads` and reports a missing layer as `{"features": [], "error": ...}`. |
+| `/api/v1/lines` | `{lines, count}`, sorted like Python `_by_count`. |
+| `/api/v1/lines/{identifier}` | `Catalog.line`: stops, stitched cached geometry, `geometry_complete`/`gaps`; 404 `Line '...' not found`. |
+| `/api/v1/cities` | `{cities, count}` sorted by `-station_count`, first-encountered `by_mode` order. |
+| `/api/v1/search` | `{results, query, count}`; folded-name stop merge, `(score, kind_rank, dist, name)` ranking, `score` stripped. |
+| `/api/v1/louage/links`, `/api/v1/encyclopedia` | pass-through of the resolved data files. |
+| `/health`, `/ready` | scaffold liveness/readiness, unchanged. |
+
+`/api/v1/geocode` is **not** ported. It is a Nominatim client with a 1 req/s
+throttle, TTL/LRU cache, 503-on-outage and a local fallback; the Rust service has
+no HTTP-client dependency yet. This is an open gap, not an accepted deviation.
+
+Every other catalog path is byte-for-byte identical to a live Python instance
+built in the degraded (no road graph) profile, compared on 2026-12-14 over the
+full response bodies of: `/`, `stations`, `stations?limit=10000`,
+`stations/near`, `stations/{id}`, `lines`, `lines/bus_700_23`, `cities`,
+`search` (three queries), `network` (unfiltered plus train/multi-mode with bbox
+and simplify), `map/rail`, `map/roads`, `map/overlays`, `louage/links`,
+`encyclopedia`, `stations/overpass-taxi-louage`, and the 404/400 error bodies.
+Python's FastAPI response models reorder/coerce some catalog output; the Rust
+handlers apply the same model defaults (`StationGeoJSON.type`, the seven
+`StopInfo` fields, float `dist_m`) so the serialized bytes agree.
+
+Residual catalog diff: a line whose stops have live road/rail geometry (for
+example `lines/train_1_sncft`) gets a stitched live `geometry` in Python, while
+Rust reports the cache-only geometry and flags the missing pairs as gaps. This is
+the same live-geometry gap as the route endpoints and is recorded below.
+
+`bledi-transit-server` resolves the seed through `BLEDI_DATA_DIR` or the nearest
+ancestor `data/` directory, loads it with `load_legacy`, and keeps serving
+health when the graph fails; the routing endpoints then answer 503.
+
+Real comparison (2026-12-14) against Python built with `NoPathGeometry`, i.e.
+the same geometry mode as the fixtures, for G01 (Tunis Marine → Marsa Plage,
+metro), B01 (Médenine → Djerba, taxi) and one mixed short case: both
+`/route/plan` and `/route/transit` bodies are structurally identical (0 diffs at
+1e-6), including the `query` echo, `message`, labels and durations. The earlier
+label mismatch was the `48.5 → 48` rounding tie, fixed below.
+
+Error envelopes follow the Python `AppError` mapping: 400 `{"detail": ...}`,
+503 `{"detail": ...}`, 500 `{"error": "internal"}`. Residual gap: FastAPI's own
+request-validation errors (missing or non-numeric query parameter) are a 422
+with a list `detail` in Python; the Rust extractor answers 400
+`{"detail": "invalid request"}`. That case is not in the recorded corpus and is
+recorded here as an open diff, not an accepted deviation.
+
+### Graph sanitation and regenerated fixtures
+
+Rust graph loading now mirrors Python `SeedFileNetwork._sanitize`: unreferenced
+stations with null coordinates are dropped and repeated stops inside a line are
+de-duplicated. Lines are also read from `stops` when `stations` is absent, as
+the open profile seeds only `stops`; `stations` still wins when both exist. That changed the built graph (7436 stations, 260 lines, 6115
+nodes, 45436 edges), so `fixtures/router/*.json` and
+`fixtures/planner/plan_fastest.json` were regenerated from Python with
+`scripts/gen_router_fixtures.py`, and `fixtures/router/graph_structure.json` with
+`scripts/gen_graph_fixtures.py`. Fixtures are never hand-edited.
+
+### Decimal rounding parity
+
+Every presentation rounding that Python performs with `round(x)` now goes
+through `round_dec(x, 0)` (correctly-rounded fixed precision, ties to even)
+instead of `f64::round`, which rounds halves away from zero. This fixed the G01
+label (`48 min`, not `49`) and matches Python for direct/walk/ride distances and
+per-leg duration minutes. `round_dec` remains the single implementation in
+`bledi-transit-domain::fares`.
+
+Remaining cutover gap is unchanged: live road/rail geometry and the geometry
+report (`geometry_complete`/`gaps`) are not ported for route legs or line
+detail. The catalog queries themselves are ported; see the catalog rows above
+for the per-endpoint status and the byte-level comparison.
 
 ## R2 status
 

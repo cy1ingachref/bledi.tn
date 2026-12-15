@@ -24,6 +24,12 @@ if TYPE_CHECKING:
 
 OBJECTIVES: tuple[str, ...] = ("fastest", "cheapest", "fewest_transfers")
 
+# A journey that walks more than this is not useful when a sane alternative
+# exists: a rail line that stops short of the destination must not be offered
+# as a substitute for a short bus/metro route.
+MAX_EXCESSIVE_WALK_M = 5000.0
+MAX_EXCESSIVE_WALK_MIN = 45.0
+
 
 def plan(
     router: Router,
@@ -100,7 +106,6 @@ def plan(
     rural_only = frozenset({"rural"})
     rail_only = frozenset({"train", "rail", "metro"})
     metro_only = frozenset({"metro"})
-    train_only = frozenset({"train", "rail"})
     louage_only = frozenset({"louage", "louaj"})
     taxi_only = frozenset({"taxi"})
 
@@ -115,7 +120,6 @@ def plan(
         ("rural_preferred", rural_only),
         ("rail_preferred", rail_only),
         ("metro_preferred", metro_only),
-        ("train_only", train_only),
         ("louage_only", louage_only),
         ("taxi_only", taxi_only),
     ):
@@ -150,6 +154,7 @@ def plan(
         if max_transfers is not None and transfers > max_transfers:
             continue
         complete, gaps = _geometry_report(steps)
+        walk_m, walk_min = _walk_totals(steps)
         candidates.append(
             {
                 "searched_for": name,
@@ -162,8 +167,23 @@ def plan(
                 "modes_used": _modes_used(steps),
                 "geometry_complete": complete,
                 "gaps": gaps,
+                "walk_m": walk_m,
+                "walk_min": walk_min,
             }
         )
+
+    # Drop candidates that are absurd to walk when any sane alternative
+    # exists (the rail-only strategy can otherwise reach the destination via
+    # a 25 km walk along the metro corridor).
+    if len(candidates) > 1:
+        sane = [
+            c
+            for c in candidates
+            if c["walk_m"] <= MAX_EXCESSIVE_WALK_M
+            and c["walk_min"] <= MAX_EXCESSIVE_WALK_MIN
+        ]
+        if sane:
+            candidates = sane
 
     if not candidates and (
         haversine_m(start_lat, start_lon, end_lat, end_lon) <= MAX_DIRECT_WALK_M
@@ -202,6 +222,13 @@ def plan(
         "available_modes": list(USER_MODES),
         "message": None,
     }
+
+
+def _walk_totals(steps: Sequence[dict[str, Any]]) -> tuple[float, float]:
+    """Sum access/egress walking distance and time (walk steps only)."""
+    walk_m = sum(float(s.get("distance_m") or 0.0) for s in steps if s.get("type") == "walk")
+    walk_min = sum(float(s.get("duration_min") or 0.0) for s in steps if s.get("type") == "walk")
+    return walk_m, walk_min
 
 
 def count_transfers(steps: Sequence[dict[str, Any]]) -> int:

@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import math
 
+from bledi_transit.application.routing.itinerary import expand_path
+from bledi_transit.application.routing.planner import plan
 from bledi_transit.application.routing.router import Router
 from bledi_transit.domain.geo import haversine_m, polyline_length
 from bledi_transit.domain.modes import resolve_allowed_modes
@@ -208,3 +210,90 @@ class TestReportedDistanceMatchesTheDrawnLine:
         ride = next(s for s in res["steps"] if s["type"] == "ride")
         drawn = polyline_length(ride["geometry"])
         assert abs(ride["distance_m"] - drawn) <= 0.01 * drawn, (ride["distance_m"], drawn)
+
+
+class _FakeRouter:
+    """Returns a 25 km-walk rail-only option and a short metro option.
+
+    The planner must drop the absurd walk when any sane candidate exists.
+    """
+
+    def route(self, slat, slon, elat, elon, allowed_modes=None, transfer_penalty_sec=0, max_walk_m=None):
+        if "metro" in set(allowed_modes or ()):
+            steps = [
+                _walk_step(100, 2),
+                _ride_step("metro", "metro_x", "m0", "m13", 20000, 25),
+            ]
+            return {"mode": "metro", "duration_min": 27.0, "steps": steps}
+        steps = [
+            _walk_step(25000, 300),
+            _ride_step("train", "rail_19_a", "t0", "t1", 10000, 10),
+        ]
+        return {"mode": "train", "duration_min": 452.0, "steps": steps}
+
+
+def _walk_step(dist_m, dur_min):
+    return {
+        "type": "walk",
+        "from": {"lat": 36.80, "lon": 10.19},
+        "to": {"lat": 36.801, "lon": 10.191},
+        "distance_m": dist_m,
+        "duration_min": dur_min,
+        "time_seconds": dur_min * 60,
+    }
+
+
+def _ride_step(mode, line, a, b, dist_m, dur_min):
+    return {
+        "type": "ride",
+        "mode": mode,
+        "line": line,
+        "from_id": a,
+        "to_id": b,
+        "from": {"lat": 36.80, "lon": 10.19},
+        "to": {"lat": 36.81, "lon": 10.20},
+        "distance_m": dist_m,
+        "duration_min": dur_min,
+        "time_seconds": dur_min * 60,
+    }
+
+
+class TestPlannerRejectsExcessiveWalking:
+    def test_rail_only_walk_is_dropped_when_a_metro_route_exists(self):
+        out = plan(
+            _FakeRouter(), 36.80, 10.19, 36.80, 10.19 + LON_STEP * 13,
+            objective="fastest", max_itineraries=8,
+        )
+        assert out["itineraries"]
+        for it in out["itineraries"]:
+            walk_m = sum(s["distance_m"] for s in it["legs"] if s["type"] == "walk")
+            assert walk_m <= 5000, f"{it['label']}: {walk_m} m of walking"
+        assert any("metro" in it["modes_used"] for it in out["itineraries"]), [
+            it["label"] for it in out["itineraries"]
+        ]
+
+
+class TestAccessWalkGeometryFallback:
+    def test_missing_live_path_still_draws_a_straight_access_line(self):
+        class FakePaths:
+            def road(self, *a, **k):
+                return None
+
+            def rail(self, *a, **k):
+                return None
+
+        class FakeRouter:
+            def __init__(self):
+                self.stations = {"a": {"id": "a", "name": "A", "lat": 36.80, "lon": 10.20}}
+                self.paths = FakePaths()
+
+        _, steps = expand_path(
+            FakeRouter(), ["a"], [None],
+            36.80, 10.19, 36.80, 10.21,
+            {"lat": 36.80, "lon": 10.19}, {"lat": 36.80, "lon": 10.21},
+        )
+        walks = [s for s in steps if s["type"] == "walk"]
+        assert len(walks) == 2, [s["type"] for s in steps]
+        for s in walks:
+            assert len(s["geometry"]) == 2, s["geometry"]
+            assert s["distance_m"] > 100, s["distance_m"]

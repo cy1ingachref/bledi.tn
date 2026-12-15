@@ -18,6 +18,22 @@ export interface Step {
   stops?: number;
 }
 
+export interface RouteSegment {
+  geometry: LatLng[];          // one raw leg, never merged across a mode change
+  mode: ModeKey;               // transport type that owns this geometry
+  color: string;               // resolved from modeInfo, not from the line id
+  kind: "ride" | "walk";
+  line: string;
+  label: string;
+}
+
+export interface RouteStop {
+  pos: LatLng;
+  name: string;
+  color: string;
+  kind: "ride" | "walk";
+}
+
 export interface RouteOption {
   id: string;               // stable structural key; never parsed for a mode
   label: string;
@@ -26,6 +42,7 @@ export interface RouteOption {
   primaryMode: ModeKey;     // stored explicitly, not derived from id
   legKinds: ModeKey[];      // one per ride leg
   legGeometries: LatLng[][];// one array per leg with real geometry
+  segments: RouteSegment[]; // same geometry, tagged with its transport type/color
   minutes: number;
   transfers: number;
   depart: Date | null;
@@ -34,7 +51,7 @@ export interface RouteOption {
   price: number | null;
   steps: Step[];
   walkPaths: LatLng[][];
-  stopsOnPath: LatLng[];
+  stopsOnPath: RouteStop[];
   headsign: Place;
   estimated: boolean;
   geometryComplete: boolean;
@@ -213,24 +230,36 @@ function toRouteOption(to: Place, it: any, idx: number, now?: Date): RouteOption
     String(firstRide?.line || ""),
   );
   const steps: Step[] = [];
-  const legKinds: ModeKey[] = [];
-  const legGeometries: LatLng[][] = [];
-  const walkPaths: LatLng[][] = [];
-  const waitMin = firstBoardingWait(legs);
-  const displayLegs = groupedRideLegs(legs);
+    const legKinds: ModeKey[] = [];
+    const legGeometries: LatLng[][] = [];
+    const walkPaths: LatLng[][] = [];
+    const segments: RouteSegment[] = [];
+    const waitMin = firstBoardingWait(legs);
+    const displayLegs = groupedRideLegs(legs);
 
-  // Geometry stays per raw leg: grouping is display-only, never a polyline merge.
-  for (const leg of legs) {
-    const pts: LatLng[] = Array.isArray(leg.geometry)
-      ? leg.geometry.filter((p: any) => Array.isArray(p) && p.length >= 2 && Number.isFinite(Number(p[0])))
-          .map((p: any) => [Number(p[0]), Number(p[1])] as LatLng)
-      : [];
-    if (pts.length >= 2) {
-      legGeometries.push(pts);
-      if (leg.type === "walk") walkPaths.push(pts);
+    // Geometry stays per raw leg: grouping is display-only, never a polyline merge.
+    // Each segment keeps the transport type and resolved colour that owns it, so
+    // the map can draw one colour per type and mark the boundary where it ends.
+    for (const leg of legs) {
+      const pts: LatLng[] = Array.isArray(leg.geometry)
+        ? leg.geometry.filter((p: any) => Array.isArray(p) && p.length >= 2 && Number.isFinite(Number(p[0])))
+            .map((p: any) => [Number(p[0]), Number(p[1])] as LatLng)
+        : [];
+      if (pts.length >= 2) {
+        legGeometries.push(pts);
+        if (leg.type === "walk") walkPaths.push(pts);
+        const mi = modeInfo(String(leg.mode || "bus"), String(leg.line || ""));
+        segments.push({
+          geometry: pts,
+          mode: mi.key,
+          color: mi.color,
+          kind: leg.type === "walk" ? "walk" : "ride",
+          line: String(leg.line || ""),
+          label: String(leg.label || ""),
+        });
+      }
+      if (leg?.type === "ride") legKinds.push(modeInfo(String(leg.mode || "bus"), String(leg.line || "")).key);
     }
-    if (leg?.type === "ride") legKinds.push(modeInfo(String(leg.mode || "bus"), String(leg.line || "")).key);
-  }
 
   for (let i = 0; i < displayLegs.length; i++) {
     const leg = displayLegs[i];
@@ -270,6 +299,23 @@ function toRouteOption(to: Place, it: any, idx: number, now?: Date): RouteOption
   // not drift while the option card is on screen.
   const depart = now instanceof Date && Number.isFinite(now.getTime()) ? now : new Date();
   const arrive = new Date(depart.getTime() + minutes * 60_000);
+  // Real stop markers: ride boarding/alighting points with names (no road joints).
+  const stopsOnPath: RouteStop[] = [];
+  for (const leg of legs) {
+    const kind = leg?.type === "walk" ? "walk" : "ride";
+    const mi = modeInfo(String(leg?.mode || "bus"), String(leg?.line || ""));
+    const fromPos = Array.isArray(leg?.from) && Number.isFinite(Number(leg.from[0])) && Number.isFinite(Number(leg.from[1]))
+      ? [Number(leg.from[0]), Number(leg.from[1])] as LatLng
+      : (Array.isArray(leg?.geometry) && leg.geometry.length ? [Number(leg.geometry[0][0]), Number(leg.geometry[0][1])] as LatLng : null);
+    const toPos = Array.isArray(leg?.to) && Number.isFinite(Number(leg.to[0])) && Number.isFinite(Number(leg.to[1]))
+      ? [Number(leg.to[0]), Number(leg.to[1])] as LatLng
+      : (Array.isArray(leg?.geometry) && leg.geometry.length ? [Number(leg.geometry[leg.geometry.length - 1][0]), Number(leg.geometry[leg.geometry.length - 1][1])] as LatLng : null);
+    const fromName = String(leg?.from_name || "").trim();
+    const toName = String(leg?.to_name || "").trim();
+    if (fromPos) stopsOnPath.push({ pos: fromPos, name: fromName, color: mi.color, kind });
+    if (toPos) stopsOnPath.push({ pos: toPos, name: toName, color: mi.color, kind });
+  }
+
   const stable = `${it.id || `opt_${idx + 1}`}|${modes.join(",")}|${legs.map((l: any) => `${l.mode}:${l.line}:${l.from_id || l.from_name}:${l.to_id || l.to_name}`).join(",")}`;
   return {
     id: stable,
@@ -278,8 +324,9 @@ function toRouteOption(to: Place, it: any, idx: number, now?: Date): RouteOption
     color: primary.color,
     primaryMode: primary.key,
     legKinds,
-    legGeometries,
-    minutes,
+        legGeometries,
+        segments,
+        minutes,
     transfers: Number.isFinite(Number(it.transfers)) ? Math.max(0, Math.round(Number(it.transfers))) : 0,
     depart,
     arrive,
@@ -287,7 +334,7 @@ function toRouteOption(to: Place, it: any, idx: number, now?: Date): RouteOption
     price: Number.isFinite(Number(it.fare_estimate_dinars)) ? Number(it.fare_estimate_dinars) : null,
     steps,
     walkPaths,
-    stopsOnPath: legGeometries.flat().slice(1, -1),
+    stopsOnPath,
     headsign: to,
     estimated: it.estimated === true,
     geometryComplete: complete,

@@ -1,29 +1,59 @@
-//! HTTP layer for the transit service (R1 scaffold).
+//! HTTP layer for the transit service.
 //!
 //! Layers: request ids, JSON tracing, timeout, concurrency limit, body limit.
-//! CORS, rate limiting and trust-proxy IP logic arrive with `bledi-common`
-//! in R1b. Routing endpoints arrive in R4; only /health and /ready exist here.
+//! Routing endpoints (`/api/v1/route/plan`, `/api/v1/route/transit`) mirror the
+//! Python FastAPI surface; `/health` and `/ready` stay as liveness probes.
 
+use std::collections::HashSet;
+use std::sync::Arc;
 use std::time::Duration;
 
-use axum::extract::Request;
+use axum::extract::{Query, Request, State};
 use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
-use axum::Router;
+use axum::{Json, Router};
+use serde::Deserialize;
+use serde_json::{json, Value};
 use tower_http::limit::RequestBodyLimitLayer;
 use tower_http::timeout::TimeoutLayer;
 use tower_http::trace::TraceLayer;
 use tracing::Span;
 
+use bledi_transit_application::catalog::{Catalog, CatalogError};
+use bledi_transit_application::planner::{plan_routes, PlanRequest, OBJECTIVES};
+use bledi_transit_application::present::plan_response;
+use bledi_transit_application::route::{RouteRequest, Router as RouteRouter};
+use bledi_transit_application::transit::transit_itinerary;
 use bledi_transit_application::ServiceInfo;
+use bledi_transit_domain::geo::haversine_m;
+use bledi_transit_domain::modes::{canonical_mode, resolve_allowed_modes, USER_MODES};
+use bledi_transit_domain::tunables::{MAX_DIRECT_WALK_M, TRANSFER_PENALTY_SEC};
+use bledi_transit_graph::Graph;
+
+pub mod rate_limit;
 
 pub const MAX_BODY_BYTES: usize = 2 * 1024 * 1024;
+
+/// The Python API version advertised by `/api/v1/health` and `/api/v1/`.
+const API_VERSION: &str = "0.2.0";
 
 #[derive(Clone)]
 pub struct AppState {
     pub info: ServiceInfo,
     pub ready: bool,
+    /// Built routing graph; `None` when the data directory could not be loaded.
+    pub graph: Option<Arc<Graph>>,
+    /// Catalog index over the raw seed and overlays; `None` when unavailable.
+    pub catalog: Option<Arc<Catalog>>,
+    /// Seed file basename reported by `/api/v1/health`.
+    pub seed_file: String,
+    /// Whether `rail_graph.npz` exists at the data dir (Python reports this as
+    /// `rail_graph` load status). Rust does not route on the rail graph.
+    pub rail_graph_file: bool,
+    /// Whether `map_roads.geojson` exists (used for the `foot_overlay` health
+    /// field, mirroring Python's degraded/no-road-graph case).
+    pub foot_overlay_file: bool,
 }
 
 /// Attach a request id to every span; clients may pass `x-request-id`.
@@ -46,17 +76,17 @@ fn uuid_v4_like() -> String {
     format!("req-{:016x}", n)
 }
 
-async fn health(axum::extract::State(state): axum::extract::State<AppState>) -> Response {
-    let body = serde_json::json!({
+async fn health(State(state): State<AppState>) -> Response {
+    let body = json!({
         "status": "ok",
         "service": state.info.service,
         "version": state.info.version,
         "data_profile": state.info.data_profile,
     });
-    (StatusCode::OK, axum::Json(body)).into_response()
+    (StatusCode::OK, Json(body)).into_response()
 }
 
-async fn ready(axum::extract::State(state): axum::extract::State<AppState>) -> Response {
+async fn ready(State(state): State<AppState>) -> Response {
     if state.ready {
         StatusCode::OK.into_response()
     } else {
@@ -64,11 +94,582 @@ async fn ready(axum::extract::State(state): axum::extract::State<AppState>) -> R
     }
 }
 
-/// Build the scaffold router. `concurrency` bounds in-flight requests.
+/// Python `catalog.health` body.
+async fn api_health(State(state): State<AppState>) -> Response {
+    let stations = state
+        .catalog
+        .as_ref()
+        .map(|c| c.station_count())
+        .or_else(|| state.graph.as_ref().map(|g| g.stations.len()))
+        .unwrap_or(0);
+    let lines = state
+        .catalog
+        .as_ref()
+        .map(|c| c.line_count())
+        .or_else(|| state.graph.as_ref().map(|g| g.lines.len()))
+        .unwrap_or(0);
+    let body = json!({
+        "status": "ok",
+        "version": API_VERSION,
+        "service": "bledi.tn",
+        "seed_file": state.seed_file,
+        "stations_count": stations,
+        "lines_count": lines,
+        // Live road geometry is not ported; routing falls back to cached geometry.
+        "road_graph": "missing",
+        "rail_graph": if state.rail_graph_file { "loaded" } else { "missing" },
+        "geometry_mode": "degraded",
+        "foot_overlay": if state.foot_overlay_file { "loaded" } else { "missing" },
+    });
+    (StatusCode::OK, Json(body)).into_response()
+}
+
+/// Python `catalog.root` body.
+async fn api_root() -> Response {
+    let body = json!({
+        "service": "bledi.tn",
+        "version": API_VERSION,
+        "description": "Tunisia public transport routing",
+        "docs": "/docs",
+        "endpoints": {
+            "stations": "/api/v1/stations",
+            "stations/near": "/api/v1/stations/near",
+            "lines": "/api/v1/lines",
+            "lines-by-number": "/api/v1/lines/{line_number}",
+            "geocode": "/api/v1/geocode",
+        },
+    });
+    (StatusCode::OK, Json(body)).into_response()
+}
+
+fn invalid(detail: impl Into<String>) -> Response {
+    (
+        StatusCode::BAD_REQUEST,
+        Json(json!({ "detail": detail.into() })),
+    )
+        .into_response()
+}
+
+fn unavailable(detail: impl Into<String>) -> Response {
+    (
+        StatusCode::SERVICE_UNAVAILABLE,
+        Json(json!({ "detail": detail.into() })),
+    )
+        .into_response()
+}
+
+fn check_lat(value: f64) -> Result<f64, String> {
+    if (-90.0..=90.0).contains(&value) {
+        Ok(value)
+    } else {
+        Err(format!("latitude out of range: {value:?}"))
+    }
+}
+
+fn check_lon(value: f64) -> Result<f64, String> {
+    if (-180.0..=180.0).contains(&value) {
+        Ok(value)
+    } else {
+        Err(format!("longitude out of range: {value:?}"))
+    }
+}
+
+/// Python `_split`: trim and drop empty comma-separated parts.
+fn split_modes(raw: Option<&str>) -> Vec<String> {
+    raw.map(|s| {
+        s.split(',')
+            .map(str::trim)
+            .filter(|p| !p.is_empty())
+            .map(str::to_string)
+            .collect()
+    })
+    .unwrap_or_default()
+}
+
+#[derive(Debug, Deserialize)]
+struct PlanQuery {
+    start_lat: f64,
+    start_lon: f64,
+    end_lat: f64,
+    end_lon: f64,
+    #[serde(default)]
+    modes_include: Option<String>,
+    #[serde(default)]
+    modes_exclude: Option<String>,
+    #[serde(default = "default_objective")]
+    objective: String,
+    #[serde(default)]
+    max_transfers: Option<i64>,
+    #[serde(default)]
+    max_walk_m: Option<f64>,
+    #[serde(default = "default_itineraries")]
+    max_itineraries: i64,
+}
+
+fn default_objective() -> String {
+    "fastest".into()
+}
+
+fn default_itineraries() -> i64 {
+    3
+}
+
+#[derive(Debug, Deserialize)]
+struct TransitQuery {
+    start_lat: f64,
+    start_lon: f64,
+    end_lat: f64,
+    end_lon: f64,
+}
+
+fn no_route_message(include: &[String], exclude: &[String]) -> String {
+    if !exclude.is_empty() {
+        let mut remaining: Vec<&str> = USER_MODES
+            .iter()
+            .copied()
+            .filter(|m| !exclude.iter().any(|x| canonical_mode(x) == *m))
+            .collect();
+        remaining.sort_unstable();
+        return format!(
+            "Aucun itineraire avec les modes selectionnes; essayez d'activer {}.",
+            remaining.join(", ")
+        );
+    }
+    if !include.is_empty() {
+        return format!(
+            "Aucun itineraire pour ces modes; essayez d'en ajouter un autre ({}).",
+            USER_MODES.join(", ")
+        );
+    }
+    "Aucun itineraire trouve entre ces deux points.".to_string()
+}
+
+async fn route_plan(
+    State(state): State<AppState>,
+    query: Result<Query<PlanQuery>, axum::extract::rejection::QueryRejection>,
+) -> Response {
+    let Query(q) = match query {
+        Ok(q) => q,
+        Err(_) => return invalid("invalid request"),
+    };
+    let Some(graph) = state.graph.as_ref() else {
+        return unavailable("routing data unavailable");
+    };
+
+    let start = match check_lat(q.start_lat).and_then(|lat| Ok((lat, check_lon(q.start_lon)?))) {
+        Ok(p) => p,
+        Err(detail) => return invalid(detail),
+    };
+    let end = match check_lat(q.end_lat).and_then(|lat| Ok((lat, check_lon(q.end_lon)?))) {
+        Ok(p) => p,
+        Err(detail) => return invalid(detail),
+    };
+    if !OBJECTIVES.contains(&q.objective.as_str()) {
+        return invalid(format!(
+            "unknown objective '{}'; expected one of ['fastest', 'cheapest', 'fewest_transfers']",
+            q.objective
+        ));
+    }
+    if q.max_transfers.is_some_and(|n| n < 0) {
+        return invalid("max_transfers must be >= 0");
+    }
+    if q.max_walk_m.is_some_and(|m| m <= 0.0) {
+        return invalid("max_walk_m must be > 0");
+    }
+    if !(1..=8).contains(&q.max_itineraries) {
+        return invalid("max_itineraries must be between 1 and 8");
+    }
+
+    let include = split_modes(q.modes_include.as_deref());
+    let exclude = split_modes(q.modes_exclude.as_deref());
+    let allowed_vec = match resolve_allowed_modes(&include, &exclude) {
+        Ok(v) => v,
+        Err(detail) => return invalid(detail),
+    };
+    let allowed: Option<HashSet<String>> = allowed_vec.map(|v| v.into_iter().collect());
+    let walk_only = allowed
+        .as_ref()
+        .is_some_and(|a| !a.iter().any(|m| m != "walk"));
+
+    let max_itineraries = q.max_itineraries as usize;
+    let itineraries = plan_routes(
+        &RouteRouter::new(graph),
+        &PlanRequest {
+            start,
+            end,
+            allowed_modes: allowed.as_ref(),
+            objective: q.objective.as_str(),
+            max_transfers: q.max_transfers.map(|n| n as usize),
+            max_walk_m: q.max_walk_m,
+            max_itineraries,
+        },
+    );
+
+    let direct_m = haversine_m(start.0, start.1, end.0, end.1);
+    let message = if walk_only && direct_m > MAX_DIRECT_WALK_M {
+        Some(
+            "La marche directe est limitee a 1 km; choisissez un mode de transport pour plus long."
+                .to_string(),
+        )
+    } else if itineraries.is_empty() {
+        Some(no_route_message(&include, &exclude))
+    } else {
+        None
+    };
+
+    let query_echo = json!({
+        "start": { "lat": q.start_lat, "lon": q.start_lon },
+        "end": { "lat": q.end_lat, "lon": q.end_lon },
+        "modes_include": include,
+        "modes_exclude": exclude,
+        "objective": q.objective,
+        "max_transfers": q.max_transfers,
+        "max_walk_m": q.max_walk_m,
+        "max_itineraries": q.max_itineraries,
+    });
+    Json(plan_response(query_echo, &itineraries, message.as_deref())).into_response()
+}
+
+async fn route_transit(
+    State(state): State<AppState>,
+    query: Result<Query<TransitQuery>, axum::extract::rejection::QueryRejection>,
+) -> Response {
+    let Query(q) = match query {
+        Ok(q) => q,
+        Err(_) => return invalid("invalid request"),
+    };
+    let Some(graph) = state.graph.as_ref() else {
+        return unavailable("routing data unavailable");
+    };
+
+    let start = match check_lat(q.start_lat).and_then(|lat| Ok((lat, check_lon(q.start_lon)?))) {
+        Ok(p) => p,
+        Err(detail) => return invalid(detail),
+    };
+    let end = match check_lat(q.end_lat).and_then(|lat| Ok((lat, check_lon(q.end_lon)?))) {
+        Ok(p) => p,
+        Err(detail) => return invalid(detail),
+    };
+
+    // `route/transit` is the default single search: every mode, standard
+    // transfer penalty, default access/egress walk caps.
+    let plan = RouteRouter::new(graph).route(&RouteRequest {
+        start,
+        end,
+        allowed_modes: None,
+        transfer_penalty_s: Some(TRANSFER_PENALTY_SEC),
+        max_walk_m: None,
+    });
+    Json(transit_itinerary(plan.as_ref(), graph)).into_response()
+}
+
+fn catalog_error(error: CatalogError) -> Response {
+    match error {
+        CatalogError::NotFound(detail) => {
+            (StatusCode::NOT_FOUND, Json(json!({ "detail": detail }))).into_response()
+        }
+        CatalogError::InvalidRequest(detail) => invalid(detail),
+        CatalogError::Unavailable(detail) => unavailable(detail),
+    }
+}
+
+/// 503 when the catalog itself could not be loaded at startup.
+fn no_catalog() -> Response {
+    unavailable("catalog data unavailable")
+}
+
+async fn api_stations(State(state): State<AppState>) -> Response {
+    let Some(catalog) = state.catalog.as_ref() else {
+        return no_catalog();
+    };
+    // Python validates this endpoint through `StationsResponse`, which supplies
+    // the GeoJSON `type` fields the catalog itself does not carry.
+    let body = catalog.stations();
+    let features: Vec<Value> = body["features"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or(&[])
+        .iter()
+        .map(|feature| {
+            json!({
+                "type": "Feature",
+                "geometry": feature.get("geometry").cloned().unwrap_or(Value::Null),
+                "properties": feature.get("properties").cloned().unwrap_or(Value::Null),
+            })
+        })
+        .collect();
+    Json(json!({
+        "type": "FeatureCollection",
+        "features": features,
+        "metadata": body.get("metadata").cloned().unwrap_or(Value::Null),
+    }))
+    .into_response()
+}
+
+#[derive(Debug, Deserialize)]
+struct NetworkQuery {
+    #[serde(default)]
+    modes: Option<String>,
+    #[serde(default)]
+    bbox: Option<String>,
+    #[serde(default)]
+    simplify: f64,
+}
+
+async fn api_network(
+    State(state): State<AppState>,
+    query: Result<Query<NetworkQuery>, axum::extract::rejection::QueryRejection>,
+) -> Response {
+    let Query(q) = match query {
+        Ok(q) => q,
+        Err(_) => return invalid("invalid request"),
+    };
+    let Some(catalog) = state.catalog.as_ref() else {
+        return no_catalog();
+    };
+    match catalog.track(q.modes.as_deref(), q.bbox.as_deref(), q.simplify) {
+        Ok(Some(body)) => Json(body).into_response(),
+        Ok(None) => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({
+                "error": "network geometry not built",
+                "detail": "route_geometry.json is missing; run services/transit/tools/build_route_geometry.py",
+                "segments": [],
+            })),
+        )
+            .into_response(),
+        Err(error) => catalog_error(error),
+    }
+}
+
+async fn map_layer_response(state: &AppState, name: &'static str, kind: &'static str) -> Response {
+    let Some(catalog) = state.catalog.as_ref() else {
+        return no_catalog();
+    };
+    match catalog.map_layer(name, kind) {
+        Ok(body) => Json(body).into_response(),
+        Err(error) => catalog_error(error),
+    }
+}
+
+async fn api_map_rail(State(state): State<AppState>) -> Response {
+    map_layer_response(&state, "rail", "rail").await
+}
+
+async fn api_map_roads(State(state): State<AppState>) -> Response {
+    map_layer_response(&state, "roads", "road").await
+}
+
+async fn api_map_overlays(State(state): State<AppState>) -> Response {
+    let Some(catalog) = state.catalog.as_ref() else {
+        return no_catalog();
+    };
+    let mut out = serde_json::Map::new();
+    for (name, kind) in [("rail", "rail"), ("roads", "road")] {
+        let layer = match catalog.map_layer(name, kind) {
+            Ok(body) => body,
+            Err(CatalogError::Unavailable(detail)) => {
+                json!({"features": [], "error": detail})
+            }
+            Err(error) => return catalog_error(error),
+        };
+        out.insert(name.to_string(), layer);
+    }
+    Json(Value::Object(out)).into_response()
+}
+
+async fn api_louage_links(State(state): State<AppState>) -> Response {
+    let Some(catalog) = state.catalog.as_ref() else {
+        return no_catalog();
+    };
+    match catalog.louage_links() {
+        Ok(body) => Json(body).into_response(),
+        Err(error) => catalog_error(error),
+    }
+}
+
+async fn api_cities(State(state): State<AppState>) -> Response {
+    let Some(catalog) = state.catalog.as_ref() else {
+        return no_catalog();
+    };
+    Json(catalog.cities()).into_response()
+}
+
+fn default_near_limit() -> i64 {
+    10
+}
+
+#[derive(Debug, Deserialize)]
+struct NearQuery {
+    lat: f64,
+    lon: f64,
+    #[serde(default = "default_near_limit")]
+    limit: i64,
+}
+
+async fn api_stations_near(
+    State(state): State<AppState>,
+    query: Result<Query<NearQuery>, axum::extract::rejection::QueryRejection>,
+) -> Response {
+    let Query(q) = match query {
+        Ok(q) => q,
+        Err(_) => return invalid("invalid request"),
+    };
+    let Some(catalog) = state.catalog.as_ref() else {
+        return no_catalog();
+    };
+    let mut body = catalog.near(q.lat, q.lon, q.limit);
+    // `NearStation.dist_m` is typed `float` in the Python response model, so an
+    // integral distance is serialised as `165.0`.
+    if let Some(near) = body["near"].as_array_mut() {
+        for item in near {
+            if let Some(dist) = item.get("dist_m").and_then(Value::as_f64) {
+                item["dist_m"] = json!(dist);
+            }
+        }
+    }
+    Json(body).into_response()
+}
+
+async fn api_station_detail(
+    State(state): State<AppState>,
+    axum::extract::Path(station_id): axum::extract::Path<String>,
+) -> Response {
+    let Some(catalog) = state.catalog.as_ref() else {
+        return no_catalog();
+    };
+    match catalog.station_detail(&station_id) {
+        Ok(body) => Json(body).into_response(),
+        Err(error) => catalog_error(error),
+    }
+}
+
+async fn api_lines(State(state): State<AppState>) -> Response {
+    let Some(catalog) = state.catalog.as_ref() else {
+        return no_catalog();
+    };
+    Json(catalog.lines()).into_response()
+}
+
+async fn api_line_detail(
+    State(state): State<AppState>,
+    axum::extract::Path(identifier): axum::extract::Path<String>,
+) -> Response {
+    let Some(catalog) = state.catalog.as_ref() else {
+        return no_catalog();
+    };
+    match catalog.line_detail(&identifier) {
+        Ok(mut body) => {
+            // Python validates `stops` through `StopInfo`, which always emits
+            // all seven fields (nullable/defaulted) in model order.
+            if let Some(stops) = body.get("stops").and_then(Value::as_array).cloned() {
+                let normalized: Vec<Value> = stops
+                    .iter()
+                    .map(|stop| {
+                        let field = |key: &str| stop.get(key).cloned().unwrap_or(Value::Null);
+                        json!({
+                            "stop_id": field("stop_id"),
+                            "name": field("name"),
+                            "lat": field("lat"),
+                            "lon": field("lon"),
+                            "order": field("order"),
+                            "schedule": field("schedule"),
+                            "lines": field("lines"),
+                        })
+                    })
+                    .collect();
+                body["stops"] = Value::Array(normalized);
+            }
+            Json(body).into_response()
+        }
+        Err(error) => catalog_error(error),
+    }
+}
+
+fn default_search_limit() -> i64 {
+    8
+}
+
+#[derive(Debug, Deserialize)]
+struct SearchQuery {
+    q: String,
+    #[serde(default = "default_search_limit")]
+    limit: i64,
+    #[serde(default)]
+    near_lat: Option<f64>,
+    #[serde(default)]
+    near_lon: Option<f64>,
+}
+
+async fn api_search(
+    State(state): State<AppState>,
+    query: Result<Query<SearchQuery>, axum::extract::rejection::QueryRejection>,
+) -> Response {
+    let Query(q) = match query {
+        Ok(q) => q,
+        Err(_) => return invalid("invalid request"),
+    };
+    let Some(catalog) = state.catalog.as_ref() else {
+        return no_catalog();
+    };
+    let near = match (q.near_lat, q.near_lon) {
+        (Some(lat), Some(lon)) => Some((lat, lon)),
+        _ => None,
+    };
+    let limit = q.limit.max(0) as usize;
+    Json(catalog.search(&q.q, limit, near)).into_response()
+}
+
+async fn api_encyclopedia(State(state): State<AppState>) -> Response {
+    let Some(catalog) = state.catalog.as_ref() else {
+        return no_catalog();
+    };
+    Json(catalog.encyclopedia()).into_response()
+}
+
+async fn api_overpass_taxi_louage(State(state): State<AppState>) -> Response {
+    let Some(catalog) = state.catalog.as_ref() else {
+        return no_catalog();
+    };
+    Json(catalog.overpass_taxi_louage()).into_response()
+}
+
+/// Build the router. `concurrency` bounds in-flight requests.
 pub fn router(state: AppState, concurrency: usize) -> Router {
+    router_with_limiter(state, concurrency, rate_limit::RateLimiter::standard())
+}
+
+/// Build the router with an explicit limiter. Tests use a small budget so the
+/// 429 branch is exercised without sending 61 requests.
+pub fn router_with_limiter(
+    state: AppState,
+    concurrency: usize,
+    limiter: rate_limit::RateLimiter,
+) -> Router {
     Router::new()
         .route("/health", get(health))
         .route("/ready", get(ready))
+        .route("/api/v1/health", get(api_health))
+        .route("/api/v1/", get(api_root))
+        .route("/api/v1/route/plan", get(route_plan))
+        .route("/api/v1/route/transit", get(route_transit))
+        .route("/api/v1/stations", get(api_stations))
+        .route("/api/v1/stations/near", get(api_stations_near))
+        .route(
+            "/api/v1/stations/overpass-taxi-louage",
+            get(api_overpass_taxi_louage),
+        )
+        .route("/api/v1/stations/:station_id", get(api_station_detail))
+        .route("/api/v1/network", get(api_network))
+        .route("/api/v1/map/rail", get(api_map_rail))
+        .route("/api/v1/map/roads", get(api_map_roads))
+        .route("/api/v1/map/overlays", get(api_map_overlays))
+        .route("/api/v1/louage/links", get(api_louage_links))
+        .route("/api/v1/cities", get(api_cities))
+        .route("/api/v1/lines", get(api_lines))
+        .route("/api/v1/lines/:line_identifier", get(api_line_detail))
+        .route("/api/v1/search", get(api_search))
+        .route("/api/v1/encyclopedia", get(api_encyclopedia))
         .layer(TimeoutLayer::new(Duration::from_secs(30)))
         .layer(tower::limit::ConcurrencyLimitLayer::new(concurrency))
         .layer(RequestBodyLimitLayer::new(MAX_BODY_BYTES))
@@ -90,6 +691,11 @@ pub fn router(state: AppState, concurrency: usize) -> Router {
                 res
             },
         ))
+        // Per-IP backstop; the gateway is the first line of defence.
+        .layer(axum::middleware::from_fn_with_state(
+            limiter,
+            rate_limit::middleware,
+        ))
         // Shared CORS rules: no wildcard, local origins only by default.
         .layer(bledi_common::cors::layer(
             bledi_common::cors::parse_allowed_origins(
@@ -103,15 +709,45 @@ pub fn router(state: AppState, concurrency: usize) -> Router {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::body::Body;
+    use axum::body::{to_bytes, Body};
     use axum::http::Request;
+    use serde_json::Value;
+    use std::path::PathBuf;
     use tower::ServiceExt;
 
+    fn data_dir() -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../data")
+    }
+
     fn state() -> AppState {
+        let graph = bledi_transit_graph::load_legacy(&data_dir())
+            .ok()
+            .map(Arc::new);
+        let catalog = bledi_transit_graph::catalog_data::CatalogData::load(&data_dir())
+            .ok()
+            .map(|data| Arc::new(Catalog::new(data)));
+        let rail_graph_file = data_dir().join("rail_graph.npz").is_file();
+        let foot_overlay_file = data_dir().join("map_roads.geojson").is_file();
         AppState {
             info: bledi_transit_application::service_info("legacy"),
             ready: true,
+            graph,
+            catalog,
+            seed_file: "seed_all_tunisia_routes.tagged.json".into(),
+            rail_graph_file,
+            foot_overlay_file,
         }
+    }
+
+    async fn get(app: Router, uri: &str) -> (StatusCode, Value) {
+        let res = app
+            .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        let status = res.status();
+        let bytes = to_bytes(res.into_body(), usize::MAX).await.unwrap();
+        let body = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+        (status, body)
     }
 
     #[tokio::test]
@@ -125,5 +761,333 @@ mod tests {
                 .unwrap();
             assert_eq!(res.status(), StatusCode::OK);
         }
+    }
+
+    #[tokio::test]
+    async fn api_health_and_root_match_python_shape() {
+        let app = router(state(), 8);
+        let (status, body) = get(app.clone(), "/api/v1/health").await;
+        assert_eq!(status, StatusCode::OK);
+        for key in [
+            "status",
+            "version",
+            "service",
+            "seed_file",
+            "stations_count",
+            "lines_count",
+            "road_graph",
+            "rail_graph",
+            "geometry_mode",
+            "foot_overlay",
+        ] {
+            assert!(body.get(key).is_some(), "health missing {key}");
+        }
+        let (status, body) = get(app, "/api/v1/").await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["service"], "bledi.tn");
+        assert_eq!(body["version"], "0.2.0");
+        assert!(body["endpoints"]["stations"].is_string());
+    }
+
+    #[tokio::test]
+    async fn route_plan_matches_planner_fixture() {
+        let app = router(state(), 8);
+        // G01 from tests/golden_routes.json.
+        let (status, body) = get(
+            app,
+            "/api/v1/route/plan?start_lat=36.8002&start_lon=10.19283&end_lat=36.883042&end_lon=10.333452&objective=fastest",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        for key in ["query", "itineraries", "available_modes", "message"] {
+            assert!(body.get(key).is_some(), "plan missing {key}");
+        }
+        let its = body["itineraries"].as_array().unwrap();
+        assert!(!its.is_empty(), "expected at least one itinerary");
+        let it = &its[0];
+        for key in [
+            "id",
+            "label",
+            "rank_reason",
+            "duration_min",
+            "duration_s",
+            "transfers",
+            "fare_estimate_dinars",
+            "estimated",
+            "modes_used",
+            "legs",
+            "geometry_complete",
+            "gaps",
+            "searched_for",
+        ] {
+            assert!(it.get(key).is_some(), "itinerary missing {key}");
+        }
+        // The walk candidate hardcodes an incomplete report with no gaps; every
+        // searched itinerary derives the flag from its gap list.
+        if it["searched_for"] != "walk" {
+            assert_eq!(
+                it["geometry_complete"].as_bool().unwrap(),
+                it["gaps"].as_array().unwrap().is_empty()
+            );
+        }
+
+        // The planner fixture is the authoritative Python output for G01.
+        let fixture_path =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../fixtures/planner/plan_fastest.json");
+        let fixture: Value =
+            serde_json::from_str(&std::fs::read_to_string(fixture_path).unwrap()).unwrap();
+        let case = fixture["cases"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["id"] == "G01")
+            .expect("G01 in the planner fixture");
+        let expected = &case["itineraries"][0];
+        for key in [
+            "mode",
+            "duration_min",
+            "duration_s",
+            "transfers",
+            "searched_for",
+            "modes_used",
+        ] {
+            assert_eq!(it[key], expected[key], "itinerary {key} differs");
+        }
+        assert_eq!(it["fare_estimate_dinars"], expected["fare_dinars"]);
+    }
+
+    #[tokio::test]
+    async fn route_plan_rejects_bad_latitude() {
+        let app = router(state(), 8);
+        let (status, body) = get(
+            app,
+            "/api/v1/route/plan?start_lat=95&start_lon=10.1&end_lat=36.8&end_lon=10.3",
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert!(body["detail"]
+            .as_str()
+            .unwrap()
+            .starts_with("latitude out of range:"));
+    }
+
+    #[tokio::test]
+    async fn route_transit_returns_the_client_envelope() {
+        let app = router(state(), 8);
+        let (status, body) = get(
+            app,
+            "/api/v1/route/transit?start_lat=36.8065&start_lon=10.1815&end_lat=36.8404&end_lon=10.3242",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["source"], "local-router");
+        assert!(body.get("best_fastest").is_some() || body.get("error").is_some());
+        if let Some(opt) = body.get("best_fastest") {
+            for key in [
+                "duration",
+                "duration_min",
+                "transfers",
+                "has_walk_transfer",
+                "steps",
+            ] {
+                assert!(opt.get(key).is_some(), "option missing {key}");
+            }
+            assert!(body["legs"].is_array());
+        }
+    }
+
+    fn catalog_fixture(name: &str) -> Value {
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../fixtures/catalog")
+            .join(format!("{name}.json"));
+        let raw = std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
+        serde_json::from_str(&raw).unwrap_or_else(|e| panic!("parse {}: {e}", path.display()))
+    }
+
+    /// The catalog fixtures record Python `Catalog` objects; FastAPI then
+    /// validates them through the response models in `adapters/http/schemas.py`.
+    /// This applies the same defaults/coercions to the expected body.
+    fn http_fixture(name: &str) -> Value {
+        let mut body = catalog_fixture(name)["body"].clone();
+        match name {
+            "stations" => {
+                let features: Vec<Value> = body["features"]
+                    .as_array()
+                    .map(Vec::as_slice)
+                    .unwrap_or(&[])
+                    .iter()
+                    .map(|f| {
+                        json!({
+                            "type": "Feature",
+                            "geometry": f["geometry"].clone(),
+                            "properties": f["properties"].clone(),
+                        })
+                    })
+                    .collect();
+                body = json!({
+                    "type": "FeatureCollection",
+                    "features": features,
+                    "metadata": body["metadata"].clone(),
+                });
+            }
+            "stations_near" => {
+                for item in body["near"].as_array_mut().unwrap() {
+                    let dist = item["dist_m"].as_f64().unwrap();
+                    item["dist_m"] = json!(dist);
+                }
+            }
+            "line_detail" => {
+                for stop in body["stops"].as_array_mut().unwrap() {
+                    let field = |key: &str| stop.get(key).cloned().unwrap_or(Value::Null);
+                    *stop = json!({
+                        "stop_id": field("stop_id"),
+                        "name": field("name"),
+                        "lat": field("lat"),
+                        "lon": field("lon"),
+                        "order": field("order"),
+                        "schedule": field("schedule"),
+                        "lines": field("lines"),
+                    });
+                }
+            }
+            _ => {}
+        }
+        body
+    }
+
+    #[tokio::test]
+    async fn catalog_endpoints_match_python_bodies() {
+        let app = router(state(), 8);
+        let cases = [
+            ("/api/v1/stations", "stations"),
+            ("/api/v1/lines", "lines"),
+            ("/api/v1/lines/train_1_sncft", "line_detail"),
+            (
+                "/api/v1/stations/terminus_tunis_marine_bus",
+                "station_detail",
+            ),
+            (
+                "/api/v1/stations/near?lat=36.8003&lon=10.18&limit=10",
+                "stations_near",
+            ),
+            ("/api/v1/search?q=Tunis&limit=8", "search"),
+            ("/api/v1/cities", "cities"),
+            ("/api/v1/louage/links", "louage_links"),
+            (
+                "/api/v1/stations/overpass-taxi-louage",
+                "stations_overpass_taxi_louage",
+            ),
+            ("/api/v1/encyclopedia", "encyclopedia"),
+            ("/api/v1/network", "network"),
+            ("/api/v1/map/rail", "map_rail"),
+        ];
+        for (uri, fixture) in cases {
+            let (status, body) = get(app.clone(), uri).await;
+            assert_eq!(status, StatusCode::OK, "{uri}");
+            assert_eq!(
+                body,
+                http_fixture(fixture),
+                "{uri} differs from {fixture}.json"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn catalog_not_found_errors_match_python_envelope() {
+        let app = router(state(), 8);
+        let (status, body) = get(app.clone(), "/api/v1/stations/no-such-stop").await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(body["detail"], "Station 'no-such-stop' not found");
+        let (status, body) = get(app, "/api/v1/lines/no-such-line").await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(body["detail"], "Line 'no-such-line' not found");
+    }
+
+    #[tokio::test]
+    async fn network_bbox_errors_and_mode_filter() {
+        let app = router(state(), 8);
+        let (status, body) = get(app.clone(), "/api/v1/network?bbox=1,2,3").await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(
+            body["detail"],
+            "bbox must be min_lon,min_lat,max_lon,max_lat"
+        );
+
+        let (status, body) = get(app.clone(), "/api/v1/network?bbox=a,b,c,d").await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body["detail"], "bbox values must be numbers");
+
+        let (status, body) = get(app, "/api/v1/network?modes=train").await;
+        assert_eq!(status, StatusCode::OK);
+        let segments = body["segments"].as_array().expect("segments array");
+        assert!(!segments.is_empty());
+        assert!(segments.iter().all(|s| s["mode"] == "train"));
+        assert!(body["metadata"]["available_modes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|m| m == "train"));
+    }
+
+    #[tokio::test]
+    async fn map_overlays_carries_both_layers() {
+        let app = router(state(), 8);
+        let (status, body) = get(app, "/api/v1/map/overlays").await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            body["rail"]["metadata"]["returned"],
+            catalog_fixture("map_rail")["body"]["metadata"]["returned"]
+        );
+        assert_eq!(
+            body["roads"]["metadata"]["returned"],
+            catalog_fixture("map_roads")["sample"]["count"]
+        );
+    }
+
+    #[tokio::test]
+    async fn catalog_503_when_unavailable() {
+        let mut st = state();
+        st.catalog = None;
+        let app = router(st, 8);
+        let (status, body) = get(app.clone(), "/api/v1/network").await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(body["detail"], "catalog data unavailable");
+
+        let (status, body) = get(app, "/api/v1/louage/links").await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(body["detail"], "catalog data unavailable");
+    }
+
+    #[tokio::test]
+    async fn rate_limit_returns_python_429_and_exempts_health() {
+        // Two requests per window; health probes do not consume the budget.
+        let limiter = rate_limit::RateLimiter::new(2, Duration::from_secs(60));
+        let app = router_with_limiter(state(), 8, limiter);
+
+        for path in ["/health", "/api/v1/health", "/health", "/api/v1/health"] {
+            let (status, _) = get(app.clone(), path).await;
+            assert_eq!(status, StatusCode::OK, "{path} should be exempt");
+        }
+
+        let (status, _) = get(app.clone(), "/api/v1/").await;
+        assert_eq!(status, StatusCode::OK);
+        let (status, _) = get(app.clone(), "/api/v1/lines").await;
+        assert_eq!(status, StatusCode::OK);
+
+        let res = app
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/cities")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(res.headers()[header::RETRY_AFTER], "60");
+        let bytes = to_bytes(res.into_body(), usize::MAX).await.unwrap();
+        let body: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(body, json!({ "error": "rate limit exceeded" }));
     }
 }
