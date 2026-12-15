@@ -228,9 +228,10 @@ surface with `axum`:
 | `/api/v1/louage/links`, `/api/v1/encyclopedia` | pass-through of the resolved data files. |
 | `/health`, `/ready` | scaffold liveness/readiness, unchanged. |
 
-`/api/v1/geocode` is **not** ported. It is a Nominatim client with a 1 req/s
-throttle, TTL/LRU cache, 503-on-outage and a local fallback; the Rust service has
-no HTTP-client dependency yet. This is an open gap, not an accepted deviation.
+`/api/v1/geocode` is ported in Rust (`reqwest`, `NOMINATIM_CONTACT`, 1 req/s
+throttle, TTL + short negative-cache, bounded LRU, 503 on upstream outage,
+local catalog fallback when upstream returns no match). Validation shape still
+uses Rust 400 `{"detail":"invalid request"}` (not FastAPI 422 list-detail).
 
 Every other catalog path is byte-for-byte identical to a live Python instance
 built in the degraded (no road graph) profile, compared on 2026-12-14 over the
