@@ -230,8 +230,8 @@ surface with `axum`:
 
 `/api/v1/geocode` is ported in Rust (`reqwest`, `NOMINATIM_CONTACT`, 1 req/s
 throttle, TTL + short negative-cache, bounded LRU, 503 on upstream outage,
-local catalog fallback when upstream returns no match). Validation shape still
-uses Rust 400 `{"detail":"invalid request"}` (not FastAPI 422 list-detail).
+local catalog fallback when upstream returns no match). Its declared query
+constraints now share the FastAPI 422 validation path described below.
 
 Every other catalog path is byte-for-byte identical to a live Python instance
 built in the degraded (no road graph) profile, compared on 2026-12-14 over the
@@ -261,11 +261,30 @@ metro), B01 (Médenine → Djerba, taxi) and one mixed short case: both
 label mismatch was the `48.5 → 48` rounding tie, fixed below.
 
 Error envelopes follow the Python `AppError` mapping: 400 `{"detail": ...}`,
-503 `{"detail": ...}`, 500 `{"error": "internal"}`. Residual gap: FastAPI's own
-request-validation errors (missing or non-numeric query parameter) are a 422
-with a list `detail` in Python; the Rust extractor answers 400
-`{"detail": "invalid request"}`. That case is not in the recorded corpus and is
-recorded here as an open diff, not an accepted deviation.
+503 `{"detail": ...}`, 500 `{"error": "internal"}`.
+
+### FastAPI request-validation parity
+
+Declared `Query` validation now runs before the Rust handler and mirrors
+FastAPI/Pydantic: 422 `{"detail":[...]}` with `type`, `loc`, `msg`, `input` and
+`ctx` (for example `{"le":0.01}`), in declaration order. Missing required
+parameters emit `missing`; non-numeric query strings emit `float_parsing` or
+`int_parsing`; out-of-range values emit `less_than_equal`,
+`greater_than_equal`, `greater_than`, `string_too_short` or `string_too_long`.
+`input` stays the raw query string, as Pydantic reports it. Python's permissive
+integer parsing is also matched (`1.0`, `+2`, ` 2 ` and `1_0` are accepted;
+`1.5` and `1e0` are not).
+
+This covers `simplify` on `/network`, `lat`/`lon`/`limit` on `/stations/near`,
+`q`/`limit`/`near_lat`/`near_lon` on `/search`, `q`/`limit` on `/geocode`, the
+four coordinates plus `max_transfers`, `max_walk_m` and `max_itineraries` on
+`/route/plan`, and the four coordinates on `/route/transit`. The previous
+Rust-only `stations/near limit < 1` rejection was removed: Python has no such
+constraint, and `limit=0`/negative values keep its slice semantics. Runtime
+`ValueError`/`AppError` checks still return 400 with the Python detail string
+(out-of-range coordinates and unknown objective). OpenAPI/contract diffing is
+still a separate cutover gate; this change resolves only the response-body
+validation diff.
 
 ### Graph sanitation and regenerated fixtures
 
