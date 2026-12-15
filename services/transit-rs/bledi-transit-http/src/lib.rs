@@ -4,15 +4,17 @@
 //! Routing endpoints (`/api/v1/route/plan`, `/api/v1/route/transit`) mirror the
 //! Python FastAPI surface; `/health` and `/ready` stay as liveness probes.
 
-use std::collections::HashSet;
+use std::cmp::Ordering;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
-use axum::extract::{Query, Request, State};
+use axum::extract::{RawQuery, Request, State};
 use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
+use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tower_http::limit::RequestBodyLimitLayer;
@@ -153,6 +155,339 @@ fn invalid(detail: impl Into<String>) -> Response {
         .into_response()
 }
 
+fn validation_error(details: Vec<Value>) -> Response {
+    (
+        StatusCode::UNPROCESSABLE_ENTITY,
+        Json(json!({ "detail": details })),
+    )
+        .into_response()
+}
+
+fn validation_issue(
+    kind: &str,
+    field: &str,
+    msg: String,
+    input: Value,
+    ctx: Option<Value>,
+) -> Value {
+    let mut issue = json!({
+        "type": kind,
+        "loc": ["query", field],
+        "msg": msg,
+        "input": input,
+    });
+    if let Some(ctx) = ctx {
+        issue["ctx"] = ctx;
+    }
+    issue
+}
+
+fn query_parse_error() -> Response {
+    validation_error(vec![json!({
+        "type": "value_error",
+        "loc": ["query"],
+        "msg": "Invalid query parameters",
+        "input": null,
+    })])
+}
+
+/// Pydantic-style query validation. FastAPI validates declared `Query`
+/// constraints before the handler runs and returns a 422 `detail` list; the
+/// Rust handlers apply the same schema here so the error body preserves the
+/// raw query string (Pydantic reports `"input": "0"`, not the parsed `0`).
+#[derive(Clone, Copy)]
+enum FieldKind {
+    Str,
+    Float,
+    Int,
+}
+
+struct Bound {
+    value: f64,
+    json: Value,
+    display: &'static str,
+}
+
+impl Bound {
+    fn int(value: i64, display: &'static str) -> Self {
+        Self {
+            value: value as f64,
+            json: json!(value),
+            display,
+        }
+    }
+
+    fn float(value: f64, display: &'static str) -> Self {
+        Self {
+            value,
+            json: json!(value),
+            display,
+        }
+    }
+}
+
+struct FieldSpec {
+    name: &'static str,
+    kind: FieldKind,
+    required: bool,
+    min_len: Option<usize>,
+    max_len: Option<usize>,
+    le: Option<Bound>,
+    ge: Option<Bound>,
+    gt: Option<Bound>,
+}
+
+impl FieldSpec {
+    fn required(name: &'static str, kind: FieldKind) -> Self {
+        Self {
+            name,
+            kind,
+            required: true,
+            min_len: None,
+            max_len: None,
+            le: None,
+            ge: None,
+            gt: None,
+        }
+    }
+
+    fn optional(name: &'static str, kind: FieldKind) -> Self {
+        Self {
+            name,
+            kind,
+            required: false,
+            min_len: None,
+            max_len: None,
+            le: None,
+            ge: None,
+            gt: None,
+        }
+    }
+
+    fn min_len(mut self, value: usize) -> Self {
+        self.min_len = Some(value);
+        self
+    }
+
+    fn max_len(mut self, value: usize) -> Self {
+        self.max_len = Some(value);
+        self
+    }
+
+    fn le(mut self, value: Bound) -> Self {
+        self.le = Some(value);
+        self
+    }
+
+    fn ge(mut self, value: Bound) -> Self {
+        self.ge = Some(value);
+        self
+    }
+
+    fn gt(mut self, value: Bound) -> Self {
+        self.gt = Some(value);
+        self
+    }
+}
+
+/// Python integers allow underscores only between digits. Keep that rule so
+/// malformed spellings such as `_1` or `1__0` still fail validation.
+fn valid_int_digits(part: &str) -> bool {
+    let mut previous_was_digit = false;
+    for ch in part.chars() {
+        if ch.is_ascii_digit() {
+            previous_was_digit = true;
+        } else if ch == '_' {
+            if !previous_was_digit {
+                return false;
+            }
+            previous_was_digit = false;
+        } else {
+            return false;
+        }
+    }
+    previous_was_digit
+}
+
+/// Pydantic accepts integer query strings with surrounding whitespace,
+/// underscores and a trailing `.0` (for example ` 1_0 ` and `2.0`), but not
+/// fractions or exponent notation.
+fn parse_query_int(raw: &str) -> Option<i64> {
+    let trimmed = raw.trim();
+    let (sign, rest) = if let Some(rest) = trimmed.strip_prefix('-') {
+        (-1i128, rest)
+    } else if let Some(rest) = trimmed.strip_prefix('+') {
+        (1i128, rest)
+    } else {
+        (1i128, trimmed)
+    };
+    let (digits, fraction) = match rest.split_once('.') {
+        Some((digits, fraction)) => (digits, Some(fraction)),
+        None => (rest, None),
+    };
+    if !valid_int_digits(digits) {
+        return None;
+    }
+    if fraction.is_some_and(|f| f.is_empty() || !f.bytes().all(|b| b == b'0')) {
+        return None;
+    }
+    let value: i128 = digits.replace('_', "").parse().ok()?;
+    i64::try_from(sign * value).ok()
+}
+
+fn check_bounds(spec: &FieldSpec, value: f64, input: &Value, errors: &mut Vec<Value>) {
+    if let Some(bound) = &spec.le {
+        if !matches!(
+            value.partial_cmp(&bound.value),
+            Some(Ordering::Less | Ordering::Equal)
+        ) {
+            errors.push(validation_issue(
+                "less_than_equal",
+                spec.name,
+                format!("Input should be less than or equal to {}", bound.display),
+                input.clone(),
+                Some(json!({ "le": bound.json })),
+            ));
+        }
+    }
+    if let Some(bound) = &spec.ge {
+        if !matches!(
+            value.partial_cmp(&bound.value),
+            Some(Ordering::Greater | Ordering::Equal)
+        ) {
+            errors.push(validation_issue(
+                "greater_than_equal",
+                spec.name,
+                format!("Input should be greater than or equal to {}", bound.display),
+                input.clone(),
+                Some(json!({ "ge": bound.json })),
+            ));
+        }
+    }
+    if let Some(bound) = &spec.gt {
+        if !matches!(value.partial_cmp(&bound.value), Some(Ordering::Greater)) {
+            errors.push(validation_issue(
+                "greater_than",
+                spec.name,
+                format!("Input should be greater than {}", bound.display),
+                input.clone(),
+                Some(json!({ "gt": bound.json })),
+            ));
+        }
+    }
+}
+
+/// Validate one field and return a canonical string for deserialisation.
+/// Pydantic accepts more query-number spellings than `serde_urlencoded`, so the
+/// canonical value is what the typed Rust struct sees.
+fn collect_field_error(
+    spec: &FieldSpec,
+    raw: Option<&String>,
+    errors: &mut Vec<Value>,
+) -> Option<String> {
+    let Some(raw) = raw else {
+        if spec.required {
+            errors.push(validation_issue(
+                "missing",
+                spec.name,
+                "Field required".to_owned(),
+                Value::Null,
+                None,
+            ));
+        }
+        return None;
+    };
+    let input = json!(raw.as_str());
+    match spec.kind {
+        FieldKind::Str => {
+            let len = raw.chars().count();
+            if let Some(min) = spec.min_len {
+                if len < min {
+                    errors.push(validation_issue(
+                        "string_too_short",
+                        spec.name,
+                        format!("String should have at least {min} characters"),
+                        input,
+                        Some(json!({ "min_length": min })),
+                    ));
+                    return None;
+                }
+            }
+            if let Some(max) = spec.max_len {
+                if len > max {
+                    errors.push(validation_issue(
+                        "string_too_long",
+                        spec.name,
+                        format!("String should have at most {max} characters"),
+                        input,
+                        Some(json!({ "max_length": max })),
+                    ));
+                    return None;
+                }
+            }
+            Some(raw.clone())
+        }
+        FieldKind::Float => match raw.trim().parse::<f64>() {
+            Ok(value) => {
+                check_bounds(spec, value, &input, errors);
+                Some(value.to_string())
+            }
+            Err(_) => {
+                errors.push(validation_issue(
+                    "float_parsing",
+                    spec.name,
+                    "Input should be a valid number, unable to parse string as a number".to_owned(),
+                    input,
+                    None,
+                ));
+                None
+            }
+        },
+        FieldKind::Int => match parse_query_int(raw) {
+            Some(value) => {
+                check_bounds(spec, value as f64, &input, errors);
+                Some(value.to_string())
+            }
+            None => {
+                errors.push(validation_issue(
+                    "int_parsing",
+                    spec.name,
+                    "Input should be a valid integer, unable to parse string as an integer"
+                        .to_owned(),
+                    input,
+                    None,
+                ));
+                None
+            }
+        },
+    }
+}
+
+/// Parse a query with the same field order and constraints as the FastAPI
+/// handler. Deserialisation happens only after validation so the typed structs
+/// stay simple and the error bodies retain Pydantic's raw `input` values.
+fn parse_validated_query<T: DeserializeOwned>(
+    raw: Option<&str>,
+    spec: &[FieldSpec],
+) -> Result<T, Box<Response>> {
+    let mut params: BTreeMap<String, String> = match serde_urlencoded::from_str(raw.unwrap_or("")) {
+        Ok(params) => params,
+        Err(_) => return Err(Box::new(query_parse_error())),
+    };
+    let mut errors = Vec::new();
+    for field in spec {
+        if let Some(canonical) = collect_field_error(field, params.get(field.name), &mut errors) {
+            params.insert(field.name.to_owned(), canonical);
+        }
+    }
+    if !errors.is_empty() {
+        return Err(Box::new(validation_error(errors)));
+    }
+    let normalized =
+        serde_urlencoded::to_string(&params).map_err(|_| Box::new(query_parse_error()))?;
+    serde_urlencoded::from_str(&normalized).map_err(|_| Box::new(query_parse_error()))
+}
+
 fn unavailable(detail: impl Into<String>) -> Response {
     (
         StatusCode::SERVICE_UNAVAILABLE,
@@ -247,7 +582,10 @@ fn no_route_message(include: &[String], exclude: &[String]) -> String {
     "Aucun itineraire trouve entre ces deux points.".to_string()
 }
 
-fn validate_plan_bounds(q: &PlanQuery) -> Result<(), String> {
+/// Runtime checks that Python performs inside the handler after FastAPI query
+/// validation. Declared bounds (`max_transfers`, `max_walk_m`,
+/// `max_itineraries`) are handled by `parse_validated_query` as 422s.
+fn validate_plan_runtime(q: &PlanQuery) -> Result<(), String> {
     check_lat(q.start_lat)?;
     check_lon(q.start_lon)?;
     check_lat(q.end_lat)?;
@@ -258,30 +596,34 @@ fn validate_plan_bounds(q: &PlanQuery) -> Result<(), String> {
             q.objective
         ));
     }
-    if q.max_transfers.is_some_and(|n| n < 0) {
-        return Err("max_transfers must be >= 0".to_owned());
-    }
-    if q.max_walk_m.is_some_and(|m| m <= 0.0) {
-        return Err("max_walk_m must be > 0".to_owned());
-    }
-    if !(1..=8).contains(&q.max_itineraries) {
-        return Err("max_itineraries must be between 1 and 8".to_owned());
-    }
     Ok(())
 }
 
-async fn route_plan(
-    State(state): State<AppState>,
-    query: Result<Query<PlanQuery>, axum::extract::rejection::QueryRejection>,
-) -> Response {
-    let Query(q) = match query {
+async fn route_plan(State(state): State<AppState>, RawQuery(raw): RawQuery) -> Response {
+    let q: PlanQuery = match parse_validated_query(
+        raw.as_deref(),
+        &[
+            FieldSpec::required("start_lat", FieldKind::Float),
+            FieldSpec::required("start_lon", FieldKind::Float),
+            FieldSpec::required("end_lat", FieldKind::Float),
+            FieldSpec::required("end_lon", FieldKind::Float),
+            FieldSpec::optional("modes_include", FieldKind::Str),
+            FieldSpec::optional("modes_exclude", FieldKind::Str),
+            FieldSpec::optional("objective", FieldKind::Str),
+            FieldSpec::optional("max_transfers", FieldKind::Int).ge(Bound::int(0, "0")),
+            FieldSpec::optional("max_walk_m", FieldKind::Float).gt(Bound::float(0.0, "0")),
+            FieldSpec::optional("max_itineraries", FieldKind::Int)
+                .ge(Bound::int(1, "1"))
+                .le(Bound::int(8, "8")),
+        ],
+    ) {
         Ok(q) => q,
-        Err(_) => return invalid("invalid request"),
+        Err(response) => return *response,
     };
     let Some(graph) = state.graph.as_ref() else {
         return unavailable("routing data unavailable");
     };
-    if let Err(detail) = validate_plan_bounds(&q) {
+    if let Err(detail) = validate_plan_runtime(&q) {
         return invalid(detail);
     }
     let start = (q.start_lat, q.start_lon);
@@ -337,13 +679,18 @@ async fn route_plan(
     Json(plan_response(query_echo, &itineraries, message.as_deref())).into_response()
 }
 
-async fn route_transit(
-    State(state): State<AppState>,
-    query: Result<Query<TransitQuery>, axum::extract::rejection::QueryRejection>,
-) -> Response {
-    let Query(q) = match query {
+async fn route_transit(State(state): State<AppState>, RawQuery(raw): RawQuery) -> Response {
+    let q: TransitQuery = match parse_validated_query(
+        raw.as_deref(),
+        &[
+            FieldSpec::required("start_lat", FieldKind::Float),
+            FieldSpec::required("start_lon", FieldKind::Float),
+            FieldSpec::required("end_lat", FieldKind::Float),
+            FieldSpec::required("end_lon", FieldKind::Float),
+        ],
+    ) {
         Ok(q) => q,
-        Err(_) => return invalid("invalid request"),
+        Err(response) => return *response,
     };
     let Some(graph) = state.graph.as_ref() else {
         return unavailable("routing data unavailable");
@@ -423,17 +770,20 @@ struct NetworkQuery {
     simplify: f64,
 }
 
-async fn api_network(
-    State(state): State<AppState>,
-    query: Result<Query<NetworkQuery>, axum::extract::rejection::QueryRejection>,
-) -> Response {
-    let Query(q) = match query {
+async fn api_network(State(state): State<AppState>, RawQuery(raw): RawQuery) -> Response {
+    let q: NetworkQuery = match parse_validated_query(
+        raw.as_deref(),
+        &[
+            FieldSpec::optional("modes", FieldKind::Str),
+            FieldSpec::optional("bbox", FieldKind::Str),
+            FieldSpec::optional("simplify", FieldKind::Float)
+                .le(Bound::float(0.01, "0.01"))
+                .ge(Bound::float(0.0, "0")),
+        ],
+    ) {
         Ok(q) => q,
-        Err(_) => return invalid("invalid request"),
+        Err(response) => return *response,
     };
-    if !(0.0..=0.01).contains(&q.simplify) {
-        return invalid("invalid request");
-    }
     let Some(catalog) = state.catalog.as_ref() else {
         return no_catalog();
     };
@@ -517,17 +867,18 @@ struct NearQuery {
     limit: i64,
 }
 
-async fn api_stations_near(
-    State(state): State<AppState>,
-    query: Result<Query<NearQuery>, axum::extract::rejection::QueryRejection>,
-) -> Response {
-    let Query(q) = match query {
+async fn api_stations_near(State(state): State<AppState>, RawQuery(raw): RawQuery) -> Response {
+    let q: NearQuery = match parse_validated_query(
+        raw.as_deref(),
+        &[
+            FieldSpec::required("lat", FieldKind::Float),
+            FieldSpec::required("lon", FieldKind::Float),
+            FieldSpec::optional("limit", FieldKind::Int),
+        ],
+    ) {
         Ok(q) => q,
-        Err(_) => return invalid("invalid request"),
+        Err(response) => return *response,
     };
-    if q.limit < 1 {
-        return invalid("invalid request");
-    }
     let Some(catalog) = state.catalog.as_ref() else {
         return no_catalog();
     };
@@ -625,18 +976,21 @@ fn default_geocode_limit() -> i64 {
     3
 }
 
-async fn api_search(
-    State(state): State<AppState>,
-    query: Result<Query<SearchQuery>, axum::extract::rejection::QueryRejection>,
-) -> Response {
-    let Query(q) = match query {
+async fn api_search(State(state): State<AppState>, RawQuery(raw): RawQuery) -> Response {
+    let q: SearchQuery = match parse_validated_query(
+        raw.as_deref(),
+        &[
+            FieldSpec::required("q", FieldKind::Str).min_len(2),
+            FieldSpec::optional("limit", FieldKind::Int)
+                .ge(Bound::int(1, "1"))
+                .le(Bound::int(25, "25")),
+            FieldSpec::optional("near_lat", FieldKind::Float),
+            FieldSpec::optional("near_lon", FieldKind::Float),
+        ],
+    ) {
         Ok(q) => q,
-        Err(_) => return invalid("invalid request"),
+        Err(response) => return *response,
     };
-    let needle = q.q.trim();
-    if needle.chars().count() < 2 || !(1..=25).contains(&q.limit) {
-        return invalid("invalid request");
-    }
     let Some(catalog) = state.catalog.as_ref() else {
         return no_catalog();
     };
@@ -644,24 +998,25 @@ async fn api_search(
         (Some(lat), Some(lon)) => Some((lat, lon)),
         _ => None,
     };
-    Json(catalog.search(needle, q.limit as usize, near)).into_response()
+    Json(catalog.search(&q.q, q.limit as usize, near)).into_response()
 }
 
-async fn api_geocode(
-    State(state): State<AppState>,
-    query: Result<Query<GeocodeQuery>, axum::extract::rejection::QueryRejection>,
-) -> Response {
-    let Query(q) = match query {
+async fn api_geocode(State(state): State<AppState>, RawQuery(raw): RawQuery) -> Response {
+    let q: GeocodeQuery = match parse_validated_query(
+        raw.as_deref(),
+        &[
+            FieldSpec::required("q", FieldKind::Str)
+                .min_len(2)
+                .max_len(200),
+            FieldSpec::optional("limit", FieldKind::Int)
+                .ge(Bound::int(1, "1"))
+                .le(Bound::int(10, "10")),
+        ],
+    ) {
         Ok(q) => q,
-        Err(_) => return invalid("invalid request"),
+        Err(response) => return *response,
     };
-    let needle = q.q.trim();
-    if needle.chars().count() < 2 || needle.chars().count() > 200 {
-        return invalid("invalid request");
-    }
-    if !(1..=10).contains(&q.limit) {
-        return invalid("invalid request");
-    }
+    let needle = q.q.as_str();
     let limit = q.limit as usize;
     let Some(geocoder) = state.geocoder.as_ref() else {
         return unavailable("geocoder unavailable");
@@ -862,6 +1217,10 @@ mod tests {
         (status, body)
     }
 
+    fn assert_validation(body: &Value, details: Value) {
+        assert_eq!(body, &json!({ "detail": details }));
+    }
+
     #[tokio::test]
     async fn health_and_ready_respond() {
         let app = router(state(), 8);
@@ -991,35 +1350,231 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn search_rejects_short_query() {
-        let app = router(state(), 8);
-        let (status, body) = get(app, "/api/v1/search?q=t&limit=8").await;
-        assert_eq!(status, StatusCode::BAD_REQUEST);
-        assert_eq!(body["detail"], "invalid request");
+    async fn search_rejects_short_query_with_python_422_body() {
+        let (status, body) = get(router(state(), 8), "/api/v1/search?q=t&limit=8").await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_validation(
+            &body,
+            json!([{
+                "type": "string_too_short",
+                "loc": ["query", "q"],
+                "msg": "String should have at least 2 characters",
+                "input": "t",
+                "ctx": {"min_length": 2},
+            }]),
+        );
     }
 
     #[tokio::test]
-    async fn search_rejects_out_of_range_limit() {
-        let app = router(state(), 8);
-        let (status, body) = get(app, "/api/v1/search?q=Tunis&limit=0").await;
-        assert_eq!(status, StatusCode::BAD_REQUEST);
-        assert_eq!(body["detail"], "invalid request");
+    async fn search_rejects_out_of_range_limit_with_python_422_body() {
+        let (status, body) = get(router(state(), 8), "/api/v1/search?q=Tunis&limit=0").await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_validation(
+            &body,
+            json!([{
+                "type": "greater_than_equal",
+                "loc": ["query", "limit"],
+                "msg": "Input should be greater than or equal to 1",
+                "input": "0",
+                "ctx": {"ge": 1},
+            }]),
+        );
     }
 
     #[tokio::test]
-    async fn geocode_rejects_out_of_range_limit() {
-        let app = router(state(), 8);
-        let (status, body) = get(app, "/api/v1/geocode?q=Tunis&limit=11").await;
-        assert_eq!(status, StatusCode::BAD_REQUEST);
-        assert_eq!(body["detail"], "invalid request");
+    async fn geocode_rejects_out_of_range_limit_with_python_422_body() {
+        let (status, body) = get(router(state(), 8), "/api/v1/geocode?q=Tunis&limit=11").await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_validation(
+            &body,
+            json!([{
+                "type": "less_than_equal",
+                "loc": ["query", "limit"],
+                "msg": "Input should be less than or equal to 10",
+                "input": "11",
+                "ctx": {"le": 10},
+            }]),
+        );
     }
 
     #[tokio::test]
-    async fn network_rejects_out_of_range_simplify() {
+    async fn network_rejects_out_of_range_simplify_with_python_422_body() {
+        let (status, body) = get(router(state(), 8), "/api/v1/network?simplify=0.02").await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_validation(
+            &body,
+            json!([{
+                "type": "less_than_equal",
+                "loc": ["query", "simplify"],
+                "msg": "Input should be less than or equal to 0.01",
+                "input": "0.02",
+                "ctx": {"le": 0.01},
+            }]),
+        );
+    }
+
+    #[tokio::test]
+    async fn missing_query_parameters_match_python_422_bodies() {
         let app = router(state(), 8);
-        let (status, body) = get(app, "/api/v1/network?simplify=0.02").await;
-        assert_eq!(status, StatusCode::BAD_REQUEST);
-        assert_eq!(body["detail"], "invalid request");
+        let (status, body) = get(app.clone(), "/api/v1/stations/near?lon=10").await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_validation(
+            &body,
+            json!([{
+                "type": "missing",
+                "loc": ["query", "lat"],
+                "msg": "Field required",
+                "input": null,
+            }]),
+        );
+
+        let (status, body) = get(app, "/api/v1/route/plan").await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_validation(
+            &body,
+            json!([
+                {"type": "missing", "loc": ["query", "start_lat"], "msg": "Field required", "input": null},
+                {"type": "missing", "loc": ["query", "start_lon"], "msg": "Field required", "input": null},
+                {"type": "missing", "loc": ["query", "end_lat"], "msg": "Field required", "input": null},
+                {"type": "missing", "loc": ["query", "end_lon"], "msg": "Field required", "input": null},
+            ]),
+        );
+    }
+
+    #[tokio::test]
+    async fn query_type_errors_match_python_422_bodies() {
+        let app = router(state(), 8);
+        let (status, body) = get(app.clone(), "/api/v1/stations/near?lat=x&lon=10").await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_validation(
+            &body,
+            json!([{
+                "type": "float_parsing",
+                "loc": ["query", "lat"],
+                "msg": "Input should be a valid number, unable to parse string as a number",
+                "input": "x",
+            }]),
+        );
+
+        let (status, body) =
+            get(app.clone(), "/api/v1/stations/near?lat=36.8&lon=10&limit=x").await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_validation(
+            &body,
+            json!([{
+                "type": "int_parsing",
+                "loc": ["query", "limit"],
+                "msg": "Input should be a valid integer, unable to parse string as an integer",
+                "input": "x",
+            }]),
+        );
+
+        let (status, body) = get(app, "/api/v1/network?simplify=abc").await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_validation(
+            &body,
+            json!([{
+                "type": "float_parsing",
+                "loc": ["query", "simplify"],
+                "msg": "Input should be a valid number, unable to parse string as a number",
+                "input": "abc",
+            }]),
+        );
+    }
+
+    #[tokio::test]
+    async fn plan_declared_bounds_match_python_422_bodies() {
+        let app = router(state(), 8);
+        const PLAN: &str = "start_lat=36.8&start_lon=10.1&end_lat=36.8&end_lon=10.3";
+        let cases = [
+            (
+                format!("/api/v1/route/plan?{PLAN}&max_transfers=-1"),
+                json!([{
+                    "type": "greater_than_equal",
+                    "loc": ["query", "max_transfers"],
+                    "msg": "Input should be greater than or equal to 0",
+                    "input": "-1",
+                    "ctx": {"ge": 0},
+                }]),
+            ),
+            (
+                format!("/api/v1/route/plan?{PLAN}&max_walk_m=0"),
+                json!([{
+                    "type": "greater_than",
+                    "loc": ["query", "max_walk_m"],
+                    "msg": "Input should be greater than 0",
+                    "input": "0",
+                    "ctx": {"gt": 0.0},
+                }]),
+            ),
+            (
+                format!("/api/v1/route/plan?{PLAN}&max_itineraries=9"),
+                json!([{
+                    "type": "less_than_equal",
+                    "loc": ["query", "max_itineraries"],
+                    "msg": "Input should be less than or equal to 8",
+                    "input": "9",
+                    "ctx": {"le": 8},
+                }]),
+            ),
+        ];
+        for (uri, details) in cases {
+            let (status, body) = get(app.clone(), &uri).await;
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{uri}");
+            assert_validation(&body, details);
+        }
+    }
+
+    #[tokio::test]
+    async fn search_validates_and_echoes_the_raw_query() {
+        let (status, body) = get(router(state(), 8), "/api/v1/search?q=%20Tunis&limit=1").await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["query"], " Tunis");
+    }
+
+    #[tokio::test]
+    async fn integer_query_strings_follow_pydantic_parsing() {
+        let app = router(state(), 8);
+        let (status, _) = get(app.clone(), "/api/v1/search?q=Tunis&limit=1.0").await;
+        assert_eq!(status, StatusCode::OK);
+        let (status, _) = get(app.clone(), "/api/v1/search?q=Tunis&limit=%202%20").await;
+        assert_eq!(status, StatusCode::OK);
+        let (status, body) = get(app.clone(), "/api/v1/search?q=Tunis&limit=1.5").await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_validation(
+            &body,
+            json!([{
+                "type": "int_parsing",
+                "loc": ["query", "limit"],
+                "msg": "Input should be a valid integer, unable to parse string as an integer",
+                "input": "1.5",
+            }]),
+        );
+
+        let (status, body) = get(app, "/api/v1/search?q=Tunis&limit=_1").await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_validation(
+            &body,
+            json!([{
+                "type": "int_parsing",
+                "loc": ["query", "limit"],
+                "msg": "Input should be a valid integer, unable to parse string as an integer",
+                "input": "_1",
+            }]),
+        );
+    }
+
+    #[tokio::test]
+    async fn near_limit_zero_and_negative_are_not_validation_errors() {
+        let app = router(state(), 8);
+        let (status, body) =
+            get(app.clone(), "/api/v1/stations/near?lat=36.8&lon=10&limit=0").await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["near"].as_array().unwrap().len(), 0);
+
+        let (status, body) = get(app, "/api/v1/stations/near?lat=36.8&lon=10&limit=-1").await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(!body["near"].as_array().unwrap().is_empty());
     }
 
     #[tokio::test]
