@@ -22,7 +22,7 @@ use std::collections::{HashMap, HashSet};
 
 use bledi_transit_domain::cities::{nearest_city, UNASSIGNED_CITY};
 use bledi_transit_domain::fares::{fare_params, round_dec};
-use bledi_transit_domain::geo::haversine_m;
+use bledi_transit_domain::geo::{haversine_m, polyline_length};
 use bledi_transit_domain::modes::canonical_mode;
 use bledi_transit_domain::tunables::{
     speed_kmh_for_distance, BUS_FAMILY_MODES, DROPOFF_SEARCH_METERS, DROP_OFF_CANDIDATES,
@@ -30,6 +30,7 @@ use bledi_transit_domain::tunables::{
     TAXI_MIN_DISTANCE_M, TAXI_SPEED_KMH, TAXI_SPEED_MS, TRANSFER_PENALTY_SEC, WALK_SPEED_KMH,
     WALK_SPEED_MS,
 };
+use bledi_transit_graph::overlay_foot::OverlayFootGraph;
 use bledi_transit_graph::{Edge, Graph};
 
 use crate::router::{Search, SearchResult};
@@ -50,6 +51,31 @@ fn round2(x: f64) -> f64 {
 
 fn valid_coords(lat: f64, lon: f64) -> bool {
     lat != 0.0 && lon != 0.0
+}
+
+/// Python `resolve_walk_geometry` without foot bridges: live overlay first,
+/// precomputed cache second, straight line last. A path shorter than 95% of
+/// the straight distance is rejected so a graph miss never fabricates a
+/// shorter-than-possible walk.
+fn resolve_walk_geometry(
+    overlay: Option<&OverlayFootGraph>,
+    from: (f64, f64),
+    to: (f64, f64),
+    straight_m: f64,
+    fallback: &[[f64; 2]],
+) -> (Vec<[f64; 2]>, f64) {
+    if let Some(route) = overlay.and_then(|graph| graph.route(from, to)) {
+        if route.distance_m >= 0.95 * straight_m {
+            return (route.geometry, route.distance_m);
+        }
+    }
+    if fallback.len() >= 2 {
+        let cached_m = polyline_length(fallback);
+        if cached_m >= 0.95 * straight_m {
+            return (fallback.to_vec(), cached_m);
+        }
+    }
+    (vec![[from.0, from.1], [to.0, to.1]], straight_m)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -131,6 +157,8 @@ pub struct RouteRequest<'a> {
 pub struct Router<'a> {
     pub search: Search<'a>,
     line_index: HashMap<String, usize>,
+    /// Main-road pedestrian overlay used only when the full road graph is absent.
+    foot_overlay: Option<&'a OverlayFootGraph>,
 }
 
 struct Expanded {
@@ -143,6 +171,12 @@ struct Expanded {
 
 impl<'a> Router<'a> {
     pub fn new(graph: &'a Graph) -> Self {
+        Self::with_overlay(graph, None)
+    }
+
+    /// Router with the degraded-mode pedestrian overlay attached. `None`
+    /// keeps the old NoPathGeometry behaviour used by the parity fixtures.
+    pub fn with_overlay(graph: &'a Graph, foot_overlay: Option<&'a OverlayFootGraph>) -> Self {
         let line_index = graph
             .lines
             .iter()
@@ -152,6 +186,7 @@ impl<'a> Router<'a> {
         Self {
             search: Search::new(graph),
             line_index,
+            foot_overlay,
         }
     }
 
@@ -428,7 +463,14 @@ impl<'a> Router<'a> {
         if valid_coords(first.lat, first.lon) {
             let straight_m = haversine_m(start.0, start.1, first.lat, first.lon);
             if straight_m > 1.0 {
-                let walk_min = straight_m / 1000.0 / WALK_SPEED_KMH * 60.0;
+                let (geometry, walk_m) = resolve_walk_geometry(
+                    self.foot_overlay,
+                    start,
+                    (first.lat, first.lon),
+                    straight_m,
+                    &[],
+                );
+                let walk_min = walk_m / 1000.0 / WALK_SPEED_KMH * 60.0;
                 steps.push(RouteStep {
                     kind: "walk",
                     mode: None,
@@ -439,18 +481,18 @@ impl<'a> Router<'a> {
                     to_name: first.name.clone(),
                     from: start,
                     to: (first.lat, first.lon),
-                    distance_m: round_dec(straight_m, 0),
+                    distance_m: round_dec(walk_m, 0),
                     straight_m: Some(round_dec(straight_m, 0)),
                     duration_min: round1(walk_min),
                     time_s: round1(walk_min * 60.0),
                     wait_min: 0.0,
                     label: format!(
                         "Marcher {} m (~{} min) jusqu'à {}",
-                        round_dec(straight_m, 0) as i64,
+                        round_dec(walk_m, 0) as i64,
                         round_dec(walk_min, 0) as i64,
                         first.name.as_deref().unwrap_or("")
                     ),
-                    geometry: vec![[start.0, start.1], [first.lat, first.lon]],
+                    geometry,
                 });
                 total_min += walk_min;
             }
@@ -478,7 +520,15 @@ impl<'a> Router<'a> {
                 // Walk edge. Python only advances its cursor when the walk is
                 // longer than a metre; a zero-length edge is invisible.
                 if seg_m > 1.0 {
-                    let walk_min = seg_m / 1000.0 / WALK_SPEED_KMH * 60.0;
+                    let fallback = edge.map(|e| e.geometry.as_slice()).unwrap_or(&[]);
+                    let (geometry, walk_m) = resolve_walk_geometry(
+                        self.foot_overlay,
+                        (a.lat, a.lon),
+                        (b.lat, b.lon),
+                        straight_m,
+                        fallback,
+                    );
+                    let walk_min = walk_m / 1000.0 / WALK_SPEED_KMH * 60.0;
                     steps.push(RouteStep {
                         kind: "walk",
                         mode: Some("walk".into()),
@@ -489,17 +539,17 @@ impl<'a> Router<'a> {
                         to_name: b.name.clone(),
                         from: (a.lat, a.lon),
                         to: (b.lat, b.lon),
-                        distance_m: round_dec(seg_m, 0),
+                        distance_m: round_dec(walk_m, 0),
                         straight_m: None,
                         duration_min: round1(walk_min),
                         time_s: round1(walk_min * 60.0),
                         wait_min: 0.0,
                         label: format!(
                             "Marcher {} m jusqu'à {}",
-                            round_dec(seg_m, 0) as i64,
+                            round_dec(walk_m, 0) as i64,
                             b.name.as_deref().unwrap_or("")
                         ),
-                        geometry: vec![[a.lat, a.lon], [b.lat, b.lon]],
+                        geometry,
                     });
                     total_min += walk_min;
                     prev = (b.lat, b.lon);
@@ -616,11 +666,18 @@ impl<'a> Router<'a> {
         // End walk. Distance decides walk vs taxi hop, and a gap taxi must not
         // cross a governorate boundary either (same gate as the direct taxi).
         let straight_m = haversine_m(prev.0, prev.1, end.0, end.1);
+        // Python asks the overlay for `car` past the end-walk cap; the overlay
+        // serves foot only, so long gaps keep the straight line here.
+        let (geometry, walk_m) = if straight_m <= MAX_END_WALK_METERS {
+            resolve_walk_geometry(self.foot_overlay, prev, end, straight_m, &[])
+        } else {
+            (vec![[prev.0, prev.1], [end.0, end.1]], straight_m)
+        };
         let hop_permitted =
             allowed.is_none_or(|a| a.iter().any(|m| TAXI_MODES.contains(&m.as_str())));
         let gap_city_ok = !crosses_governorate(prev, end);
-        if straight_m > MAX_END_WALK_METERS && hop_permitted && gap_city_ok {
-            let hop_min = straight_m / 1000.0 / TAXI_SPEED_KMH * 60.0;
+        if walk_m > MAX_END_WALK_METERS && hop_permitted && gap_city_ok {
+            let hop_min = walk_m / 1000.0 / TAXI_SPEED_KMH * 60.0;
             steps.push(RouteStep {
                 kind: "taxi",
                 mode: Some("taxi".into()),
@@ -631,20 +688,20 @@ impl<'a> Router<'a> {
                 to_name: None,
                 from: prev,
                 to: end,
-                distance_m: round_dec(straight_m, 0),
+                distance_m: round_dec(walk_m, 0),
                 straight_m: Some(round_dec(straight_m, 0)),
                 duration_min: round1(hop_min),
                 time_s: round1(hop_min * 60.0),
                 wait_min: 0.0,
                 label: format!(
                     "Taxi local ~{:.1} km jusqu'a destination (aucun arret de transport a proximite)",
-                    round_dec(straight_m / 1000.0, 1)
+                    round_dec(walk_m / 1000.0, 1)
                 ),
-                geometry: vec![[prev.0, prev.1], [end.0, end.1]],
+                geometry,
             });
             total_min += hop_min;
-        } else if straight_m > 1.0 {
-            let walk_min = straight_m / 1000.0 / WALK_SPEED_KMH * 60.0;
+        } else if walk_m > 1.0 {
+            let walk_min = walk_m / 1000.0 / WALK_SPEED_KMH * 60.0;
             steps.push(RouteStep {
                 kind: "walk",
                 mode: None,
@@ -655,17 +712,17 @@ impl<'a> Router<'a> {
                 to_name: None,
                 from: prev,
                 to: end,
-                distance_m: round_dec(straight_m, 0),
+                distance_m: round_dec(walk_m, 0),
                 straight_m: Some(round_dec(straight_m, 0)),
                 duration_min: round1(walk_min),
                 time_s: round1(walk_min * 60.0),
                 wait_min: 0.0,
                 label: format!(
                     "Marcher {} m (~{} min) jusqu'a destination",
-                    round_dec(straight_m, 0) as i64,
+                    round_dec(walk_m, 0) as i64,
                     round_dec(walk_min, 0) as i64
                 ),
-                geometry: vec![[prev.0, prev.1], [end.0, end.1]],
+                geometry,
             });
             total_min += walk_min;
         }
@@ -702,6 +759,7 @@ fn crosses_governorate(a: (f64, f64), b: (f64, f64)) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
 
     #[test]
     fn governorate_gate_ignores_unassigned() {
@@ -717,5 +775,56 @@ mod tests {
         assert_eq!(round1(34.94), 34.9);
         assert_eq!(round1(48.45), 48.5);
         assert_eq!(round2(35.984), 35.98);
+    }
+
+    fn overlay_case(id: &str) -> serde_json::Value {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let fixture = std::fs::read_to_string(root.join("../fixtures/overlay_foot.json")).unwrap();
+        let doc: serde_json::Value = serde_json::from_str(&fixture).unwrap();
+        doc["cases"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|case| case["id"] == id)
+            .unwrap()
+            .clone()
+    }
+
+    #[test]
+    fn walk_geometry_uses_the_overlay_when_it_is_not_a_shortcut() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let overlay =
+            OverlayFootGraph::load(&root.join("../../../data/map_roads.geojson")).unwrap();
+        let case = overlay_case("F02");
+        let a = case["a"].as_array().unwrap();
+        let b = case["b"].as_array().unwrap();
+        let a = (a[0].as_f64().unwrap(), a[1].as_f64().unwrap());
+        let b = (b[0].as_f64().unwrap(), b[1].as_f64().unwrap());
+        let straight = haversine_m(a.0, a.1, b.0, b.1);
+        let (geometry, distance) = resolve_walk_geometry(Some(&overlay), a, b, straight, &[]);
+        let expected: Vec<[f64; 2]> = case["route"]["geometry"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| [p[0].as_f64().unwrap(), p[1].as_f64().unwrap()])
+            .collect();
+        assert_eq!(geometry, expected);
+        assert_eq!(distance, case["route"]["distance_m"].as_f64().unwrap());
+    }
+
+    #[test]
+    fn walk_geometry_falls_back_to_a_straight_line_without_an_overlay_route() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let overlay =
+            OverlayFootGraph::load(&root.join("../../../data/map_roads.geojson")).unwrap();
+        let case = overlay_case("F01");
+        let a = case["a"].as_array().unwrap();
+        let b = case["b"].as_array().unwrap();
+        let a = (a[0].as_f64().unwrap(), a[1].as_f64().unwrap());
+        let b = (b[0].as_f64().unwrap(), b[1].as_f64().unwrap());
+        let straight = haversine_m(a.0, a.1, b.0, b.1);
+        let (geometry, distance) = resolve_walk_geometry(Some(&overlay), a, b, straight, &[]);
+        assert_eq!(geometry, vec![[a.0, a.1], [b.0, b.1]]);
+        assert_eq!(distance, straight);
     }
 }

@@ -32,6 +32,7 @@ use bledi_transit_application::ServiceInfo;
 use bledi_transit_domain::geo::haversine_m;
 use bledi_transit_domain::modes::{canonical_mode, resolve_allowed_modes, USER_MODES};
 use bledi_transit_domain::tunables::{MAX_DIRECT_WALK_M, TRANSFER_PENALTY_SEC};
+use bledi_transit_graph::overlay_foot::OverlayFootGraph;
 use bledi_transit_graph::Graph;
 
 pub mod geocode;
@@ -93,6 +94,8 @@ pub struct AppState {
     /// Whether `map_roads.geojson` exists (used for the `foot_overlay` health
     /// field, mirroring Python's degraded/no-road-graph case).
     pub foot_overlay_file: bool,
+    /// Pedestrian paths over the main-road overlay; `None` when unavailable.
+    pub foot_overlay: Option<Arc<OverlayFootGraph>>,
 }
 
 /// Attach a request id to every span; clients may pass `x-request-id`.
@@ -714,7 +717,7 @@ async fn route_plan(State(state): State<AppState>, RawQuery(raw): RawQuery) -> R
 
     let max_itineraries = q.max_itineraries as usize;
     let itineraries = plan_routes(
-        &RouteRouter::new(graph),
+        &RouteRouter::with_overlay(graph, state.foot_overlay.as_deref()),
         &PlanRequest {
             start,
             end,
@@ -788,13 +791,14 @@ async fn route_transit(State(state): State<AppState>, RawQuery(raw): RawQuery) -
 
     // `route/transit` is the default single search: every mode, standard
     // transfer penalty, default access/egress walk caps.
-    let plan = RouteRouter::new(graph).route(&RouteRequest {
-        start,
-        end,
-        allowed_modes: None,
-        transfer_penalty_s: Some(TRANSFER_PENALTY_SEC),
-        max_walk_m: None,
-    });
+    let plan =
+        RouteRouter::with_overlay(graph, state.foot_overlay.as_deref()).route(&RouteRequest {
+            start,
+            end,
+            allowed_modes: None,
+            transfer_penalty_s: Some(TRANSFER_PENALTY_SEC),
+            max_walk_m: None,
+        });
     Json(transit_itinerary(plan.as_ref(), graph)).into_response()
 }
 
@@ -1405,6 +1409,7 @@ mod tests {
             seed_file: "seed_all_tunisia_routes.tagged.json".into(),
             rail_graph_file,
             foot_overlay_file,
+            foot_overlay: None,
         }
     }
 

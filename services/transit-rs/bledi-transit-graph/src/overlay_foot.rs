@@ -7,6 +7,7 @@
 use std::cmp::{Ordering, Reverse};
 use std::collections::{BTreeSet, BinaryHeap, HashMap};
 use std::path::Path;
+use std::sync::Mutex;
 
 use bledi_transit_domain::fares::round_dec;
 use bledi_transit_domain::geo::{haversine_m, polyline_length};
@@ -23,6 +24,10 @@ const SNAP_CANDIDATES: usize = 6;
 const FALLBACK_ASTAR_TRIES: usize = 4;
 const UNREACHABLE_COST_FACTOR: f64 = 25.0;
 const SIMPLIFY_TOL_M: f64 = 8.0;
+const ROUTE_CACHE_CAPACITY: usize = 4096;
+
+type RouteKey = (u64, u64, u64, u64);
+type RouteCache = HashMap<RouteKey, Option<OverlayRoute>>;
 
 /// One route over the main-road overlay, matching Python's `RoadRoute` fields
 /// that the geometry layer consumes.
@@ -50,7 +55,7 @@ struct Grid {
 }
 
 /// Undirected main-road centre lines indexed as a walk-only CSR graph.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct OverlayFootGraph {
     lat: Vec<f64>,
     lon: Vec<f64>,
@@ -60,6 +65,8 @@ pub struct OverlayFootGraph {
     csr_off: Vec<usize>,
     csr_edge: Vec<usize>,
     grid: Grid,
+    /// Bounded memo of deterministic routes; no-route answers are cached too.
+    cache: Mutex<RouteCache>,
 }
 
 fn quantize(value: f64) -> i64 {
@@ -197,6 +204,7 @@ impl OverlayFootGraph {
                 off: grid_off,
                 nodes: grid_nodes,
             },
+            cache: Mutex::new(HashMap::new()),
         })
     }
 
@@ -325,7 +333,23 @@ impl OverlayFootGraph {
 
     /// Real overlay path between two arbitrary points, or `None` when no node
     /// is within the snap radius or the snapped nodes are not connected.
+    /// Routes are deterministic for an immutable graph, so repeated walk legs
+    /// are memoised; the cache is bounded and never returns fabricated data.
     pub fn route(&self, a: (f64, f64), b: (f64, f64)) -> Option<OverlayRoute> {
+        let key = (a.0.to_bits(), a.1.to_bits(), b.0.to_bits(), b.1.to_bits());
+        if let Some(hit) = self.cache.lock().unwrap().get(&key).cloned() {
+            return hit;
+        }
+        let result = self.route_uncached(a, b);
+        let mut cache = self.cache.lock().unwrap();
+        if cache.len() >= ROUTE_CACHE_CAPACITY {
+            cache.clear();
+        }
+        cache.insert(key, result.clone());
+        result
+    }
+
+    fn route_uncached(&self, a: (f64, f64), b: (f64, f64)) -> Option<OverlayRoute> {
         let sa = self
             .snap_candidates(a.0, a.1, MAX_SNAP_M, 1)
             .into_iter()
