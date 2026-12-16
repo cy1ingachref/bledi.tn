@@ -258,6 +258,7 @@ impl Graph {
 }
 
 pub mod catalog_data;
+pub mod overlay_foot;
 
 // Mirrors the Python line_edge signature.
 #[allow(clippy::too_many_arguments)]

@@ -330,6 +330,17 @@ nodes, 45436 edges), so `fixtures/router/*.json` and
 `scripts/gen_router_fixtures.py`, and `fixtures/router/graph_structure.json` with
 `scripts/gen_graph_fixtures.py`. Fixtures are never hand-edited.
 
+### Overlay foot graph port (graph layer)
+
+`bledi-transit-graph::overlay_foot` now ports Python's `map_roads.geojson`
+pedestrian overlay: node quantisation, non-foot highway exclusion, grid snapping,
+A* with Python's queue tie-break, Douglas-Peucker simplification and the
+float32 walk-speed value. Twelve real cases generated from
+`overlay_foot_route()` in `fixtures/overlay_foot.json` match exactly at 1e-6
+(geometry, distance and duration), including the cases where no overlay route
+exists. This is graph-layer only: the router and planner do not consult it yet,
+so HTTP parity is unchanged by this step.
+
 ### Decimal rounding parity
 
 Every presentation rounding that Python performs with `round(x)` now goes
