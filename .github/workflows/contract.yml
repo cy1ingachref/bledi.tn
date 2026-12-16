@@ -1,0 +1,70 @@
+# OpenAPI contract gate: compare the Rust-generated HTTP surface with FastAPI.
+
+name: Contract
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'services/transit/**'
+      - 'services/transit-rs/**'
+      - 'scripts/compare_openapi.py'
+      - 'scripts/export_fastapi_openapi.py'
+      - '.github/workflows/contract.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  openapi:
+    name: openapi surface diff
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@v1
+        with:
+          toolchain: 1.99.0
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: services/transit-rs
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: services/transit/requirements-dev.lock.txt
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --require-hashes -r services/transit/requirements-dev.lock.txt
+          python -m pip install --no-deps -e services/transit
+
+      - name: Export FastAPI OpenAPI
+        run: python scripts/export_fastapi_openapi.py > python-openapi.json
+
+      - name: Export Rust OpenAPI
+        working-directory: services/transit-rs
+        run: cargo run -q -p bledi-transit-http --example export_openapi > ../../rust-openapi.json
+
+      - name: Diff contract surface
+        run: >-
+          python scripts/compare_openapi.py
+          --python python-openapi.json
+          --rust rust-openapi.json
+          --out openapi-diff.json
+
+      - name: Upload diff report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: openapi-contract-diff
+          path: openapi-diff.json
+          if-no-files-found: warn

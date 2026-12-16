@@ -21,6 +21,7 @@ use tower_http::limit::RequestBodyLimitLayer;
 use tower_http::timeout::TimeoutLayer;
 use tower_http::trace::TraceLayer;
 use tracing::Span;
+use utoipa::{IntoParams, OpenApi};
 
 use bledi_transit_application::catalog::{Catalog, CatalogError};
 use bledi_transit_application::planner::{plan_routes, PlanRequest, OBJECTIVES};
@@ -40,6 +41,39 @@ pub const MAX_BODY_BYTES: usize = 2 * 1024 * 1024;
 
 /// The Python API version advertised by `/api/v1/health` and `/api/v1/`.
 const API_VERSION: &str = "0.2.0";
+
+/// OpenAPI document generated from the axum handlers. CI diffs its path,
+/// method, parameter and status-code surface against FastAPI's `openapi.json`.
+#[derive(OpenApi)]
+#[openapi(
+    info(
+        title = "bledi.tn",
+        version = "0.2.0",
+        description = "Tunisia public transport routing API"
+    ),
+    paths(
+        api_health,
+        api_root,
+        api_overpass_taxi_louage,
+        api_stations,
+        api_network,
+        api_map_rail,
+        api_map_roads,
+        api_map_overlays,
+        api_louage_links,
+        api_cities,
+        api_stations_near,
+        api_station_detail,
+        api_lines,
+        api_line_detail,
+        api_search,
+        api_geocode,
+        api_encyclopedia,
+        route_plan,
+        route_transit
+    )
+)]
+pub struct ApiDoc;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -100,6 +134,11 @@ async fn ready(State(state): State<AppState>) -> Response {
 }
 
 /// Python `catalog.health` body.
+#[utoipa::path(
+    get,
+    path = "/api/v1/health",
+    responses((status = 200, description = "Service health", body = Object)),
+)]
 async fn api_health(State(state): State<AppState>) -> Response {
     let stations = state
         .catalog
@@ -130,6 +169,11 @@ async fn api_health(State(state): State<AppState>) -> Response {
 }
 
 /// Python `catalog.root` body.
+#[utoipa::path(
+    get,
+    path = "/api/v1/",
+    responses((status = 200, description = "API root", body = Object)),
+)]
 async fn api_root() -> Response {
     let body = json!({
         "service": "bledi.tn",
@@ -524,23 +568,37 @@ fn split_modes(raw: Option<&str>) -> Vec<String> {
     .unwrap_or_default()
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 struct PlanQuery {
+    /// Start latitude
     start_lat: f64,
+    /// Start longitude
     start_lon: f64,
+    /// End latitude
     end_lat: f64,
+    /// End longitude
     end_lon: f64,
+    /// Comma-separated modes to allow, e.g. bus,metro,walk
     #[serde(default)]
     modes_include: Option<String>,
+    /// Comma-separated modes to forbid, e.g. train,metro
     #[serde(default)]
     modes_exclude: Option<String>,
+    /// fastest | cheapest | fewest_transfers
     #[serde(default = "default_objective")]
+    #[param(default = "fastest")]
     objective: String,
+    /// Cap on line changes
     #[serde(default)]
+    #[param(minimum = 0)]
     max_transfers: Option<i64>,
+    /// Cap access+egress walk (m)
     #[serde(default)]
+    #[param(exclusive_minimum = 0)]
     max_walk_m: Option<f64>,
     #[serde(default = "default_itineraries")]
+    #[param(minimum = 1, maximum = 8, default = 3)]
     max_itineraries: i64,
 }
 
@@ -552,11 +610,16 @@ fn default_itineraries() -> i64 {
     3
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 struct TransitQuery {
+    /// Start latitude
     start_lat: f64,
+    /// Start longitude
     start_lon: f64,
+    /// End latitude
     end_lat: f64,
+    /// End longitude
     end_lon: f64,
 }
 
@@ -599,6 +662,15 @@ fn validate_plan_runtime(q: &PlanQuery) -> Result<(), String> {
     Ok(())
 }
 
+#[utoipa::path(
+    get,
+    path = "/api/v1/route/plan",
+    params(PlanQuery),
+    responses(
+        (status = 200, description = "Planned itineraries", body = Object),
+        (status = 422, description = "Query validation error", body = Object),
+    ),
+)]
 async fn route_plan(State(state): State<AppState>, RawQuery(raw): RawQuery) -> Response {
     let q: PlanQuery = match parse_validated_query(
         raw.as_deref(),
@@ -679,6 +751,15 @@ async fn route_plan(State(state): State<AppState>, RawQuery(raw): RawQuery) -> R
     Json(plan_response(query_echo, &itineraries, message.as_deref())).into_response()
 }
 
+#[utoipa::path(
+    get,
+    path = "/api/v1/route/transit",
+    params(TransitQuery),
+    responses(
+        (status = 200, description = "Transit itinerary", body = Object),
+        (status = 422, description = "Query validation error", body = Object),
+    ),
+)]
 async fn route_transit(State(state): State<AppState>, RawQuery(raw): RawQuery) -> Response {
     let q: TransitQuery = match parse_validated_query(
         raw.as_deref(),
@@ -732,6 +813,11 @@ fn no_catalog() -> Response {
     unavailable("catalog data unavailable")
 }
 
+#[utoipa::path(
+    get,
+    path = "/api/v1/stations",
+    responses((status = 200, description = "Station features", body = Object)),
+)]
 async fn api_stations(State(state): State<AppState>) -> Response {
     let Some(catalog) = state.catalog.as_ref() else {
         return no_catalog();
@@ -760,16 +846,30 @@ async fn api_stations(State(state): State<AppState>) -> Response {
     .into_response()
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 struct NetworkQuery {
+    /// Comma-separated modes to include (default: all track modes)
     #[serde(default)]
     modes: Option<String>,
+    /// min_lon,min_lat,max_lon,max_lat — only return segments overlapping it
     #[serde(default)]
     bbox: Option<String>,
+    /// Douglas-Peucker tolerance in degrees (0 = no simplification)
     #[serde(default)]
+    #[param(minimum = 0.0, maximum = 0.01, default = 0.0)]
     simplify: f64,
 }
 
+#[utoipa::path(
+    get,
+    path = "/api/v1/network",
+    params(NetworkQuery),
+    responses(
+        (status = 200, description = "Track network", body = Object),
+        (status = 422, description = "Query validation error", body = Object),
+    ),
+)]
 async fn api_network(State(state): State<AppState>, RawQuery(raw): RawQuery) -> Response {
     let q: NetworkQuery = match parse_validated_query(
         raw.as_deref(),
@@ -812,14 +912,29 @@ async fn map_layer_response(state: &AppState, name: &'static str, kind: &'static
     }
 }
 
+#[utoipa::path(
+    get,
+    path = "/api/v1/map/rail",
+    responses((status = 200, description = "Rail map layer", body = Object)),
+)]
 async fn api_map_rail(State(state): State<AppState>) -> Response {
     map_layer_response(&state, "rail", "rail").await
 }
 
+#[utoipa::path(
+    get,
+    path = "/api/v1/map/roads",
+    responses((status = 200, description = "Road map layer", body = Object)),
+)]
 async fn api_map_roads(State(state): State<AppState>) -> Response {
     map_layer_response(&state, "roads", "road").await
 }
 
+#[utoipa::path(
+    get,
+    path = "/api/v1/map/overlays",
+    responses((status = 200, description = "Combined map layers", body = Object)),
+)]
 async fn api_map_overlays(State(state): State<AppState>) -> Response {
     let Some(catalog) = state.catalog.as_ref() else {
         return no_catalog();
@@ -838,6 +953,11 @@ async fn api_map_overlays(State(state): State<AppState>) -> Response {
     Json(Value::Object(out)).into_response()
 }
 
+#[utoipa::path(
+    get,
+    path = "/api/v1/louage/links",
+    responses((status = 200, description = "Louage links", body = Object)),
+)]
 async fn api_louage_links(State(state): State<AppState>) -> Response {
     let Some(catalog) = state.catalog.as_ref() else {
         return no_catalog();
@@ -848,6 +968,11 @@ async fn api_louage_links(State(state): State<AppState>) -> Response {
     }
 }
 
+#[utoipa::path(
+    get,
+    path = "/api/v1/cities",
+    responses((status = 200, description = "City list", body = Object)),
+)]
 async fn api_cities(State(state): State<AppState>) -> Response {
     let Some(catalog) = state.catalog.as_ref() else {
         return no_catalog();
@@ -859,14 +984,28 @@ fn default_near_limit() -> i64 {
     10
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 struct NearQuery {
+    /// Latitude
     lat: f64,
+    /// Longitude
     lon: f64,
+    /// Max results
     #[serde(default = "default_near_limit")]
+    #[param(default = 10)]
     limit: i64,
 }
 
+#[utoipa::path(
+    get,
+    path = "/api/v1/stations/near",
+    params(NearQuery),
+    responses(
+        (status = 200, description = "Nearby stations", body = Object),
+        (status = 422, description = "Query validation error", body = Object),
+    ),
+)]
 async fn api_stations_near(State(state): State<AppState>, RawQuery(raw): RawQuery) -> Response {
     let q: NearQuery = match parse_validated_query(
         raw.as_deref(),
@@ -895,6 +1034,15 @@ async fn api_stations_near(State(state): State<AppState>, RawQuery(raw): RawQuer
     Json(body).into_response()
 }
 
+#[utoipa::path(
+    get,
+    path = "/api/v1/stations/{station_id}",
+    params(("station_id" = String, Path, description = "Station identifier")),
+    responses(
+        (status = 200, description = "Station detail", body = Object),
+        (status = 422, description = "Query validation error", body = Object),
+    ),
+)]
 async fn api_station_detail(
     State(state): State<AppState>,
     axum::extract::Path(station_id): axum::extract::Path<String>,
@@ -908,6 +1056,11 @@ async fn api_station_detail(
     }
 }
 
+#[utoipa::path(
+    get,
+    path = "/api/v1/lines",
+    responses((status = 200, description = "Line list", body = Object)),
+)]
 async fn api_lines(State(state): State<AppState>) -> Response {
     let Some(catalog) = state.catalog.as_ref() else {
         return no_catalog();
@@ -915,6 +1068,15 @@ async fn api_lines(State(state): State<AppState>) -> Response {
     Json(catalog.lines()).into_response()
 }
 
+#[utoipa::path(
+    get,
+    path = "/api/v1/lines/{line_identifier}",
+    params(("line_identifier" = String, Path, description = "Line identifier")),
+    responses(
+        (status = 200, description = "Line detail", body = Object),
+        (status = 422, description = "Query validation error", body = Object),
+    ),
+)]
 async fn api_line_detail(
     State(state): State<AppState>,
     axum::extract::Path(identifier): axum::extract::Path<String>,
@@ -954,21 +1116,33 @@ fn default_search_limit() -> i64 {
     8
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 struct SearchQuery {
+    /// Free-text place or stop name
+    #[param(min_length = 2)]
     q: String,
+    /// Max results
     #[serde(default = "default_search_limit")]
+    #[param(minimum = 1, maximum = 25, default = 8)]
     limit: i64,
+    /// Bias results toward this latitude
     #[serde(default)]
     near_lat: Option<f64>,
+    /// Bias results toward this longitude
     #[serde(default)]
     near_lon: Option<f64>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 struct GeocodeQuery {
+    /// Free-text place or stop name
+    #[param(min_length = 2, max_length = 200)]
     q: String,
+    /// Max results
     #[serde(default = "default_geocode_limit")]
+    #[param(minimum = 1, maximum = 10, default = 3)]
     limit: i64,
 }
 
@@ -976,6 +1150,15 @@ fn default_geocode_limit() -> i64 {
     3
 }
 
+#[utoipa::path(
+    get,
+    path = "/api/v1/search",
+    params(SearchQuery),
+    responses(
+        (status = 200, description = "Search results", body = Object),
+        (status = 422, description = "Query validation error", body = Object),
+    ),
+)]
 async fn api_search(State(state): State<AppState>, RawQuery(raw): RawQuery) -> Response {
     let q: SearchQuery = match parse_validated_query(
         raw.as_deref(),
@@ -1001,6 +1184,15 @@ async fn api_search(State(state): State<AppState>, RawQuery(raw): RawQuery) -> R
     Json(catalog.search(&q.q, q.limit as usize, near)).into_response()
 }
 
+#[utoipa::path(
+    get,
+    path = "/api/v1/geocode",
+    params(GeocodeQuery),
+    responses(
+        (status = 200, description = "Geocoding result", body = Object),
+        (status = 422, description = "Query validation error", body = Object),
+    ),
+)]
 async fn api_geocode(State(state): State<AppState>, RawQuery(raw): RawQuery) -> Response {
     let q: GeocodeQuery = match parse_validated_query(
         raw.as_deref(),
@@ -1085,6 +1277,11 @@ fn parse_f64(v: Option<&Value>) -> Option<f64> {
     }
 }
 
+#[utoipa::path(
+    get,
+    path = "/api/v1/encyclopedia",
+    responses((status = 200, description = "Transport encyclopedia", body = Object)),
+)]
 async fn api_encyclopedia(State(state): State<AppState>) -> Response {
     let Some(catalog) = state.catalog.as_ref() else {
         return no_catalog();
@@ -1092,6 +1289,11 @@ async fn api_encyclopedia(State(state): State<AppState>) -> Response {
     Json(catalog.encyclopedia()).into_response()
 }
 
+#[utoipa::path(
+    get,
+    path = "/api/v1/stations/overpass-taxi-louage",
+    responses((status = 200, description = "Overpass taxi/louage stations", body = Object)),
+)]
 async fn api_overpass_taxi_louage(State(state): State<AppState>) -> Response {
     let Some(catalog) = state.catalog.as_ref() else {
         return no_catalog();
