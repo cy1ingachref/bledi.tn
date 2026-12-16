@@ -225,7 +225,7 @@ dependencies = [
  "serde_urlencoded",
  "tokio",
  "tower",
- "tower-http 0.5.2",
+ "tower-http 0.6.11",
  "tracing",
  "utoipa",
 ]
@@ -243,7 +243,7 @@ dependencies = [
  "serde",
  "tokio",
  "tokio-uring",
- "tower-http 0.5.2",
+ "tower-http 0.6.11",
  "tracing",
  "tracing-subscriber",
 ]
@@ -410,7 +410,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -995,7 +995,7 @@ dependencies = [
  "once_cell",
  "socket2 0.6.5",
  "tracing",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -1511,10 +1511,8 @@ dependencies = [
  "http-body",
  "http-body-util",
  "pin-project-lite",
- "tokio",
  "tower-layer",
  "tower-service",
- "tracing",
 ]
 
 [[package]]
@@ -1528,10 +1526,13 @@ dependencies = [
  "futures-util",
  "http",
  "http-body",
+ "http-body-util",
  "pin-project-lite",
+ "tokio",
  "tower",
  "tower-layer",
  "tower-service",
+ "tracing",
  "url",
 ]
 
