@@ -249,6 +249,16 @@ example `lines/train_1_sncft`) gets a stitched live `geometry` in Python, while
 Rust reports the cache-only geometry and flags the missing pairs as gaps. This is
 the same live-geometry gap as the route endpoints and is recorded below.
 
+Replay on 2026-12-16 against a current degraded Python instance (road graph
+absent, rail graph and road overlay present) and the Rust service over all 93
+`scripts/parity_requests.py` requests measured **26 identical / 0 accepted /
+67 regressions**. The regressions are dominated by itinerary count and duration
+differences from Python's live foot-overlay/rail path substitution, which Rust
+still does not port, plus two fingerprinted map payload shape differences. This
+is an open cutover diff, not an accepted deviation; it is a like-for-like
+measurement against current Python, unlike the older tagged corpus which is
+stale relative to the current planner.
+
 `bledi-transit-server` resolves the seed through `BLEDI_DATA_DIR` or the nearest
 ancestor `data/` directory, loads it with `load_legacy`, and keeps serving
 health when the graph fails; the routing endpoints then answer 503.
@@ -282,9 +292,20 @@ four coordinates plus `max_transfers`, `max_walk_m` and `max_itineraries` on
 Rust-only `stations/near limit < 1` rejection was removed: Python has no such
 constraint, and `limit=0`/negative values keep its slice semantics. Runtime
 `ValueError`/`AppError` checks still return 400 with the Python detail string
-(out-of-range coordinates and unknown objective). OpenAPI/contract diffing is
-still a separate cutover gate; this change resolves only the response-body
-validation diff.
+(out-of-range coordinates and unknown objective).
+
+### OpenAPI contract gate
+
+`bledi-transit-http` now derives its OpenAPI document from the axum handlers with
+`utoipa`; `scripts/export_fastapi_openapi.py` exports FastAPI's `openapi.json`,
+and `scripts/compare_openapi.py` diffs the two in `.github/workflows/contract.yml`.
+The gate checks path/method presence, parameter name, location, requiredness,
+type and declared constraints (`minimum`, `maximum`, `exclusiveMinimum`,
+`minLength`, `maxLength`, `default`, `enum`), and declared response status
+codes. `anyOf: [T, null]` is normalised to `T`. Descriptions and response body
+schemas are not compared: several Python endpoints are untyped, and their real
+bodies remain covered by the parity corpus. Measured at this change: 19 paths,
+19 operations, 0 differences.
 
 ### Graph sanitation and regenerated fixtures
 
