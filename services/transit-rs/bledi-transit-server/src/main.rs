@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use axum::Router;
 use bledi_transit_application::service_info;
+use bledi_transit_graph::overlay_foot::OverlayFootGraph;
 use bledi_transit_http::{router, AppState};
 use clap::{Parser, Subcommand};
 use serde::Deserialize;
@@ -189,6 +190,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             None
         }
     };
+    let foot_overlay = OverlayFootGraph::load(&data_dir.join("map_roads.geojson")).map(Arc::new);
+    if foot_overlay.is_some() {
+        tracing::info!("loaded main-road pedestrian overlay");
+    }
     let state = AppState {
         info: service_info(&config.data_profile),
         ready: true,
@@ -197,7 +202,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         geocoder,
         seed_file: SEED_FILE.into(),
         rail_graph_file: data_dir.join("rail_graph.npz").is_file(),
-        foot_overlay_file: data_dir.join("map_roads.geojson").is_file(),
+        foot_overlay_file: foot_overlay.is_some(),
+        foot_overlay,
     };
     let app: Router = router(state, config.concurrency);
     let addr = SocketAddr::from(([0, 0, 0, 0], config.port));

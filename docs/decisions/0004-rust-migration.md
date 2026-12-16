@@ -60,12 +60,14 @@ original proposal wording.
 
 Measured with `scripts/bench_api.py` against a **release** `bledi-transit-server`
 (debug numbers are not representative): 54 golden `/route/plan` requests, one
-cold call plus 10 warm calls each, no result cache. Per-request warm p90 was
-0.0164 s at the median and 0.0689 s at the 90th percentile of requests; the
-maximum was 0.108 s (G01). Six long metro/TGM cases exceeded the accepted
-<= 50 ms target (0.0689–0.108 s); the other 48 were within it. The target is
-therefore **not met yet**. No change was made to claim it via warm-query
-caching; the remaining work is to reduce the actual search cost for those long
+cold call plus 10 warm calls each, no itinerary-result cache. Before the overlay
+integration, per-request warm p90 was 0.0164 s at the median and 0.0689 s at the
+90th percentile of requests, maximum 0.108 s (G01). After wiring the overlay
+with a bounded lookup cache for its deterministic paths, the figures are 0.0166 s
+median, 0.0668 s at the 90th percentile and 0.1029 s worst. The same six long
+metro/TGM cases exceed the accepted <= 50 ms target; the other 48 are within it.
+The target is therefore **not met yet**. No planner-result caching was added to
+claim it; the remaining work is to reduce the actual search cost for those long
 rides.
 
 ## R0 status (this PR)
@@ -261,15 +263,17 @@ example `lines/train_1_sncft`) gets a stitched live `geometry` in Python, while
 Rust reports the cache-only geometry and flags the missing pairs as gaps. This is
 the same live-geometry gap as the route endpoints and is recorded below.
 
-Replay on 2026-12-16 against a current degraded Python instance (road graph
-absent, rail graph and road overlay present) and the Rust service over all 93
-`scripts/parity_requests.py` requests measured **26 identical / 0 accepted /
-67 regressions**. The regressions are dominated by itinerary count and duration
-differences from Python's live foot-overlay/rail path substitution, which Rust
-still does not port, plus two fingerprinted map payload shape differences. This
-is an open cutover diff, not an accepted deviation; it is a like-for-like
-measurement against current Python, unlike the older tagged corpus which is
-stale relative to the current planner.
+Like-for-like replay on 2026-12-16 against a current degraded Python instance
+(road graph absent, rail graph and road overlay present) and the Rust service
+over all 93 `scripts/parity_requests.py` requests first measured **26 identical /
+0 accepted / 67 regressions**. After wiring the pedestrian overlay into Rust
+walk legs it measured **37 identical / 0 accepted / 56 regressions**. The
+remaining regressions are dominated by itinerary count and duration differences
+from Python's live rail and full-road path substitution, which Rust still does
+not port, plus a few fingerprinted map payload shape differences. This is an
+open cutover diff, not an accepted deviation; it is measured against current
+Python, unlike the older tagged corpus which is stale relative to the current
+planner.
 
 `bledi-transit-server` resolves the seed through `BLEDI_DATA_DIR` or the nearest
 ancestor `data/` directory, loads it with `load_legacy`, and keeps serving
@@ -338,8 +342,15 @@ A* with Python's queue tie-break, Douglas-Peucker simplification and the
 float32 walk-speed value. Twelve real cases generated from
 `overlay_foot_route()` in `fixtures/overlay_foot.json` match exactly at 1e-6
 (geometry, distance and duration), including the cases where no overlay route
-exists. This is graph-layer only: the router and planner do not consult it yet,
-so HTTP parity is unchanged by this step.
+exists.
+
+The server now loads that overlay at startup and passes it to the router; start,
+intermediate and end walk legs use Python's 95%-of-straight acceptance rule,
+falling back to cached geometry and then a straight line. Overlay lookups are
+memoised in a bounded cache (routes are deterministic for an immutable graph),
+not planner results. Release warm p90 stayed essentially unchanged: 66.8 ms at
+the 90th percentile of requests and 102.9 ms worst, with the same six long
+metro/TGM cases above 50 ms.
 
 ### Decimal rounding parity
 
