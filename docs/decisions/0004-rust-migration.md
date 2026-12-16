@@ -56,6 +56,18 @@ original proposal wording.
 | Rust service code | n/a | <= 5k lines excluding tests, clippy -D warnings clean |
 | Docker image | Python image | <= 60 MB, non-root, healthcheck without curl |
 
+### R8 status (2026-12-16)
+
+Measured with `scripts/bench_api.py` against a **release** `bledi-transit-server`
+(debug numbers are not representative): 54 golden `/route/plan` requests, one
+cold call plus 10 warm calls each, no result cache. Per-request warm p90 was
+0.0164 s at the median and 0.0689 s at the 90th percentile of requests; the
+maximum was 0.108 s (G01). Six long metro/TGM cases exceeded the accepted
+<= 50 ms target (0.0689–0.108 s); the other 48 were within it. The target is
+therefore **not met yet**. No change was made to claim it via warm-query
+caching; the remaining work is to reduce the actual search cost for those long
+rides.
+
 ## R0 status (this PR)
 
 - `scripts/record_parity_corpus.py` recorded 93 real request/response pairs
