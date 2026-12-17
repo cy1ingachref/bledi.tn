@@ -56,19 +56,24 @@ original proposal wording.
 | Rust service code | n/a | <= 5k lines excluding tests, clippy -D warnings clean |
 | Docker image | Python image | <= 60 MB, non-root, healthcheck without curl |
 
-### R8 status (2026-12-16)
+### R8 status (2026-12-17)
 
 Measured with `scripts/bench_api.py` against a **release** `bledi-transit-server`
 (debug numbers are not representative): 54 golden `/route/plan` requests, one
-cold call plus 10 warm calls each, no itinerary-result cache. Before the overlay
-integration, per-request warm p90 was 0.0164 s at the median and 0.0689 s at the
-90th percentile of requests, maximum 0.108 s (G01). After wiring the overlay with a bounded lookup cache for its deterministic paths
-the figures were 0.0166 s median, 0.0668 s at the 90th percentile and 0.1029 s
-worst; with rail-track geometry attached they are 0.0166 s median, 0.0643 s at
-the 90th percentile and 0.0992 s worst. The same six long metro/TGM cases exceed
-the accepted <= 50 ms target; the other 48 are within it. The target is therefore
-**not met yet**. No planner-result caching was added to claim it; the remaining
-work is to reduce the actual search cost for those long rides.
+cold call plus 10 warm calls each, no itinerary-result cache. Before geometry
+work, per-request warm p90 was 0.0164 s at the median and 0.0689 s at the 90th
+percentile of requests, maximum 0.108 s. With deterministic geometry caches it
+was 0.0643 s / 0.0992 s; running the eight independent strategy searches in
+parallel reduced it to 0.0504 s / 0.0642 s. Reusing Dijkstra scratch arrays via
+a bounded, generation-stamped buffer pool (default three buffers,
+`BLEDI_ROUTE_BUFFERS`) brought repeated release runs to 0.0137–0.0162 s median,
+0.0162–0.0300 s at the 90th percentile of requests and 0.033 s worst. All 54
+requests are now under the accepted <= 50 ms warm p90 target, so **R8 latency is
+met**. No planner-result caching was added.
+
+Resident memory is still above the separate <= 350 MB target: the process
+measured ~653 MB working set with the loaded graph, catalog and three buffers.
+That memory gate remains open.
 
 ## R0 status (this PR)
 

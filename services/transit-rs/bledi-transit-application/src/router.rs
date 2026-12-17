@@ -14,6 +14,7 @@
 
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashSet};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 
 use bledi_transit_domain::geo::haversine_m;
 use bledi_transit_domain::tunables::{MAX_END_WALK_METERS, TAXI_SPEED_MS, WALK_SPEED_MS};
@@ -61,6 +62,89 @@ impl Ord for Item {
             .then_with(|| o.slot.cmp(&self.slot))
     }
 }
+
+const NO_PREV: u32 = u32::MAX;
+
+/// Dijkstra scratch arrays reused by every search on one Rayon worker.
+/// Generation stamps avoid clearing millions of entries per strategy.
+struct Buffers {
+    dist: Vec<f64>,
+    prev: Vec<u32>,
+    seen: Vec<u32>,
+    visited: Vec<u32>,
+    generation: u32,
+}
+
+impl Buffers {
+    fn new(states: usize) -> Self {
+        Self {
+            dist: vec![f64::INFINITY; states],
+            prev: vec![NO_PREV; states],
+            seen: vec![0; states],
+            visited: vec![0; states],
+            generation: 1,
+        }
+    }
+
+    fn next_generation(&mut self) -> u32 {
+        if self.generation == u32::MAX {
+            self.seen.fill(0);
+            self.visited.fill(0);
+            self.generation = 1;
+        } else {
+            self.generation += 1;
+        }
+        self.generation
+    }
+}
+
+/// Bounded pool of Dijkstra scratch buffers. A small pool keeps memory near the
+/// 350 MB target while still overlapping several independent strategy searches.
+struct BufferPool {
+    idle: Mutex<Vec<Arc<Mutex<Buffers>>>>,
+    available: Condvar,
+}
+
+impl BufferPool {
+    fn new(states: usize) -> Self {
+        let size = std::env::var("BLEDI_ROUTE_BUFFERS")
+            .ok()
+            .and_then(|v| v.parse::<usize>().ok())
+            .unwrap_or(3)
+            .max(1);
+        let idle = (0..size)
+            .map(|_| Arc::new(Mutex::new(Buffers::new(states))))
+            .collect();
+        Self {
+            idle: Mutex::new(idle),
+            available: Condvar::new(),
+        }
+    }
+
+    fn acquire(&self) -> BufferHandle<'_> {
+        let mut idle = self.idle.lock().unwrap();
+        loop {
+            if let Some(inner) = idle.pop() {
+                return BufferHandle { inner, pool: self };
+            }
+            idle = self.available.wait(idle).unwrap();
+        }
+    }
+}
+
+struct BufferHandle<'a> {
+    inner: Arc<Mutex<Buffers>>,
+    pool: &'a BufferPool,
+}
+
+impl Drop for BufferHandle<'_> {
+    fn drop(&mut self) {
+        self.pool.idle.lock().unwrap().push(self.inner.clone());
+        self.pool.available.notify_one();
+    }
+}
+
+static BUFFER_POOL: OnceLock<BufferPool> = OnceLock::new();
 
 pub struct Search<'a> {
     pub graph: &'a Graph,
@@ -151,13 +235,17 @@ impl<'a> Search<'a> {
     ) -> Option<SearchResult> {
         let k = self.line_ids.len() + 1;
         let n_states = self.graph.stations.len() * k;
-        let mut dist = vec![f64::INFINITY; n_states];
-        let mut prev: Vec<Option<usize>> = vec![None; n_states];
+        let pool = BUFFER_POOL.get_or_init(|| BufferPool::new(n_states));
+        let handle = pool.acquire();
+        let mut buf = handle.inner.lock().unwrap();
+        let gen = buf.next_generation();
+
         let mut heap = BinaryHeap::new();
         for &(sid, walk_s) in starts {
             let st = self.state(sid, 0);
-            dist[st] = walk_s;
-            prev[st] = None;
+            buf.seen[st] = gen;
+            buf.dist[st] = walk_s;
+            buf.prev[st] = NO_PREV;
             heap.push(Item {
                 cost: walk_s,
                 station: sid as u32,
@@ -168,16 +256,15 @@ impl<'a> Search<'a> {
 
         let mut best_cost = best_cost_bound;
         let mut best_state: Option<usize> = None;
-        let mut visited = vec![false; n_states];
         while let Some(item) = heap.pop() {
             if item.cost >= best_cost {
                 break; // Python's early termination
             }
             let st = self.state(item.station as usize, item.slot);
-            if visited[st] {
+            if buf.visited[st] == gen {
                 continue;
             }
-            visited[st] = true;
+            buf.visited[st] = gen;
 
             if ends.contains(&(item.station as usize)) {
                 let end_walk_s = end_point
@@ -193,7 +280,7 @@ impl<'a> Search<'a> {
                     .unwrap_or(0.0);
                 let total_s = item.cost + end_walk_s;
                 if total_s < best_cost {
-                    let (_, lines) = self.reconstruct(&prev, st, k);
+                    let (_, lines) = self.reconstruct(&buf.prev, st, k);
                     let has_ride = lines.iter().skip(1).any(|line| line.is_some());
                     if !require_ride || has_ride {
                         best_cost = total_s;
@@ -230,9 +317,10 @@ impl<'a> Search<'a> {
                 }
                 let new_cost = item.cost + segment;
                 let ns = self.state(edge.to, arrived_slot);
-                if new_cost < dist[ns] {
-                    dist[ns] = new_cost;
-                    prev[ns] = Some(st);
+                if new_cost < buf.dist[ns] || buf.seen[ns] != gen {
+                    buf.seen[ns] = gen;
+                    buf.dist[ns] = new_cost;
+                    buf.prev[ns] = st as u32;
                     heap.push(Item {
                         cost: new_cost,
                         station: edge.to as u32,
@@ -243,7 +331,7 @@ impl<'a> Search<'a> {
             }
         }
         let final_state = best_state?;
-        let (stations, lines) = self.reconstruct(&prev, final_state, k);
+        let (stations, lines) = self.reconstruct(&buf.prev, final_state, k);
         let end_station = *stations.last()?;
         Some(SearchResult {
             cost_s: best_cost,
@@ -302,16 +390,17 @@ impl<'a> Search<'a> {
 
     fn reconstruct(
         &self,
-        prev: &[Option<usize>],
+        prev: &[u32],
         final_state: usize,
         k: usize,
     ) -> (Vec<usize>, Vec<Option<usize>>) {
         // Guard cycles like Python _reconstruct.
         let mut stations = Vec::new();
         let mut lines = Vec::new();
-        let mut node = Some(final_state);
+        let mut node = final_state as u32;
         let mut seen = HashSet::new();
-        while let Some(s) = node {
+        while node != NO_PREV {
+            let s = node as usize;
             if !seen.insert(s) {
                 break;
             }

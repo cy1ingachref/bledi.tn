@@ -26,6 +26,7 @@ thiserror = "2"
 clap = { version = "4", features = ["derive"] }
 memmap2 = "0.9"
 sha2 = "0.10"
+rayon = "1"
 utoipa = "5"
 # NPZ reading for the rail graph: zip container, deflate members, no extras.
 zip = { version = "9", default-features = false, features = ["deflate"] }
