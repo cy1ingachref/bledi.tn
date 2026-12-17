@@ -376,6 +376,20 @@ detail uses the same graph to stitch missing station pairs. Python's presentatio
 detail was also matched: egress-gap taxi steps omit `mode`, while direct taxi
 steps keep it.
 
+### Road graph port (graph layer)
+
+`bledi-transit-graph::road_graph` ports Python's 250 m snap, component-label
+short-circuit, A* fallback ladder and Douglas-Peucker simplification for the
+`car` and `foot` profiles of `road_graph.npz`. The NPZ reader can select members,
+so the large name and unused bike arrays are never decoded; directed indices are
+`u32` and only the two needed speed columns (in tenths of m/s) plus the two
+component arrays are kept. Twelve real cases from `road_route()` in
+`fixtures/road_route.json` match Python at 1e-6 for geometry, distance and
+duration.
+
+This is graph-layer only: the server does not load the 153 MB road graph yet, so
+HTTP geometry and resident memory are unchanged by this step.
+
 ### Decimal rounding parity
 
 Every presentation rounding that Python performs with `round(x)` now goes
