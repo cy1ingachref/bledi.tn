@@ -7,6 +7,7 @@
 //! integers here (`round_dec` keeps banker's rounding).
 
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::sync::Arc;
 
 use serde_json::{json, Map, Value};
 
@@ -22,6 +23,7 @@ use bledi_transit_graph::catalog_data::{
     line_stops, truthy, CatalogData, LOUAGE_LINKS_FILE, MAP_RAIL_FILE, MAP_ROADS_FILE,
     OVERPASS_FILE,
 };
+use bledi_transit_graph::rail_graph::RailGraph;
 
 /// Python `AppError` codes the catalog raises.
 #[derive(Debug, Clone)]
@@ -41,6 +43,7 @@ impl CatalogError {
 
 pub struct Catalog {
     pub data: CatalogData,
+    rail: Option<Arc<RailGraph>>,
     station_by_id: HashMap<String, usize>,
     line_by_id: HashMap<String, usize>,
     lines_by_number: HashMap<String, Vec<usize>>,
@@ -58,6 +61,11 @@ impl Catalog {
     }
 
     pub fn new(data: CatalogData) -> Self {
+        Self::with_rail(data, None)
+    }
+
+    /// Catalog with the live rail track graph for line-detail stitching.
+    pub fn with_rail(data: CatalogData, rail: Option<Arc<RailGraph>>) -> Self {
         let mut station_by_id = HashMap::new();
         for (i, st) in data.stations.iter().enumerate() {
             if let Some(id) = st.get("id").and_then(Value::as_str) {
@@ -109,6 +117,7 @@ impl Catalog {
 
         Self {
             data,
+            rail,
             station_by_id,
             line_by_id,
             lines_by_number,
@@ -883,13 +892,34 @@ impl Catalog {
             }
             let from_id = a.get("stop_id").and_then(Value::as_str);
             let to_id = b.get("stop_id").and_then(Value::as_str);
-            let pts = self.segment_geometry(from_id, to_id);
             let gap_m = haversine_m(
                 num(a.get("lat")).unwrap_or_default(),
                 num(a.get("lon")).unwrap_or_default(),
                 num(b.get("lat")).unwrap_or_default(),
                 num(b.get("lon")).unwrap_or_default(),
             );
+            let mut pts = self.segment_geometry(from_id, to_id);
+            let mut source = "cache";
+            if pts.is_empty() && matches!(mode, "train" | "metro" | "rail" | "tram") {
+                if let (Some(rail), Some(a_lat), Some(a_lon), Some(b_lat), Some(b_lon)) = (
+                    self.rail.as_deref(),
+                    num(a.get("lat")),
+                    num(a.get("lon")),
+                    num(b.get("lat")),
+                    num(b.get("lon")),
+                ) {
+                    if let Some(track) = rail.track((a_lat, a_lon), (b_lat, b_lon)) {
+                        if track.distance_m >= 0.95 * gap_m {
+                            pts = track
+                                .geometry
+                                .into_iter()
+                                .map(|p| json!([p[0], p[1]]))
+                                .collect();
+                            source = "osm-rail";
+                        }
+                    }
+                }
+            }
             let pair_obj = json!({
                 "from_stop_id": a.get("stop_id"),
                 "to_stop_id": b.get("stop_id"),
@@ -904,7 +934,7 @@ impl Catalog {
                 json!(!has_geometry && gap_m >= GEOMETRY_REQUIRED_M),
             );
             seg.insert("gap_m".into(), round_int(gap_m));
-            seg.insert("source".into(), json!("cache"));
+            seg.insert("source".into(), json!(source));
             seg.insert("geometry".into(), Value::Array(pts.clone()));
             segs.push(Value::Object(seg));
             if has_geometry {

@@ -1418,6 +1418,9 @@ mod tests {
         state.rail =
             bledi_transit_graph::rail_graph::RailGraph::load(&data_dir().join("rail_graph.npz"))
                 .map(Arc::new);
+        if let Ok(data) = bledi_transit_graph::catalog_data::CatalogData::load(&data_dir()) {
+            state.catalog = Some(Arc::new(Catalog::with_rail(data, state.rail.clone())));
+        }
         state.foot_overlay = bledi_transit_graph::overlay_foot::OverlayFootGraph::load(
             &data_dir().join("map_roads.geojson"),
         )
@@ -1938,6 +1941,20 @@ mod tests {
                 "{uri} differs from {fixture}.json"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn line_detail_stitches_live_rail_geometry() {
+        let app = router(state_with_geometry(), 8);
+        let (status, body) = get(app, "/api/v1/lines/train_1_sncft").await;
+        assert_eq!(status, StatusCode::OK);
+        let path =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../fixtures/line_detail_train.json");
+        let fixture: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        assert_eq!(
+            body, fixture["body"],
+            "train line detail differs from Python"
+        );
     }
 
     #[tokio::test]

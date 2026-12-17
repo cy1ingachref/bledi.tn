@@ -258,10 +258,12 @@ Python's FastAPI response models reorder/coerce some catalog output; the Rust
 handlers apply the same model defaults (`StationGeoJSON.type`, the seven
 `StopInfo` fields, float `dist_m`) so the serialized bytes agree.
 
-Residual catalog diff: a line whose stops have live road/rail geometry (for
-example `lines/train_1_sncft`) gets a stitched live `geometry` in Python, while
-Rust reports the cache-only geometry and flags the missing pairs as gaps. This is
-the same live-geometry gap as the route endpoints and is recorded below.
+Rail line detail is now stitched from the live track graph: when the cached
+station-pair geometry misses, `lines/{id}` asks the rail graph for real track
+geometry and uses Python's 95%-of-straight acceptance rule. The full
+`lines/train_1_sncft` body matches a fresh degraded Python response in
+`fixtures/line_detail_train.json`. Bus/louage/rural/taxi pairs still lack the
+full OSM road graph, so those line details remain cache-only with honest gaps.
 
 Like-for-like replay on 2026-12-17 against a current degraded Python instance
 (road graph absent, rail graph and road overlay present) and the Rust service
@@ -360,10 +362,12 @@ and A* now live in the shared `track_search` module used by both graphs. Ten rea
 cases from `track_between()` in `fixtures/rail_track.json` match Python at 1e-6
 for geometry and distance, including the no-track pairs.
 
-The server loads the rail graph at startup and passes it to the router; train,
-metro and tram ride legs prefer real track geometry and are re-timed from its
-distance, with the cached segment as fallback. Python's presentation detail was
-also matched: egress-gap taxi steps omit `mode`, while direct taxi steps keep it.
+The server loads the rail graph at startup and passes it to both the router and
+the catalog. Train, metro and tram ride legs prefer real track geometry and are
+re-timed from its distance, with the cached segment as fallback. Rail line
+detail uses the same graph to stitch missing station pairs. Python's presentation
+detail was also matched: egress-gap taxi steps omit `mode`, while direct taxi
+steps keep it.
 
 ### Decimal rounding parity
 
