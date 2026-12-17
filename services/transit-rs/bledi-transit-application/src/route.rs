@@ -31,6 +31,7 @@ use bledi_transit_domain::tunables::{
     WALK_SPEED_MS,
 };
 use bledi_transit_graph::overlay_foot::OverlayFootGraph;
+use bledi_transit_graph::rail_graph::RailGraph;
 use bledi_transit_graph::{Edge, Graph};
 
 use crate::router::{Search, SearchResult};
@@ -159,6 +160,8 @@ pub struct Router<'a> {
     line_index: HashMap<String, usize>,
     /// Main-road pedestrian overlay used only when the full road graph is absent.
     foot_overlay: Option<&'a OverlayFootGraph>,
+    /// Rail network for real track geometry on ride legs.
+    rail: Option<&'a RailGraph>,
 }
 
 struct Expanded {
@@ -171,12 +174,16 @@ struct Expanded {
 
 impl<'a> Router<'a> {
     pub fn new(graph: &'a Graph) -> Self {
-        Self::with_overlay(graph, None)
+        Self::with_paths(graph, None, None)
     }
 
-    /// Router with the degraded-mode pedestrian overlay attached. `None`
-    /// keeps the old NoPathGeometry behaviour used by the parity fixtures.
-    pub fn with_overlay(graph: &'a Graph, foot_overlay: Option<&'a OverlayFootGraph>) -> Self {
+    /// Router with the degraded-mode pedestrian overlay and the rail track
+    /// graph attached. `None` keeps the parity-fixture behaviour.
+    pub fn with_paths(
+        graph: &'a Graph,
+        foot_overlay: Option<&'a OverlayFootGraph>,
+        rail: Option<&'a RailGraph>,
+    ) -> Self {
         let line_index = graph
             .lines
             .iter()
@@ -187,6 +194,7 @@ impl<'a> Router<'a> {
             search: Search::new(graph),
             line_index,
             foot_overlay,
+            rail,
         }
     }
 
@@ -562,7 +570,26 @@ impl<'a> Router<'a> {
             let raw_mode = line_idx
                 .map(|li| graph.lines[li].raw_mode.clone())
                 .unwrap_or_else(|| "bus".into());
-            let ride_m = edge.map(|e| e.distance_m).unwrap_or(straight_m);
+            let ride_mode = canonical_mode(&raw_mode).to_string();
+            let mut edge = edge_between(graph, a_idx, b_idx, Some(line));
+            let mut seg_m = edge.map(|e| e.distance_m).unwrap_or(straight_m);
+            let mut seg_geom = edge.map(|e| e.geometry.clone()).unwrap_or_default();
+            // Real track first for rail modes: the cache misses most rail
+            // station pairs. A track shorter than 95% of the straight line is
+            // not the real path, so the cache stays the fallback.
+            if matches!(ride_mode.as_str(), "train" | "metro" | "tram") {
+                if let Some(track) = self
+                    .rail
+                    .and_then(|rail| rail.track((a.lat, a.lon), (b.lat, b.lon)))
+                {
+                    if track.distance_m >= 0.95 * straight_m {
+                        seg_geom = track.geometry;
+                        seg_m = track.distance_m;
+                        edge = None; // force re-timing from the real track distance
+                    }
+                }
+            }
+            let ride_m = seg_m;
             let ride_min = edge.map_or_else(
                 || ride_m / 1000.0 / speed_kmh_for_distance(&raw_mode, ride_m) * 60.0,
                 |e| e.time_s / 60.0,
@@ -615,7 +642,6 @@ impl<'a> Router<'a> {
             if !lines.contains(&line.to_string()) {
                 lines.push(line.to_string());
             }
-            let ride_mode = canonical_mode(&raw_mode).to_string();
             let wait_label = if wait_min > 0.0 {
                 format!(" (~{} min d'attente)", round_dec(wait_min, 0) as i64)
             } else {
@@ -644,10 +670,10 @@ impl<'a> Router<'a> {
                 time_s: round1(display_ride_min * 60.0),
                 wait_min: round1(wait_min),
                 label: ride_label,
-                geometry: edge.map(|e| e.geometry.clone()).unwrap_or_default(),
+                geometry: seg_geom,
             });
             legs.push(RideLeg {
-                mode: canonical_mode(&raw_mode).to_string(),
+                mode: ride_mode,
                 line: line.to_string(),
                 from: a.id.clone(),
                 to: b.id.clone(),

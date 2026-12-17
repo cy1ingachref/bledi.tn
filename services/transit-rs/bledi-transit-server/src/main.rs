@@ -194,6 +194,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     if foot_overlay.is_some() {
         tracing::info!("loaded main-road pedestrian overlay");
     }
+    let rail = bledi_transit_graph::rail_graph::RailGraph::load(&data_dir.join("rail_graph.npz"))
+        .map(Arc::new);
+    if rail.is_some() {
+        tracing::info!("loaded rail track graph");
+    }
     let state = AppState {
         info: service_info(&config.data_profile),
         ready: true,
@@ -201,7 +206,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         catalog,
         geocoder,
         seed_file: SEED_FILE.into(),
-        rail_graph_file: data_dir.join("rail_graph.npz").is_file(),
+        rail,
         foot_overlay_file: foot_overlay.is_some(),
         foot_overlay,
     };

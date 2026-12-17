@@ -88,9 +88,8 @@ pub struct AppState {
     pub geocoder: Option<Arc<geocode::Geocoder>>,
     /// Seed file basename reported by `/api/v1/health`.
     pub seed_file: String,
-    /// Whether `rail_graph.npz` exists at the data dir (Python reports this as
-    /// `rail_graph` load status). Rust does not route on the rail graph.
-    pub rail_graph_file: bool,
+    /// Rail network used for real track geometry; `None` when unavailable.
+    pub rail: Option<Arc<bledi_transit_graph::rail_graph::RailGraph>>,
     /// Whether `map_roads.geojson` exists (used for the `foot_overlay` health
     /// field, mirroring Python's degraded/no-road-graph case).
     pub foot_overlay_file: bool,
@@ -164,7 +163,7 @@ async fn api_health(State(state): State<AppState>) -> Response {
         "lines_count": lines,
         // Live road geometry is not ported; routing falls back to cached geometry.
         "road_graph": "missing",
-        "rail_graph": if state.rail_graph_file { "loaded" } else { "missing" },
+        "rail_graph": if state.rail.is_some() { "loaded" } else { "missing" },
         "geometry_mode": "degraded",
         "foot_overlay": if state.foot_overlay_file { "loaded" } else { "missing" },
     });
@@ -717,7 +716,7 @@ async fn route_plan(State(state): State<AppState>, RawQuery(raw): RawQuery) -> R
 
     let max_itineraries = q.max_itineraries as usize;
     let itineraries = plan_routes(
-        &RouteRouter::with_overlay(graph, state.foot_overlay.as_deref()),
+        &RouteRouter::with_paths(graph, state.foot_overlay.as_deref(), state.rail.as_deref()),
         &PlanRequest {
             start,
             end,
@@ -791,8 +790,8 @@ async fn route_transit(State(state): State<AppState>, RawQuery(raw): RawQuery) -
 
     // `route/transit` is the default single search: every mode, standard
     // transfer penalty, default access/egress walk caps.
-    let plan =
-        RouteRouter::with_overlay(graph, state.foot_overlay.as_deref()).route(&RouteRequest {
+    let plan = RouteRouter::with_paths(graph, state.foot_overlay.as_deref(), state.rail.as_deref())
+        .route(&RouteRequest {
             start,
             end,
             allowed_modes: None,
@@ -1398,7 +1397,6 @@ mod tests {
         let catalog = bledi_transit_graph::catalog_data::CatalogData::load(&data_dir())
             .ok()
             .map(|data| Arc::new(Catalog::new(data)));
-        let rail_graph_file = data_dir().join("rail_graph.npz").is_file();
         let foot_overlay_file = data_dir().join("map_roads.geojson").is_file();
         AppState {
             info: bledi_transit_application::service_info("legacy"),
@@ -1407,10 +1405,24 @@ mod tests {
             catalog,
             geocoder: None,
             seed_file: "seed_all_tunisia_routes.tagged.json".into(),
-            rail_graph_file,
+            // Fixture tests compare against NoPathGeometry recordings; the
+            // geometry-enabled state is built explicitly where it is tested.
+            rail: None,
             foot_overlay_file,
             foot_overlay: None,
         }
+    }
+
+    fn state_with_geometry() -> AppState {
+        let mut state = state();
+        state.rail =
+            bledi_transit_graph::rail_graph::RailGraph::load(&data_dir().join("rail_graph.npz"))
+                .map(Arc::new);
+        state.foot_overlay = bledi_transit_graph::overlay_foot::OverlayFootGraph::load(
+            &data_dir().join("map_roads.geojson"),
+        )
+        .map(Arc::new);
+        state
     }
 
     async fn get(app: Router, uri: &str) -> (StatusCode, Value) {
@@ -1539,6 +1551,28 @@ mod tests {
             assert_eq!(it[key], expected[key], "itinerary {key} differs");
         }
         assert_eq!(it["fare_estimate_dinars"], expected["fare_dinars"]);
+    }
+
+    #[tokio::test]
+    async fn rail_geometry_retimes_metro_rides() {
+        // G01 from tests/golden_routes.json. With the rail graph attached, a
+        // metro ride is retimed from the real track instead of the cached
+        // straight line, so the itinerary changes and its geometry grows.
+        const G01: &str = "/api/v1/route/plan?start_lat=36.8002&start_lon=10.19283&end_lat=36.883042&end_lon=10.333452&objective=fastest";
+        let (_, plain) = get(router(state(), 8), G01).await;
+        let (status, geometry) = get(router(state_with_geometry(), 8), G01).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_ne!(
+            plain["itineraries"][0]["duration_min"], geometry["itineraries"][0]["duration_min"],
+            "rail retiming should change the itinerary"
+        );
+        let rail_leg = geometry["itineraries"][0]["legs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|leg| matches!(leg["mode"].as_str(), Some("metro" | "train" | "tram")))
+            .expect("a rail leg in G01");
+        assert!(rail_leg["geometry"].as_array().unwrap().len() > 2);
     }
 
     #[tokio::test]

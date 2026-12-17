@@ -62,13 +62,13 @@ Measured with `scripts/bench_api.py` against a **release** `bledi-transit-server
 (debug numbers are not representative): 54 golden `/route/plan` requests, one
 cold call plus 10 warm calls each, no itinerary-result cache. Before the overlay
 integration, per-request warm p90 was 0.0164 s at the median and 0.0689 s at the
-90th percentile of requests, maximum 0.108 s (G01). After wiring the overlay
-with a bounded lookup cache for its deterministic paths, the figures are 0.0166 s
-median, 0.0668 s at the 90th percentile and 0.1029 s worst. The same six long
-metro/TGM cases exceed the accepted <= 50 ms target; the other 48 are within it.
-The target is therefore **not met yet**. No planner-result caching was added to
-claim it; the remaining work is to reduce the actual search cost for those long
-rides.
+90th percentile of requests, maximum 0.108 s (G01). After wiring the overlay with a bounded lookup cache for its deterministic paths
+the figures were 0.0166 s median, 0.0668 s at the 90th percentile and 0.1029 s
+worst; with rail-track geometry attached they are 0.0166 s median, 0.0643 s at
+the 90th percentile and 0.0992 s worst. The same six long metro/TGM cases exceed
+the accepted <= 50 ms target; the other 48 are within it. The target is therefore
+**not met yet**. No planner-result caching was added to claim it; the remaining
+work is to reduce the actual search cost for those long rides.
 
 ## R0 status (this PR)
 
@@ -263,17 +263,15 @@ example `lines/train_1_sncft`) gets a stitched live `geometry` in Python, while
 Rust reports the cache-only geometry and flags the missing pairs as gaps. This is
 the same live-geometry gap as the route endpoints and is recorded below.
 
-Like-for-like replay on 2026-12-16 against a current degraded Python instance
+Like-for-like replay on 2026-12-17 against a current degraded Python instance
 (road graph absent, rail graph and road overlay present) and the Rust service
-over all 93 `scripts/parity_requests.py` requests first measured **26 identical /
-0 accepted / 67 regressions**. After wiring the pedestrian overlay into Rust
-walk legs it measured **37 identical / 0 accepted / 56 regressions**. The
-remaining regressions are dominated by itinerary count and duration differences
-from Python's live rail and full-road path substitution, which Rust still does
-not port, plus a few fingerprinted map payload shape differences. This is an
-open cutover diff, not an accepted deviation; it is measured against current
-Python, unlike the older tagged corpus which is stale relative to the current
-planner.
+over all 93 `scripts/parity_requests.py` requests progressed from **26 identical /
+0 accepted / 67 regressions** before geometry work, to **37 / 0 / 56** after the
+pedestrian overlay, to **91 identical / 2 accepted / 0 regressions** after the
+rail-track port. The two accepted entries are raw-byte SHA-256 hints on
+fingerprinted map payloads whose parsed shape and counts match; they are not
+semantic response differences. This is measured against current Python, unlike
+the older tagged corpus which is stale relative to the current planner.
 
 `bledi-transit-server` resolves the seed through `BLEDI_DATA_DIR` or the nearest
 ancestor `data/` directory, loads it with `load_legacy`, and keeps serving
@@ -351,6 +349,21 @@ memoised in a bounded cache (routes are deterministic for an immutable graph),
 not planner results. Release warm p90 stayed essentially unchanged: 66.8 ms at
 the 90th percentile of requests and 102.9 ms worst, with the same six long
 metro/TGM cases above 50 ms.
+
+### Rail-track port
+
+`bledi-transit-graph::npz` reads the numeric members of `rail_graph.npz`
+(little-endian C-order arrays; pickled name arrays are skipped), and
+`bledi-transit-graph::rail_graph` ports Python's 900 m snap, A* over the rail
+profile (`espec > 0`, speed `espec/10`) and 95%-of-straight acceptance. Snapping
+and A* now live in the shared `track_search` module used by both graphs. Ten real
+cases from `track_between()` in `fixtures/rail_track.json` match Python at 1e-6
+for geometry and distance, including the no-track pairs.
+
+The server loads the rail graph at startup and passes it to the router; train,
+metro and tram ride legs prefer real track geometry and are re-timed from its
+distance, with the cached segment as fallback. Python's presentation detail was
+also matched: egress-gap taxi steps omit `mode`, while direct taxi steps keep it.
 
 ### Decimal rounding parity
 
