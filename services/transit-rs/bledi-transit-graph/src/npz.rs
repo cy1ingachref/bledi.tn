@@ -5,7 +5,7 @@
 //! (pickled names) are deliberately unsupported; the geometry layer does not
 //! need them.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::Read;
 use std::path::Path;
 
@@ -162,8 +162,13 @@ fn decode_member(bytes: &[u8]) -> Result<NpyArray, String> {
     Ok(NpyArray { shape, data })
 }
 
-/// Read every numeric member of an `.npz` archive, keyed without `.npy`.
-pub fn read_npz(path: &Path) -> Result<HashMap<String, NpyArray>, String> {
+/// Read only the named numeric members of an `.npz` archive, keyed without
+/// `.npy`. Skipping unused members matters for the 153 MB road graph: its name
+/// and component arrays are large but the geometry layer does not need them.
+pub fn read_npz_selected(
+    path: &Path,
+    wanted: &HashSet<&str>,
+) -> Result<HashMap<String, NpyArray>, String> {
     let file = std::fs::File::open(path).map_err(|e| format!("open {}: {e}", path.display()))?;
     let mut archive =
         zip::ZipArchive::new(file).map_err(|e| format!("read {} as zip: {e}", path.display()))?;
@@ -177,6 +182,9 @@ pub fn read_npz(path: &Path) -> Result<HashMap<String, NpyArray>, String> {
             .map_err(|e| format!("zip member {index} name: {e}"))?
             .trim_end_matches(".npy")
             .to_string();
+        if !wanted.contains(name.as_str()) {
+            continue;
+        }
         let mut bytes = Vec::new();
         member
             .read_to_end(&mut bytes)
@@ -193,4 +201,18 @@ pub fn read_npz(path: &Path) -> Result<HashMap<String, NpyArray>, String> {
         }
     }
     Ok(out)
+}
+
+/// Read every numeric member of an `.npz` archive.
+pub fn read_npz(path: &Path) -> Result<HashMap<String, NpyArray>, String> {
+    let file = std::fs::File::open(path).map_err(|e| format!("open {}: {e}", path.display()))?;
+    let archive =
+        zip::ZipArchive::new(file).map_err(|e| format!("read {} as zip: {e}", path.display()))?;
+    let wanted: HashSet<String> = archive
+        .file_names()
+        .filter_map(|name| name.ok())
+        .map(|name| name.trim_end_matches(".npy").to_string())
+        .collect();
+    let wanted_refs: HashSet<&str> = wanted.iter().map(String::as_str).collect();
+    read_npz_selected(path, &wanted_refs)
 }

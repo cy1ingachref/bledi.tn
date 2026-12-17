@@ -28,6 +28,101 @@ pub struct Grid {
     nodes: Vec<usize>,
 }
 
+impl Grid {
+    /// Index the nodes that can start a move in one profile. Python uses a
+    /// counting sort by cell, preserving node order within each cell.
+    pub fn build(lat: &[f64], lon: &[f64], active: impl Iterator<Item = usize>) -> Self {
+        let lat_min = lat.iter().copied().fold(f64::INFINITY, f64::min);
+        let lat_max = lat.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        let lon_min = lon.iter().copied().fold(f64::INFINITY, f64::min);
+        let lon_max = lon.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        let n_lat = ((lat_max - lat_min) / GRID_CELL_DEG).floor() as usize + 1;
+        let n_lon = ((lon_max - lon_min) / GRID_CELL_DEG).floor() as usize + 1;
+        let mut cell_nodes: Vec<(usize, usize)> = active
+            .map(|n| {
+                let i = (((lat[n] - lat_min) / GRID_CELL_DEG) as i64).clamp(0, n_lat as i64 - 1);
+                let j = (((lon[n] - lon_min) / GRID_CELL_DEG) as i64).clamp(0, n_lon as i64 - 1);
+                ((i as usize) * n_lon + (j as usize), n)
+            })
+            .collect();
+        cell_nodes.sort_by_key(|&(flat, _)| flat);
+        let mut counts = vec![0usize; n_lat * n_lon];
+        for &(flat, _) in &cell_nodes {
+            counts[flat] += 1;
+        }
+        let mut off = vec![0usize; counts.len() + 1];
+        for i in 0..counts.len() {
+            off[i + 1] = off[i] + counts[i];
+        }
+        let nodes = cell_nodes.into_iter().map(|(_, n)| n).collect();
+        Self {
+            cell: GRID_CELL_DEG,
+            lat0: lat_min,
+            lon0: lon_min,
+            n_lat,
+            n_lon,
+            off,
+            nodes,
+        }
+    }
+
+    /// Up to `want` usable nodes within `max_m`, nearest first, with distance.
+    pub fn snap(
+        &self,
+        lat: f64,
+        lon: f64,
+        max_m: f64,
+        want: usize,
+        node_lat: &[f64],
+        node_lon: &[f64],
+    ) -> Vec<(usize, f64)> {
+        let ci = (((lat - self.lat0) / self.cell) as i64).clamp(0, self.n_lat as i64 - 1) as usize;
+        let cj = (((lon - self.lon0) / self.cell) as i64).clamp(0, self.n_lon as i64 - 1) as usize;
+        let max_ring = (max_m / M_PER_DEG / self.cell) as i32 + 1;
+        let mut seen: Vec<(usize, f64)> = Vec::new();
+
+        for ring in 0..=max_ring {
+            if let Some((_, best)) = seen.iter().min_by(|a, b| a.1.total_cmp(&b.1)) {
+                if ring as f64 * self.cell * M_PER_DEG > *best {
+                    break;
+                }
+            }
+            let mut candidates: Vec<usize> = Vec::new();
+            for di in -ring..=ring {
+                for dj in -ring..=ring {
+                    if ring > 0 && di.abs().max(dj.abs()) != ring {
+                        continue;
+                    }
+                    let i = ci as i32 + di;
+                    let j = cj as i32 + dj;
+                    if i < 0 || j < 0 || i as usize >= self.n_lat || j as usize >= self.n_lon {
+                        continue;
+                    }
+                    let flat = (i as usize) * self.n_lon + (j as usize);
+                    candidates.extend_from_slice(&self.nodes[self.off[flat]..self.off[flat + 1]]);
+                }
+            }
+            for node in candidates {
+                let dist = haversine_m(lat, lon, node_lat[node], node_lon[node]);
+                if dist > max_m {
+                    continue;
+                }
+                match seen.iter_mut().find(|(n, _)| *n == node) {
+                    Some((_, existing)) => {
+                        if dist < *existing {
+                            *existing = dist;
+                        }
+                    }
+                    None => seen.push((node, dist)),
+                }
+            }
+        }
+        seen.sort_by(|a, b| a.1.total_cmp(&b.1));
+        seen.truncate(want);
+        seen
+    }
+}
+
 /// Directed edges with one routed profile and a snapping grid.
 #[derive(Debug)]
 pub struct TrackGraph {
