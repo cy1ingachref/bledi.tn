@@ -278,7 +278,9 @@ pedestrian overlay, to **91 identical / 2 accepted / 0 regressions** after the
 rail-track port. The two accepted entries are raw-byte SHA-256 hints on
 fingerprinted map payloads whose parsed shape and counts match; they are not
 semantic response differences. This is measured against current Python, unlike
-the older tagged corpus which is stale relative to the current planner.
+the older tagged corpus which is stale relative to the current planner. The same
+comparison now runs in `.github/workflows/http-parity.yml` on Python or Rust
+changes as a non-blocking job, with the full report uploaded as an artefact.
 
 `bledi-transit-server` resolves the seed through `BLEDI_DATA_DIR` or the nearest
 ancestor `data/` directory, loads it with `load_legacy`, and keeps serving
