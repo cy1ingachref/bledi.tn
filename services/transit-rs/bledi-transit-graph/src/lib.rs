@@ -258,7 +258,10 @@ impl Graph {
 }
 
 pub mod catalog_data;
+pub mod npz;
 pub mod overlay_foot;
+pub mod rail_graph;
+pub mod track_search;
 
 // Mirrors the Python line_edge signature.
 #[allow(clippy::too_many_arguments)]

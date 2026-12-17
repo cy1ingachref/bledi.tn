@@ -68,8 +68,12 @@ pub fn polyline(pts: &[[f64; 2]]) -> Value {
 pub fn step_json(s: &RouteStep) -> Value {
     let mut m = Map::new();
     m.insert("type".into(), json!(s.kind));
-    if let Some(mode) = &s.mode {
-        m.insert("mode".into(), json!(mode));
+    // Python omits `mode` on egress gap taxis but includes it on direct taxis.
+    let include_mode = s.kind != "taxi" || s.from_name.is_none();
+    if include_mode {
+        if let Some(mode) = &s.mode {
+            m.insert("mode".into(), json!(mode));
+        }
     }
     if s.kind == "ride" {
         m.insert("line".into(), json!(s.line));
