@@ -5,6 +5,8 @@
 
 use std::collections::HashSet;
 
+use rayon::prelude::*;
+
 use crate::route::{RideLeg, RouteMode, RoutePlan, RouteRequest, RouteStep, Router};
 use crate::router::{Search, SearchResult};
 use bledi_transit_domain::fares::{fare_for_itinerary, round_dec};
@@ -278,55 +280,58 @@ pub fn plan_routes(router: &Router, req: &PlanRequest<'_>) -> Vec<Presented> {
         }
     }
 
-    let mut candidates: Vec<RouteCandidate> = Vec::new();
-    for (name, penalty, allowed) in &strategies {
-        let Some(plan) = router.route(&RouteRequest {
-            start: req.start,
-            end: req.end,
-            allowed_modes: allowed.as_ref(),
-            transfer_penalty_s: Some(*penalty),
-            max_walk_m: req.max_walk_m,
-        }) else {
-            continue;
-        };
-        // Skip the degenerate pure-straight-line walk unless nothing else is
-        // found; it is offered as a last resort below.
-        if plan.steps.is_empty() || (plan.mode == RouteMode::Walk && plan.steps.len() <= 1) {
-            continue;
-        }
-        let rides = plan.steps.iter().filter(|s| s.kind == "ride").count();
-        if rides == 0 && plan.duration_min > MAX_PURE_WALK_MIN {
-            continue;
-        }
-        let ride_lines: Vec<String> = plan.legs.iter().map(|l| l.line.clone()).collect();
-        let transfers = count_transfers(&ride_lines);
-        if req.max_transfers.is_some_and(|m| transfers > m) {
-            continue;
-        }
-        let walk_m: f64 = plan
-            .steps
-            .iter()
-            .filter(|s| s.kind == "walk")
-            .map(|s| s.distance_m)
-            .sum();
-        let walk_min = plan
-            .steps
-            .iter()
-            .filter(|s| s.kind == "walk")
-            .map(|s| s.duration_min)
-            .sum();
-        candidates.push(RouteCandidate {
-            searched_for: (*name).to_string(),
-            signature: route_signature(&plan),
-            duration_s: plan.duration_min * 60.0,
-            transfers,
-            fare_estimate: fare_for_steps(&plan.steps),
-            modes_used: modes_used(&plan.steps),
-            walk_m,
-            walk_min,
-            plan,
-        });
-    }
+    // The strategy searches are independent. `par_iter` preserves declaration
+    // order when collected, so ranking and dedup keep Python's tie-breaking.
+    let searched: Vec<Option<RouteCandidate>> = strategies
+        .par_iter()
+        .map(|(name, penalty, allowed)| {
+            let plan = router.route(&RouteRequest {
+                start: req.start,
+                end: req.end,
+                allowed_modes: allowed.as_ref(),
+                transfer_penalty_s: Some(*penalty),
+                max_walk_m: req.max_walk_m,
+            })?;
+            // Skip the degenerate pure-straight-line walk unless nothing else
+            // is found; it is offered as a last resort below.
+            if plan.steps.is_empty() || (plan.mode == RouteMode::Walk && plan.steps.len() <= 1) {
+                return None;
+            }
+            let rides = plan.steps.iter().filter(|s| s.kind == "ride").count();
+            if rides == 0 && plan.duration_min > MAX_PURE_WALK_MIN {
+                return None;
+            }
+            let ride_lines: Vec<String> = plan.legs.iter().map(|l| l.line.clone()).collect();
+            let transfers = count_transfers(&ride_lines);
+            if req.max_transfers.is_some_and(|m| transfers > m) {
+                return None;
+            }
+            let walk_m: f64 = plan
+                .steps
+                .iter()
+                .filter(|s| s.kind == "walk")
+                .map(|s| s.distance_m)
+                .sum();
+            let walk_min = plan
+                .steps
+                .iter()
+                .filter(|s| s.kind == "walk")
+                .map(|s| s.duration_min)
+                .sum();
+            Some(RouteCandidate {
+                searched_for: (*name).to_string(),
+                signature: route_signature(&plan),
+                duration_s: plan.duration_min * 60.0,
+                transfers,
+                fare_estimate: fare_for_steps(&plan.steps),
+                modes_used: modes_used(&plan.steps),
+                walk_m,
+                walk_min,
+                plan,
+            })
+        })
+        .collect();
+    let mut candidates: Vec<RouteCandidate> = searched.into_iter().flatten().collect();
 
     // Drop candidates that are absurd to walk when any sane alternative exists
     // (rail-only can otherwise reach the destination via a 25 km walk).
