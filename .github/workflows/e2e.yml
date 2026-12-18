@@ -1,10 +1,11 @@
 name: End to end
 
-# Opt-in through the "e2e" label, to save Actions minutes.
+# Runs on every PR to main by default. The skip-e2e label opts out for
+# documentation-only or emergency changes; manual dispatch always runs it.
 on:
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, labeled]
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
 
 permissions:
@@ -14,8 +15,7 @@ jobs:
   e2e:
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      (contains(github.event.pull_request.labels.*.name, 'e2e') &&
-       (github.event.action != 'labeled' || github.event.label.name == 'e2e'))
+      !contains(github.event.pull_request.labels.*.name, 'skip-e2e')
     # Job level, so a skipped run (another label added) does not cancel a live one.
     concurrency:
       group: ${{ github.workflow }}-${{ github.ref }}-${{ github.run_id }}
@@ -45,8 +45,7 @@ jobs:
   stack:
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      (contains(github.event.pull_request.labels.*.name, 'e2e') &&
-       (github.event.action != 'labeled' || github.event.label.name == 'e2e'))
+      !contains(github.event.pull_request.labels.*.name, 'skip-e2e')
     concurrency:
       group: ${{ github.workflow }}-stack-${{ github.ref }}-${{ github.run_id }}
       cancel-in-progress: false
@@ -77,8 +76,7 @@ jobs:
     # allowlist check is dependency-free; the interaction check needs Playwright.
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      (contains(github.event.pull_request.labels.*.name, 'e2e') &&
-       (github.event.action != 'labeled' || github.event.label.name == 'e2e'))
+      !contains(github.event.pull_request.labels.*.name, 'skip-e2e')
     concurrency:
       group: ${{ github.workflow }}-csp-browser-${{ github.ref }}-${{ github.run_id }}
       cancel-in-progress: false
