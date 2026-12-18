@@ -13,7 +13,7 @@
 use std::cmp::{Ordering, Reverse};
 use std::collections::{BinaryHeap, HashMap};
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{Arc, Condvar, Mutex};
 
 use bledi_transit_domain::geo::{haversine_m, polyline_length};
 
@@ -195,6 +195,87 @@ impl AStarScratch {
             slot = (slot + 1) & mask;
         }
     }
+
+    /// Release oversized tables when a scratch returns to the pool so a few
+    /// expensive searches cannot pin tens of megabytes of resident memory.
+    fn trim(&mut self) {
+        const MAX_IDLE_TABLE: usize = 1 << 17;
+        if self.table.len() > MAX_IDLE_TABLE {
+            self.table = vec![NO_EDGE; MAX_IDLE_TABLE];
+            self.touched.clear();
+            self.touched.shrink_to(MAX_IDLE_TABLE);
+            self.entries.shrink_to(MAX_IDLE_TABLE);
+        }
+    }
+}
+
+/// A bounded pool of A* scratch tables. A single shared table serialised all
+/// road geometry lookups when several strategy searches ran in parallel; a
+/// small pool lets independent searches overlap without allocating one table
+/// per request.
+#[derive(Debug)]
+struct ScratchPoolState {
+    idle: Vec<Arc<Mutex<AStarScratch>>>,
+    created: usize,
+}
+
+#[derive(Debug)]
+struct ScratchPool {
+    state: Mutex<ScratchPoolState>,
+    available: Condvar,
+    cap: usize,
+}
+
+impl ScratchPool {
+    fn new() -> Self {
+        let cap = std::env::var("BLEDI_ROAD_BUFFERS")
+            .ok()
+            .and_then(|v| v.parse::<usize>().ok())
+            .unwrap_or(2)
+            .max(1);
+        Self {
+            state: Mutex::new(ScratchPoolState {
+                idle: Vec::new(),
+                created: 0,
+            }),
+            available: Condvar::new(),
+            cap,
+        }
+    }
+
+    fn acquire(&self) -> ScratchHandle<'_> {
+        let mut state = self.state.lock().unwrap();
+        loop {
+            if let Some(inner) = state.idle.pop() {
+                return ScratchHandle { inner, pool: self };
+            }
+            if state.created < self.cap {
+                state.created += 1;
+                drop(state);
+                let inner = Arc::new(Mutex::new(AStarScratch::default()));
+                return ScratchHandle { inner, pool: self };
+            }
+            state = self.available.wait(state).unwrap();
+        }
+    }
+}
+
+struct ScratchHandle<'a> {
+    inner: Arc<Mutex<AStarScratch>>,
+    pool: &'a ScratchPool,
+}
+
+impl Drop for ScratchHandle<'_> {
+    fn drop(&mut self) {
+        self.inner.lock().unwrap().trim();
+        self.pool
+            .state
+            .lock()
+            .unwrap()
+            .idle
+            .push(self.inner.clone());
+        self.pool.available.notify_one();
+    }
 }
 
 /// The road network and its two routed profiles.
@@ -211,7 +292,7 @@ pub struct RoadGraph {
     grid: RoadGrid,
     profiles: Vec<Profile>,
     cache: Mutex<RouteCache>,
-    scratch: Mutex<AStarScratch>,
+    scratch: ScratchPool,
 }
 
 #[inline]
@@ -583,7 +664,7 @@ impl RoadGraph {
             grid,
             profiles,
             cache: Mutex::new(HashMap::new()),
-            scratch: Mutex::new(AStarScratch::default()),
+            scratch: ScratchPool::new(),
         })
     }
 
@@ -867,7 +948,8 @@ impl RoadGraph {
         let cost_cap = to_dst(src) / profile.min_speed * UNREACHABLE_COST_FACTOR;
         let shift = mode_index * 4;
 
-        let mut scratch = self.scratch.lock().unwrap();
+        let scratch_handle = self.scratch.acquire();
+        let mut scratch = scratch_handle.inner.lock().unwrap();
         scratch.reset();
         let mut heap = BinaryHeap::new();
         let src_idx = scratch.find_or_insert(src as u32);
