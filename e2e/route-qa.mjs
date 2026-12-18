@@ -164,10 +164,6 @@ async function assertGeometryMode(page, plan, { complete, label }) {
   }
   check(it.geometry_complete === false, `${label}: geometry_complete true in degraded mode`);
   check(notice === 1, `${label}: gap notice missing in degraded mode`);
-  const routeFeats = await sourceFeatures(page, "route");
-  const walkFeats = await sourceFeatures(page, "walks");
-  // Cached geometry is still real for the legs that have it (the chip draws 18
-  // real segments in degraded mode). A gap leg never gets a drawn segment.
   const legs = Array.isArray(it.legs) ? it.legs : [];
   const geomLegs = legs.filter(
     (l) => Array.isArray(l.geometry) && l.geometry.length >= 2,
@@ -175,8 +171,12 @@ async function assertGeometryMode(page, plan, { complete, label }) {
   const walkGeom = legs.filter(
     (l) => l.type === "walk" && Array.isArray(l.geometry) && l.geometry.length >= 2,
   ).length;
-  // The map draws every geometry-bearing leg in "route" and repeats walk legs
-  // in "walks"; a gap leg has no geometry and must never be drawn.
+  // Wait for the expected counts instead of sampling an empty source right
+  // after a slow backend response: setData happens after the plan renders.
+  const routeFeats = await sourceFeatures(page, "route", geomLegs);
+  const walkFeats = await sourceFeatures(page, "walks", walkGeom);
+  // Cached geometry is still real for the legs that have it. A gap leg never
+  // gets a drawn segment.
   check(
     routeFeats === geomLegs && walkFeats === walkGeom,
     `${label}: drew ${routeFeats}+${walkFeats} segments but the plan has ${geomLegs} geometry legs (${walkGeom} walks); gaps: ${JSON.stringify(it.gaps)}`,
@@ -428,10 +428,12 @@ try {
         await pickPlace(page, "Arrivée", to.query, { name: to.name, station: true });
       });
       await waitState(page, "ok");
-      // Ranking is data-dependent: select the louage option explicitly so this
-      // case always checks louage presentation/geometry, not which mode the
-      // planner happened to rank first.
-      await selectMode(page, "louaj");
+      if (expected === "louaj") {
+        // Ranking is data-dependent: select the louage option explicitly so
+        // this case always checks louage presentation/geometry, not which
+        // mode the planner happened to rank first.
+        await selectMode(page, "louaj");
+      }
 
       const route = await selectedRoute(page);
       check(route.count === 1, `expected one selected route option, got ${route.count}`);
