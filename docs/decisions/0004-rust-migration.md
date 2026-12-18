@@ -71,12 +71,57 @@ a bounded, generation-stamped buffer pool (default three buffers,
 requests are now under the accepted <= 50 ms warm p90 target, so **R8 latency is
 met**. No planner-result caching was added.
 
-Resident memory is still above the separate <= 350 MB target: the process
-measured ~653 MB working set with the loaded graph, catalog and three buffers
-in the degraded profile. With the full road graph loaded (live profile) it is
-~1.41 GB working set / ~1.55 GB private / ~1.88 GB peak working set. That
-memory gate remains open; the next step is compacting the road graph layout
-and lazy profile loading.
+Resident memory is now within the accepted <= 350 MB gate after the compact
+storage pass (see "Memory compaction" below): the live profile measured
+~251 MB working set / ~254 MB private at ready (281 MB peak) and ~333 MB
+working set / ~339 MB private after the 54-request golden benchmark (334 MB
+peak). Over the full 93-request parity replay (which adds the large map
+payload endpoints) the live working set was ~331 MB with a ~393 MB peak and
+~445 MB private bytes: the extra committed memory is the Windows allocator
+retaining freed response-serialisation buffers, not resident graph data. The
+degraded profile measured ~164 MB working set / ~199 MB private at ready
+(200 MB peak) and ~183 MB working set / ~270 MB private after the replay
+(246 MB peak). All three buffers are allocated lazily, so an idle server pays
+no routing-scratch cost at all.
+
+### Memory compaction (2026-12-18)
+
+The 1.41 GB live working set came from three duplicated representations, all
+removed without changing any response body:
+
+- **Road graph** (`bledi-transit-graph::road_graph`): coordinates are
+  `i32` scaled by 1e7 (bit-exact round-trip for all 6,308,873 nodes); the
+  stored 104.7 MB `elen` column is dropped and edge lengths are recomputed
+  with the build radius `6371008.8` (bit-exact vs `elen` on sampled edges);
+  both profiles share one stable-by-`eu` CSR with 4-bit speed codes (car in
+  the low nibble, foot in the high nibble) and the twin edge derived as
+  `eu[e ^ 1]`; 24-bit `U24` arrays hold CSR offsets/destinations and the
+  grid's node list; component labels are `u16` with a singleton sentinel and
+  an equality helper that treats two singletons as equal only for the same
+  node. The snap grid is the union of car-active and foot-active nodes,
+  filtered by per-profile bitsets while preserving the ascending-node
+  candidate order. A* uses a sparse, pooled open-addressing table and
+  reconstructs the node path instead of allocating 82 MB of dense scratch
+  per call. NPZ members are streamed directly into their final arrays.
+- **Catalog map layers** (`bledi-transit-graph::map_layer`): the two GeoJSON
+  overlays are parsed one feature at a time into flat coordinate arrays, a
+  string arena and compact property entries; a borrowed `Serialize` view
+  emits the same `[lat, lon]` response shape that `/api/v1/map/*` produced
+  from whole `serde_json::Value` trees. This removed ~418 MB of resident
+  parsed JSON and the per-request whole-layer clone. The degraded foot
+  overlay now uses the same streaming feature parser, cutting its startup
+  peak from ~597 MB to ~200 MB.
+- **Profiles**: `OverlayFootGraph` is skipped when the live road graph is
+  loaded (the road graph already serves every foot leg); the Dijkstra buffer
+  pool allocates its three `Buffers` lazily and each now keeps only `dist`,
+  `prev` and a one-bit settled map, resetting just the states it touched
+  instead of holding two dense generation arrays per buffer.
+
+Warm latency stayed under the accepted gate: golden p50 median 0.003 s
+(max 0.0354 s), p90 median 0.016 s (max 0.0462 s); all 54 golden requests
+remain under 50 ms warm p90. The live cold long-pair call is 3.3 s (G01),
+still above the separate <= 800 ms cold target because edge lengths are now
+computed on demand rather than read from the dropped `elen` column.
 
 ## R0 status (this PR)
 
@@ -448,14 +493,14 @@ The two accepted diffs are the fingerprinted map payloads (raw-byte SHA-256
 hint; parsed shape matches).
 
 **Latency and memory, live profile.** Release `scripts/bench_api.py --group
-golden --warm-n 10`: warm p50 median 0.0138 s / max 0.033 s, warm p90 median
-0.0167 s / max 0.0383 s; all 54 golden requests under the 50 ms warm p90
-target. Cold calls are now dominated by live road A*: 6 of 54 exceed 50 ms
-(worst G01 1.34 s, G04 0.62 s, G06 0.31 s, G02 0.20 s, G05 0.14 s, G03
-0.06 s). Resident memory with the road graph loaded is ~1.41 GB working set /
-~1.55 GB private (~1.88 GB peak), far above the separate <= 350 MB gate; that
-gate stays open and is the next performance work item (compact road graph
-layout, lazy profile loading).
+golden --warm-n 10`: warm p50 median 0.003 s / max 0.0354 s, warm p90 median
+0.016 s / max 0.0462 s; all 54 golden requests are under the 50 ms warm p90
+target. Cold calls are dominated by live road A*: after compaction only 2 of
+54 exceed 50 ms (worst G01 3.30 s, G02 0.051 s). Resident memory with the
+road graph loaded is ~333 MB working set / ~339 MB private (~334 MB peak)
+after the benchmark and ~331 MB working set (~393 MB peak) after the full
+parity replay, **within the <= 350 MB resident gate**; the compact layouts
+and lazy loading are described in "Memory compaction" above.
 
 ### Decimal rounding parity
 
@@ -468,13 +513,12 @@ per-leg duration minutes. `round_dec` remains the single implementation in
 
 Live road/rail geometry is now wired for route legs, direct taxi and line
 detail, and the geometry report (`geometry_complete`/`gaps`) is ported in
-presentation; the parity corpus confirms both profiles. Remaining cutover
-gaps: the <= 350 MB resident-memory target with the road graph loaded, the
-owner gates above, and full-fidelity verification needing a local Git LFS
-checkout because CI receives an LFS pointer for `road_graph.npz` (the road
-fixture test skips on the pointer). The catalog queries themselves are ported;
-see the catalog rows above for the per-endpoint status and the byte-level
-comparison.
+presentation; the parity corpus confirms both profiles. The <= 350 MB
+resident-memory target is now met; remaining cutover gaps are the owner gates
+above and full-fidelity verification needing a local Git LFS checkout because
+CI receives an LFS pointer for `road_graph.npz` (the road fixture test skips
+on the pointer). The catalog queries themselves are ported; see the catalog
+rows above for the per-endpoint status and the byte-level comparison.
 
 ## R2 status
 

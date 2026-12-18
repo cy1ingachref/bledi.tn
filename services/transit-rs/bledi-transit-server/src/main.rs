@@ -224,7 +224,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     if taxi.is_some() {
         tracing::info!("loaded cached taxi geometry");
     }
-    let foot_overlay = OverlayFootGraph::load(&data_dir.join("map_roads.geojson")).map(Arc::new);
+    // In the live profile the full road graph serves every foot leg; the
+    // main-road overlay is only a degraded fallback and would duplicate the
+    // parsed map_roads data for nothing.
+    let foot_overlay = if road.is_some() {
+        None
+    } else {
+        OverlayFootGraph::load(&data_dir.join("map_roads.geojson")).map(Arc::new)
+    };
     if foot_overlay.is_some() {
         tracing::info!("loaded main-road pedestrian overlay");
     }

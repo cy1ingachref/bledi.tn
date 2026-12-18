@@ -66,13 +66,15 @@ impl Ord for Item {
 const NO_PREV: u32 = u32::MAX;
 
 /// Dijkstra scratch arrays reused by every search on one Rayon worker.
-/// Generation stamps avoid clearing millions of entries per strategy.
+/// Only states touched by the current search are written, and reset at the end
+/// of the search, so a buffer stays proportional to its dense arrays (12 bytes
+/// per state plus a one-bit settled map) without a per-search clear.
 struct Buffers {
     dist: Vec<f64>,
     prev: Vec<u32>,
-    seen: Vec<u32>,
-    visited: Vec<u32>,
-    generation: u32,
+    settled: Vec<u64>,
+    touched: Vec<u32>,
+    settled_nodes: Vec<u32>,
 }
 
 impl Buffers {
@@ -80,54 +82,84 @@ impl Buffers {
         Self {
             dist: vec![f64::INFINITY; states],
             prev: vec![NO_PREV; states],
-            seen: vec![0; states],
-            visited: vec![0; states],
-            generation: 1,
+            settled: vec![0; states.div_ceil(64)],
+            touched: Vec::new(),
+            settled_nodes: Vec::new(),
         }
     }
 
-    fn next_generation(&mut self) -> u32 {
-        if self.generation == u32::MAX {
-            self.seen.fill(0);
-            self.visited.fill(0);
-            self.generation = 1;
-        } else {
-            self.generation += 1;
+    #[inline]
+    fn is_settled(&self, state: usize) -> bool {
+        self.settled[state >> 6] & (1u64 << (state & 63)) != 0
+    }
+
+    #[inline]
+    fn mark_settled(&mut self, state: usize) {
+        self.settled[state >> 6] |= 1u64 << (state & 63);
+        self.settled_nodes.push(state as u32);
+    }
+
+    fn reset(&mut self) {
+        for &state in &self.touched {
+            let state = state as usize;
+            self.dist[state] = f64::INFINITY;
+            self.prev[state] = NO_PREV;
         }
-        self.generation
+        self.touched.clear();
+        for &state in &self.settled_nodes {
+            let state = state as usize;
+            self.settled[state >> 6] &= !(1u64 << (state & 63));
+        }
+        self.settled_nodes.clear();
     }
 }
 
-/// Bounded pool of Dijkstra scratch buffers. A small pool keeps memory near the
-/// 350 MB target while still overlapping several independent strategy searches.
+/// Bounded pool of Dijkstra scratch buffers. Buffers are allocated lazily on
+/// demand up to the configured cap, so an idle server pays nothing and a busy
+/// one never exceeds a fixed number of dense state arrays.
+struct PoolState {
+    idle: Vec<Arc<Mutex<Buffers>>>,
+    created: usize,
+}
+
 struct BufferPool {
-    idle: Mutex<Vec<Arc<Mutex<Buffers>>>>,
+    states: usize,
+    max: usize,
+    state: Mutex<PoolState>,
     available: Condvar,
 }
 
 impl BufferPool {
     fn new(states: usize) -> Self {
-        let size = std::env::var("BLEDI_ROUTE_BUFFERS")
+        let max = std::env::var("BLEDI_ROUTE_BUFFERS")
             .ok()
             .and_then(|v| v.parse::<usize>().ok())
             .unwrap_or(3)
             .max(1);
-        let idle = (0..size)
-            .map(|_| Arc::new(Mutex::new(Buffers::new(states))))
-            .collect();
         Self {
-            idle: Mutex::new(idle),
+            states,
+            max,
+            state: Mutex::new(PoolState {
+                idle: Vec::new(),
+                created: 0,
+            }),
             available: Condvar::new(),
         }
     }
 
     fn acquire(&self) -> BufferHandle<'_> {
-        let mut idle = self.idle.lock().unwrap();
+        let mut state = self.state.lock().unwrap();
         loop {
-            if let Some(inner) = idle.pop() {
+            if let Some(inner) = state.idle.pop() {
                 return BufferHandle { inner, pool: self };
             }
-            idle = self.available.wait(idle).unwrap();
+            if state.created < self.max {
+                state.created += 1;
+                drop(state);
+                let inner = Arc::new(Mutex::new(Buffers::new(self.states)));
+                return BufferHandle { inner, pool: self };
+            }
+            state = self.available.wait(state).unwrap();
         }
     }
 }
@@ -139,7 +171,12 @@ struct BufferHandle<'a> {
 
 impl Drop for BufferHandle<'_> {
     fn drop(&mut self) {
-        self.pool.idle.lock().unwrap().push(self.inner.clone());
+        self.pool
+            .state
+            .lock()
+            .unwrap()
+            .idle
+            .push(self.inner.clone());
         self.pool.available.notify_one();
     }
 }
@@ -238,107 +275,116 @@ impl<'a> Search<'a> {
         let pool = BUFFER_POOL.get_or_init(|| BufferPool::new(n_states));
         let handle = pool.acquire();
         let mut buf = handle.inner.lock().unwrap();
-        let gen = buf.next_generation();
 
-        let mut heap = BinaryHeap::new();
-        for &(sid, walk_s) in starts {
-            let st = self.state(sid, 0);
-            buf.seen[st] = gen;
-            buf.dist[st] = walk_s;
-            buf.prev[st] = NO_PREV;
-            heap.push(Item {
-                cost: walk_s,
-                station: sid as u32,
-                slot: 0,
-                rank: self.station_rank[sid],
-            });
-        }
-
-        let mut best_cost = best_cost_bound;
-        let mut best_state: Option<usize> = None;
-        while let Some(item) = heap.pop() {
-            if item.cost >= best_cost {
-                break; // Python's early termination
+        let result = (|| -> Option<SearchResult> {
+            let mut heap = BinaryHeap::new();
+            for &(sid, walk_s) in starts {
+                let st = self.state(sid, 0);
+                if buf.dist[st] == f64::INFINITY {
+                    buf.touched.push(st as u32);
+                }
+                buf.dist[st] = walk_s;
+                buf.prev[st] = NO_PREV;
+                heap.push(Item {
+                    cost: walk_s,
+                    station: sid as u32,
+                    slot: 0,
+                    rank: self.station_rank[sid],
+                });
             }
-            let st = self.state(item.station as usize, item.slot);
-            if buf.visited[st] == gen {
-                continue;
-            }
-            buf.visited[st] = gen;
 
-            if ends.contains(&(item.station as usize)) {
-                let end_walk_s = end_point
-                    .map(|(end_lat, end_lon)| {
-                        let station = &self.graph.stations[item.station as usize];
-                        let end_walk_m = haversine_m(station.lat, station.lon, end_lat, end_lon);
-                        if end_walk_m > MAX_END_WALK_METERS {
-                            end_walk_m / TAXI_SPEED_MS
-                        } else {
-                            end_walk_m / WALK_SPEED_MS
+            let mut best_cost = best_cost_bound;
+            let mut best_state: Option<usize> = None;
+            while let Some(item) = heap.pop() {
+                if item.cost >= best_cost {
+                    break; // Python's early termination
+                }
+                let st = self.state(item.station as usize, item.slot);
+                if buf.is_settled(st) {
+                    continue;
+                }
+                buf.mark_settled(st);
+
+                if ends.contains(&(item.station as usize)) {
+                    let end_walk_s = end_point
+                        .map(|(end_lat, end_lon)| {
+                            let station = &self.graph.stations[item.station as usize];
+                            let end_walk_m =
+                                haversine_m(station.lat, station.lon, end_lat, end_lon);
+                            if end_walk_m > MAX_END_WALK_METERS {
+                                end_walk_m / TAXI_SPEED_MS
+                            } else {
+                                end_walk_m / WALK_SPEED_MS
+                            }
+                        })
+                        .unwrap_or(0.0);
+                    let total_s = item.cost + end_walk_s;
+                    if total_s < best_cost {
+                        let (_, lines) = self.reconstruct(&buf.prev, st, k);
+                        let has_ride = lines.iter().skip(1).any(|line| line.is_some());
+                        if !require_ride || has_ride {
+                            best_cost = total_s;
+                            best_state = Some(st);
                         }
-                    })
-                    .unwrap_or(0.0);
-                let total_s = item.cost + end_walk_s;
-                if total_s < best_cost {
-                    let (_, lines) = self.reconstruct(&buf.prev, st, k);
-                    let has_ride = lines.iter().skip(1).any(|line| line.is_some());
-                    if !require_ride || has_ride {
-                        best_cost = total_s;
-                        best_state = Some(st);
                     }
                 }
-            }
 
-            for edge in self.graph.adjacency(item.station as usize) {
-                if let Some(allowed) = allowed_raw_modes {
-                    if edge.mode != "walk" && !allowed.contains(&edge.mode) {
-                        continue;
+                for edge in self.graph.adjacency(item.station as usize) {
+                    if let Some(allowed) = allowed_raw_modes {
+                        if edge.mode != "walk" && !allowed.contains(&edge.mode) {
+                            continue;
+                        }
                     }
-                }
-                let is_walk = edge.line == WALK_EDGE || edge.mode == "walk";
-                let arrived_slot = if is_walk {
-                    0u32
-                } else {
-                    self.slot_for_line(&edge.line)
-                };
-                let cur_line = if item.slot == 0 {
-                    None
-                } else {
-                    Some(self.line_ids[item.slot as usize - 1].as_str())
-                };
-                let mut segment = edge.time_s;
-                if !is_walk {
-                    if cur_line != Some(edge.line.as_str()) {
-                        segment += edge.wait_s;
+                    let is_walk = edge.line == WALK_EDGE || edge.mode == "walk";
+                    let arrived_slot = if is_walk {
+                        0u32
+                    } else {
+                        self.slot_for_line(&edge.line)
+                    };
+                    let cur_line = if item.slot == 0 {
+                        None
+                    } else {
+                        Some(self.line_ids[item.slot as usize - 1].as_str())
+                    };
+                    let mut segment = edge.time_s;
+                    if !is_walk {
+                        if cur_line != Some(edge.line.as_str()) {
+                            segment += edge.wait_s;
+                        }
+                        if cur_line.is_some() && cur_line != Some(edge.line.as_str()) {
+                            segment += transfer_penalty_s;
+                        }
                     }
-                    if cur_line.is_some() && cur_line != Some(edge.line.as_str()) {
-                        segment += transfer_penalty_s;
+                    let new_cost = item.cost + segment;
+                    let ns = self.state(edge.to, arrived_slot);
+                    let fresh = buf.dist[ns] == f64::INFINITY;
+                    if new_cost < buf.dist[ns] || fresh {
+                        if fresh {
+                            buf.touched.push(ns as u32);
+                        }
+                        buf.dist[ns] = new_cost;
+                        buf.prev[ns] = st as u32;
+                        heap.push(Item {
+                            cost: new_cost,
+                            station: edge.to as u32,
+                            slot: arrived_slot,
+                            rank: self.station_rank[edge.to],
+                        });
                     }
-                }
-                let new_cost = item.cost + segment;
-                let ns = self.state(edge.to, arrived_slot);
-                if new_cost < buf.dist[ns] || buf.seen[ns] != gen {
-                    buf.seen[ns] = gen;
-                    buf.dist[ns] = new_cost;
-                    buf.prev[ns] = st as u32;
-                    heap.push(Item {
-                        cost: new_cost,
-                        station: edge.to as u32,
-                        slot: arrived_slot,
-                        rank: self.station_rank[edge.to],
-                    });
                 }
             }
-        }
-        let final_state = best_state?;
-        let (stations, lines) = self.reconstruct(&buf.prev, final_state, k);
-        let end_station = *stations.last()?;
-        Some(SearchResult {
-            cost_s: best_cost,
-            stations,
-            lines,
-            end_station,
-        })
+            let final_state = best_state?;
+            let (stations, lines) = self.reconstruct(&buf.prev, final_state, k);
+            let end_station = *stations.last()?;
+            Some(SearchResult {
+                cost_s: best_cost,
+                stations,
+                lines,
+                end_station,
+            })
+        })();
+        buf.reset();
+        result
     }
 
     /// Station-to-station search (planner fixtures): no end walk, any path.
