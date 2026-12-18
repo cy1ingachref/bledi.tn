@@ -124,7 +124,7 @@ async function readHealth() {
 async function capturePlan(page, trigger) {
   const pending = page.waitForResponse(
     (r) => r.url().includes("/api/v1/route/plan") && r.request().method() === "GET",
-    { timeout: 60000 },
+    { timeout: 120000 },
   );
   await trigger();
   const response = await pending;
@@ -237,7 +237,7 @@ async function bodyText(page) {
   return page.locator("body").innerText();
 }
 
-async function waitState(page, state, timeout = 60000) {
+async function waitState(page, state, timeout = 120000) {
   await page.waitForSelector(`[data-testid="plan-state"][data-state="${state}"]`, {
     state: "attached",
     timeout,

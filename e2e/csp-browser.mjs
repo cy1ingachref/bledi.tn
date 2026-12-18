@@ -149,9 +149,12 @@ async function main() {
       const d = ser?.data || ser || src._data?.geojson || src._data;
       return d && d.features ? d.features.length : 0;
     });
-    // Hard assertion: wait up to ~10 s for the route geometry to appear.
+    // Hard assertion: wait up to ~90 s for the route geometry to appear. The
+    // default compose stack uses the Python service in degraded mode, where a
+    // cross-city /route/plan can legitimately take tens of seconds; this is a
+    // drawing/CSP check, not a latency gate.
     let drewRoute = false;
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 180; i++) {
       drewRoute = (await routeFeatures()) > 0;
       if (drewRoute) break;
       await sleep(500);
