@@ -38,8 +38,11 @@ docker compose -f docker-compose.yml -f docker-compose.geometry.yml up -d
 
 The override mounts `data/road_graph.npz` read-only at `/app/data/road_graph.npz`
 and sets `ROAD_GRAPH_PATH`. Health then reports `road_graph: "loaded"` and
-`geometry_mode: "live"`. Budget about **530 MB extra resident memory** for the
-transit container plus the 153 MB file on disk; CI stays in degraded mode.
+`geometry_mode: "live"`. With the compact graph and catalog, the live service
+measured about **334 MB resident working set** (337 MB private, 347 MB peak)
+after the golden benchmark, plus the 153 MB file on disk; the degraded profile
+is about 164 MB at ready. The number of concurrent road-A* scratch tables is
+bounded by `BLEDI_ROAD_BUFFERS` (default 2). CI stays in degraded mode.
 
 ## Architecture
 
