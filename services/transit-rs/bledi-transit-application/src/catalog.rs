@@ -405,54 +405,38 @@ impl Catalog {
     }
 
     /// LineString features of a prebuilt overlay, converted to [lat, lon].
+    /// Returns a borrowed serialisable view so large layers are not cloned
+    /// into a `Value` tree per request.
+    pub fn map_layer_view(
+        &self,
+        name: &str,
+        kind: &str,
+    ) -> Result<bledi_transit_graph::map_layer::MapLayerView<'_>, CatalogError> {
+        let (file, data) = match name {
+            "rail" => (MAP_RAIL_FILE, self.data.rail_layer.as_ref()),
+            "roads" => (MAP_ROADS_FILE, self.data.roads_layer.as_ref()),
+            _ => (name, None),
+        };
+        let layer = data.ok_or_else(|| {
+            CatalogError::Unavailable(format!(
+                "{file} is missing; run `python tool/build_map_overlays.py` to build it from Downloads/tunisia-transport-data"
+            ))
+        })?;
+        Ok(layer.view(kind))
+    }
+
     pub fn map_layer(&self, name: &str, kind: &str) -> Result<Value, CatalogError> {
         let (file, data) = match name {
             "rail" => (MAP_RAIL_FILE, self.data.rail_layer.as_ref()),
             "roads" => (MAP_ROADS_FILE, self.data.roads_layer.as_ref()),
             _ => (name, None),
         };
-        let data = data.ok_or_else(|| {
+        let layer = data.ok_or_else(|| {
             CatalogError::Unavailable(format!(
                 "{file} is missing; run `python tool/build_map_overlays.py` to build it from Downloads/tunisia-transport-data"
             ))
         })?;
-        let mut feats: Vec<Value> = Vec::new();
-        if let Some(features) = data.get("features").and_then(Value::as_array) {
-            for f in features {
-                let geom = f.get("geometry");
-                if geom.and_then(|g| g.get("type")).and_then(Value::as_str) != Some("LineString") {
-                    continue;
-                }
-                let coords = geom
-                    .and_then(|g| g.get("coordinates"))
-                    .and_then(Value::as_array)
-                    .map(Vec::as_slice)
-                    .unwrap_or(&[]);
-                if coords.len() < 2 {
-                    continue;
-                }
-                let converted: Vec<Value> = coords
-                    .iter()
-                    .map(|c| match c.as_array() {
-                        Some(pair) if pair.len() >= 2 => {
-                            json!([pair.get(1).cloned().unwrap_or(Value::Null), pair[0].clone()])
-                        }
-                        _ => Value::Null,
-                    })
-                    .collect();
-                feats.push(json!({
-                    "kind": kind,
-                    "properties": f.get("properties").cloned().unwrap_or_else(empty_object),
-                    "geometry": converted,
-                }));
-            }
-        }
-        let mut metadata = match data.get("metadata") {
-            Some(Value::Object(map)) => map.clone(),
-            _ => Map::new(),
-        };
-        metadata.insert("returned".into(), json!(feats.len()));
-        Ok(json!({ "features": feats, "metadata": metadata }))
+        Ok(layer.to_value(kind))
     }
 
     /// Places each national louage station serves. Python returns the file.
@@ -1533,8 +1517,4 @@ fn simplify_points(points: &[Value], tol: f64) -> Vec<Value> {
 
 fn empty_array() -> Value {
     Value::Array(Vec::new())
-}
-
-fn empty_object() -> Value {
-    Value::Object(Map::new())
 }

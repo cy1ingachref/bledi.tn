@@ -258,8 +258,10 @@ impl Graph {
 }
 
 pub mod catalog_data;
+pub mod map_layer;
 pub mod npz;
 pub mod overlay_foot;
+pub mod packed;
 pub mod rail_graph;
 pub mod road_graph;
 pub mod track_search;

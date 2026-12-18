@@ -15,7 +15,8 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
 use serde::de::DeserializeOwned;
-use serde::Deserialize;
+use serde::ser::SerializeMap;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tower_http::limit::RequestBodyLimitLayer;
 use tower_http::timeout::TimeoutLayer;
@@ -931,9 +932,61 @@ async fn map_layer_response(state: &AppState, name: &'static str, kind: &'static
     let Some(catalog) = state.catalog.as_ref() else {
         return no_catalog();
     };
-    match catalog.map_layer(name, kind) {
-        Ok(body) => Json(body).into_response(),
+    match catalog.map_layer_view(name, kind) {
+        Ok(view) => Json(view).into_response(),
         Err(error) => catalog_error(error),
+    }
+}
+
+enum MapLayerSlot<'a> {
+    Layer(bledi_transit_graph::map_layer::MapLayerView<'a>),
+    Unavailable(String),
+}
+
+impl Serialize for MapLayerSlot<'_> {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        match self {
+            MapLayerSlot::Layer(view) => view.serialize(serializer),
+            MapLayerSlot::Unavailable(detail) => {
+                let empty: [Value; 0] = [];
+                let mut map = serializer.serialize_map(Some(2))?;
+                map.serialize_entry("features", &empty)?;
+                map.serialize_entry("error", detail)?;
+                map.end()
+            }
+        }
+    }
+}
+
+struct MapOverlaysBody<'a> {
+    rail: MapLayerSlot<'a>,
+    roads: MapLayerSlot<'a>,
+}
+
+impl Serialize for MapOverlaysBody<'_> {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        let mut map = serializer.serialize_map(Some(2))?;
+        map.serialize_entry("rail", &self.rail)?;
+        map.serialize_entry("roads", &self.roads)?;
+        map.end()
+    }
+}
+
+fn map_layer_slot<'a>(
+    catalog: &'a Catalog,
+    name: &'static str,
+    kind: &'static str,
+) -> Result<MapLayerSlot<'a>, CatalogError> {
+    match catalog.map_layer_view(name, kind) {
+        Ok(view) => Ok(MapLayerSlot::Layer(view)),
+        Err(CatalogError::Unavailable(detail)) => Ok(MapLayerSlot::Unavailable(detail)),
+        Err(error) => Err(error),
     }
 }
 
@@ -964,18 +1017,15 @@ async fn api_map_overlays(State(state): State<AppState>) -> Response {
     let Some(catalog) = state.catalog.as_ref() else {
         return no_catalog();
     };
-    let mut out = serde_json::Map::new();
-    for (name, kind) in [("rail", "rail"), ("roads", "road")] {
-        let layer = match catalog.map_layer(name, kind) {
-            Ok(body) => body,
-            Err(CatalogError::Unavailable(detail)) => {
-                json!({"features": [], "error": detail})
-            }
-            Err(error) => return catalog_error(error),
-        };
-        out.insert(name.to_string(), layer);
-    }
-    Json(Value::Object(out)).into_response()
+    let rail = match map_layer_slot(catalog, "rail", "rail") {
+        Ok(slot) => slot,
+        Err(error) => return catalog_error(error),
+    };
+    let roads = match map_layer_slot(catalog, "roads", "road") {
+        Ok(slot) => slot,
+        Err(error) => return catalog_error(error),
+    };
+    Json(MapOverlaysBody { rail, roads }).into_response()
 }
 
 #[utoipa::path(

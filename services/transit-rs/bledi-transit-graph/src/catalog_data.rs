@@ -25,6 +25,8 @@ pub const LOUAGE_LINKS_FILE: &str = "louage_links.json";
 pub const ENCYCLOPEDIA_FILE: &str = "transport_encyclopedia.json";
 pub const OVERPASS_FILE: &str = "osm_overpass/taxi_louage_stations.json";
 
+use crate::map_layer::MapLayer;
+
 pub struct CatalogData {
     pub data_dir: PathBuf,
     /// Seed basename, reported by `/api/v1/health` exactly as Python does.
@@ -36,8 +38,8 @@ pub struct CatalogData {
     /// `None` when `route_geometry.json` was never built, as opposed to built
     /// empty (`Some({})`). Python distinguishes both in `/network`.
     pub segments: Option<Map<String, Value>>,
-    pub rail_layer: Option<Value>,
-    pub roads_layer: Option<Value>,
+    pub rail_layer: Option<MapLayer>,
+    pub roads_layer: Option<MapLayer>,
     pub louage_links: Option<Value>,
     pub encyclopedia: Option<Value>,
     pub overpass: Option<Value>,
@@ -72,13 +74,21 @@ impl CatalogData {
             louage_stations,
             louage_routes,
             segments,
-            rail_layer: read_optional(data_dir, MAP_RAIL_FILE),
-            roads_layer: read_optional(data_dir, MAP_ROADS_FILE),
+            rail_layer: load_map_layer(data_dir, MAP_RAIL_FILE),
+            roads_layer: load_map_layer(data_dir, MAP_ROADS_FILE),
             louage_links: read_optional(data_dir, LOUAGE_LINKS_FILE),
             encyclopedia: read_optional(data_dir, ENCYCLOPEDIA_FILE),
             overpass: read_optional(data_dir, OVERPASS_FILE),
         })
     }
+}
+
+fn load_map_layer(data_dir: &Path, name: &str) -> Option<MapLayer> {
+    let path = data_dir.join(name);
+    if !path.is_file() {
+        return None;
+    }
+    MapLayer::load(&path)
 }
 
 fn read_optional(data_dir: &Path, name: &str) -> Option<Value> {

@@ -95,7 +95,7 @@ fn parse_header(header: &str) -> Result<(String, Vec<usize>), String> {
     Ok((descr, shape))
 }
 
-fn decode_member(bytes: &[u8]) -> Result<NpyArray, String> {
+fn split_npy(bytes: &[u8]) -> Result<(String, Vec<usize>, &[u8]), String> {
     const MAGIC: &[u8] = b"\x93NUMPY";
     if !bytes.starts_with(MAGIC) {
         return Err("not an npy member".into());
@@ -113,6 +113,108 @@ fn decode_member(bytes: &[u8]) -> Result<NpyArray, String> {
         .map_err(|e| format!("npy header is not utf-8: {e}"))?;
     let (descr, shape) = parse_header(header)?;
     let payload = &bytes[data_start + header_len..];
+    Ok((descr, shape, payload))
+}
+
+/// Read the fixed header of one `.npy` member from a stream, leaving the
+/// stream positioned at the raw payload.
+fn read_npy_header(reader: &mut dyn Read) -> Result<(String, Vec<usize>), String> {
+    let mut prefix = [0u8; 8];
+    reader
+        .read_exact(&mut prefix)
+        .map_err(|e| format!("read npy prefix: {e}"))?;
+    if &prefix[..6] != b"\x93NUMPY" {
+        return Err("not an npy member".into());
+    }
+    let major = prefix[6];
+    let header_len = if major == 1 {
+        let mut len = [0u8; 2];
+        reader
+            .read_exact(&mut len)
+            .map_err(|e| format!("read npy header length: {e}"))?;
+        u16::from_le_bytes(len) as usize
+    } else {
+        let mut len = [0u8; 4];
+        reader
+            .read_exact(&mut len)
+            .map_err(|e| format!("read npy header length: {e}"))?;
+        u32::from_le_bytes(len) as usize
+    };
+    if header_len > (1 << 20) {
+        return Err("npy header is implausibly large".into());
+    }
+    let mut header = vec![0u8; header_len];
+    reader
+        .read_exact(&mut header)
+        .map_err(|e| format!("read npy header: {e}"))?;
+    let header =
+        std::str::from_utf8(&header).map_err(|e| format!("npy header is not utf-8: {e}"))?;
+    parse_header(header)
+}
+
+/// Stream one named numeric member of an `.npz` archive without materialising
+/// the whole decompressed member in memory. The handler receives the member
+/// name (without `.npy`), dtype descriptor, shape and a payload reader.
+pub(crate) fn read_npz_member_stream<F>(
+    path: &Path,
+    wanted: &str,
+    mut handler: F,
+) -> Result<(), String>
+where
+    F: FnMut(&str, &str, &[usize], &mut dyn Read) -> Result<(), String>,
+{
+    let file = std::fs::File::open(path).map_err(|e| format!("open {}: {e}", path.display()))?;
+    let mut archive =
+        zip::ZipArchive::new(file).map_err(|e| format!("read {} as zip: {e}", path.display()))?;
+    let member_name = if wanted.ends_with(".npy") {
+        wanted.to_string()
+    } else {
+        format!("{wanted}.npy")
+    };
+    for index in 0..archive.len() {
+        let mut member = archive
+            .by_index(index)
+            .map_err(|e| format!("zip member {index}: {e}"))?;
+        let name = member
+            .name()
+            .map_err(|e| format!("zip member {index} name: {e}"))?
+            .to_string();
+        if name != member_name {
+            continue;
+        }
+        let (descr, shape) = read_npy_header(&mut member)?;
+        let stem = name.trim_end_matches(".npy");
+        return handler(stem, &descr, &shape, &mut member);
+    }
+    Err(format!("{wanted} missing from archive"))
+}
+
+/// Read `count` fixed-size little-endian records from a payload stream in
+/// bounded chunks and hand each record to `f`.
+pub(crate) fn stream_records<const N: usize>(
+    reader: &mut dyn Read,
+    count: usize,
+    mut f: impl FnMut(usize, [u8; N]) -> Result<(), String>,
+) -> Result<(), String> {
+    let chunk_items = (64 * 1024 / N).max(1);
+    let mut buf = vec![0u8; chunk_items * N];
+    let mut done = 0usize;
+    while done < count {
+        let take = (count - done).min(chunk_items);
+        let bytes = &mut buf[..take * N];
+        reader
+            .read_exact(bytes)
+            .map_err(|e| format!("read payload: {e}"))?;
+        for (offset, chunk) in bytes.as_chunks::<N>().0.iter().enumerate() {
+            f(done + offset, *chunk)?;
+        }
+        done += take;
+    }
+    Ok(())
+}
+
+fn decode_member(bytes: &[u8]) -> Result<NpyArray, String> {
+    let (descr, shape, payload) = split_npy(bytes)?;
     let count: usize = shape.iter().product();
 
     let data = match descr.as_str() {

@@ -5,11 +5,14 @@
 //! need the full road graph.
 
 use std::collections::HashMap;
+use std::fs::File;
+use std::io::BufReader;
 use std::path::Path;
 use std::sync::Mutex;
 
 use bledi_transit_domain::fares::round_dec;
 use bledi_transit_domain::geo::{haversine_m, polyline_length};
+use serde::de::{DeserializeSeed, MapAccess, SeqAccess, Visitor};
 use serde_json::Value;
 
 use crate::track_search::{simplify, TrackGraph};
@@ -53,83 +56,207 @@ fn quantize(value: f64) -> i64 {
     (round_dec(value, 5) * 100_000.0).round() as i64
 }
 
+struct Builder {
+    nodes: HashMap<(i64, i64), usize>,
+    lat: Vec<f64>,
+    lon: Vec<f64>,
+    eu: Vec<usize>,
+    ev: Vec<usize>,
+    lengths: Vec<f64>,
+    features_seen: bool,
+}
+
+impl Builder {
+    fn new() -> Self {
+        Self {
+            nodes: HashMap::new(),
+            lat: Vec::new(),
+            lon: Vec::new(),
+            eu: Vec::new(),
+            ev: Vec::new(),
+            lengths: Vec::new(),
+            features_seen: false,
+        }
+    }
+
+    fn node(&mut self, lat_v: f64, lon_v: f64) -> usize {
+        let key = (quantize(lat_v), quantize(lon_v));
+        if let Some(&idx) = self.nodes.get(&key) {
+            return idx;
+        }
+        let idx = self.lat.len();
+        self.nodes.insert(key, idx);
+        self.lat.push(lat_v);
+        self.lon.push(lon_v);
+        idx
+    }
+
+    fn push_feature(&mut self, feature: &Value) {
+        let highway = feature
+            .get("properties")
+            .and_then(|p| p.get("highway"))
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        if NON_FOOT_HIGHWAYS.contains(&highway) {
+            return;
+        }
+        let coords = feature
+            .get("geometry")
+            .and_then(|g| g.get("coordinates"))
+            .and_then(Value::as_array);
+        let Some(coords) = coords else { return };
+        for pair in coords.windows(2) {
+            let (Some(a), Some(b)) = (pair[0].as_array(), pair[1].as_array()) else {
+                continue;
+            };
+            let (Some(lon_a), Some(lat_a)) = (
+                a.first().and_then(Value::as_f64),
+                a.get(1).and_then(Value::as_f64),
+            ) else {
+                continue;
+            };
+            let (Some(lon_b), Some(lat_b)) = (
+                b.first().and_then(Value::as_f64),
+                b.get(1).and_then(Value::as_f64),
+            ) else {
+                continue;
+            };
+            let a_idx = self.node(lat_a, lon_a);
+            let b_idx = self.node(lat_b, lon_b);
+            if a_idx == b_idx {
+                continue;
+            }
+            let metres = haversine_m(lat_a, lon_a, lat_b, lon_b);
+            self.eu.push(a_idx);
+            self.ev.push(b_idx);
+            self.eu.push(b_idx);
+            self.ev.push(a_idx);
+            self.lengths.push(metres);
+            self.lengths.push(metres);
+        }
+    }
+
+    fn finish(self) -> Option<TrackGraph> {
+        if !self.features_seen || self.eu.is_empty() {
+            return None;
+        }
+        let speed = vec![WALK_SPEED_MPS as f32; self.eu.len()];
+        Some(TrackGraph::new(
+            self.lat,
+            self.lon,
+            self.eu,
+            self.ev,
+            self.lengths,
+            speed,
+        ))
+    }
+}
+
+/// Streams the FeatureCollection one feature at a time so the 28 MB GeoJSON
+/// never expands into a full `Value` tree (which cost hundreds of megabytes).
+struct RootSeed {
+    builder: Builder,
+}
+
+impl<'de> DeserializeSeed<'de> for RootSeed {
+    type Value = Option<Builder>;
+
+    fn deserialize<D>(self, deserializer: D) -> Result<Self::Value, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        deserializer.deserialize_map(RootVisitor {
+            builder: self.builder,
+        })
+    }
+}
+
+struct RootVisitor {
+    builder: Builder,
+}
+
+impl<'de> Visitor<'de> for RootVisitor {
+    type Value = Option<Builder>;
+
+    fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("a GeoJSON FeatureCollection object")
+    }
+
+    fn visit_map<A>(self, mut map: A) -> Result<Option<Builder>, A::Error>
+    where
+        A: MapAccess<'de>,
+    {
+        let mut builder = self.builder;
+        while let Some(key) = map.next_key::<String>()? {
+            match key.as_str() {
+                "features" => {
+                    map.next_value_seed(FeaturesSeed {
+                        builder: &mut builder,
+                    })?;
+                    builder.features_seen = true;
+                }
+                _ => {
+                    let _: serde::de::IgnoredAny = map.next_value()?;
+                }
+            }
+        }
+        Ok(Some(builder))
+    }
+}
+
+struct FeaturesSeed<'a> {
+    builder: &'a mut Builder,
+}
+
+impl<'de> DeserializeSeed<'de> for FeaturesSeed<'_> {
+    type Value = ();
+
+    fn deserialize<D>(self, deserializer: D) -> Result<(), D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        deserializer.deserialize_seq(FeaturesVisitor {
+            builder: self.builder,
+        })
+    }
+}
+
+struct FeaturesVisitor<'a> {
+    builder: &'a mut Builder,
+}
+
+impl<'de> Visitor<'de> for FeaturesVisitor<'_> {
+    type Value = ();
+
+    fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("a GeoJSON feature array")
+    }
+
+    fn visit_seq<A>(self, mut seq: A) -> Result<(), A::Error>
+    where
+        A: SeqAccess<'de>,
+    {
+        while let Some(feature) = seq.next_element::<Value>()? {
+            self.builder.push_feature(&feature);
+        }
+        Ok(())
+    }
+}
+
 impl OverlayFootGraph {
     /// Build the overlay graph from a GeoJSON FeatureCollection. Returns
     /// `None` when the file is missing, malformed or has no usable edges.
     pub fn load(path: &Path) -> Option<Self> {
-        let text = std::fs::read_to_string(path).ok()?;
-        let data: Value = serde_json::from_str(&text).ok()?;
-        let features = data.get("features")?.as_array()?;
-
-        let mut nodes: HashMap<(i64, i64), usize> = HashMap::new();
-        let mut lat: Vec<f64> = Vec::new();
-        let mut lon: Vec<f64> = Vec::new();
-        let mut eu: Vec<usize> = Vec::new();
-        let mut ev: Vec<usize> = Vec::new();
-        let mut lengths: Vec<f64> = Vec::new();
-
-        let mut node = |lat_v: f64, lon_v: f64| -> usize {
-            let key = (quantize(lat_v), quantize(lon_v));
-            if let Some(&idx) = nodes.get(&key) {
-                return idx;
-            }
-            let idx = lat.len();
-            nodes.insert(key, idx);
-            lat.push(lat_v);
-            lon.push(lon_v);
-            idx
+        let file = File::open(path).ok()?;
+        let mut de = serde_json::Deserializer::from_reader(BufReader::new(file));
+        let seed = RootSeed {
+            builder: Builder::new(),
         };
-
-        for feature in features {
-            let highway = feature
-                .get("properties")
-                .and_then(|p| p.get("highway"))
-                .and_then(Value::as_str)
-                .unwrap_or("");
-            if NON_FOOT_HIGHWAYS.contains(&highway) {
-                continue;
-            }
-            let coords = feature
-                .get("geometry")
-                .and_then(|g| g.get("coordinates"))
-                .and_then(Value::as_array);
-            let Some(coords) = coords else { continue };
-            for pair in coords.windows(2) {
-                let (Some(a), Some(b)) = (pair[0].as_array(), pair[1].as_array()) else {
-                    continue;
-                };
-                let (Some(lon_a), Some(lat_a)) = (
-                    a.first().and_then(Value::as_f64),
-                    a.get(1).and_then(Value::as_f64),
-                ) else {
-                    continue;
-                };
-                let (Some(lon_b), Some(lat_b)) = (
-                    b.first().and_then(Value::as_f64),
-                    b.get(1).and_then(Value::as_f64),
-                ) else {
-                    continue;
-                };
-                let a_idx = node(lat_a, lon_a);
-                let b_idx = node(lat_b, lon_b);
-                if a_idx == b_idx {
-                    continue;
-                }
-                let metres = haversine_m(lat_a, lon_a, lat_b, lon_b);
-                eu.push(a_idx);
-                ev.push(b_idx);
-                eu.push(b_idx);
-                ev.push(a_idx);
-                lengths.push(metres);
-                lengths.push(metres);
-            }
-        }
-        if eu.is_empty() {
-            return None;
-        }
-        let speed = vec![WALK_SPEED_MPS as f32; eu.len()];
+        let builder = seed.deserialize(&mut de).ok()??;
+        de.end().ok()?;
+        let track = builder.finish()?;
         Some(Self {
-            track: TrackGraph::new(lat, lon, eu, ev, lengths, speed),
+            track,
             cache: Mutex::new(HashMap::new()),
         })
     }
