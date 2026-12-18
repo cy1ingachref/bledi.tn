@@ -33,4 +33,6 @@ pub mod present;
 
 pub mod route;
 
+pub mod taxi_geometry;
+
 pub mod transit;

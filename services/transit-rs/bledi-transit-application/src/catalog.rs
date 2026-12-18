@@ -24,6 +24,7 @@ use bledi_transit_graph::catalog_data::{
     OVERPASS_FILE,
 };
 use bledi_transit_graph::rail_graph::RailGraph;
+use bledi_transit_graph::road_graph::RoadGraph;
 
 /// Python `AppError` codes the catalog raises.
 #[derive(Debug, Clone)]
@@ -44,6 +45,7 @@ impl CatalogError {
 pub struct Catalog {
     pub data: CatalogData,
     rail: Option<Arc<RailGraph>>,
+    road: Option<Arc<RoadGraph>>,
     station_by_id: HashMap<String, usize>,
     line_by_id: HashMap<String, usize>,
     lines_by_number: HashMap<String, Vec<usize>>,
@@ -61,11 +63,20 @@ impl Catalog {
     }
 
     pub fn new(data: CatalogData) -> Self {
-        Self::with_rail(data, None)
+        Self::with_geometry(data, None, None)
     }
 
     /// Catalog with the live rail track graph for line-detail stitching.
     pub fn with_rail(data: CatalogData, rail: Option<Arc<RailGraph>>) -> Self {
+        Self::with_geometry(data, rail, None)
+    }
+
+    /// Catalog with both live geometry graphs for line-detail stitching.
+    pub fn with_geometry(
+        data: CatalogData,
+        rail: Option<Arc<RailGraph>>,
+        road: Option<Arc<RoadGraph>>,
+    ) -> Self {
         let mut station_by_id = HashMap::new();
         for (i, st) in data.stations.iter().enumerate() {
             if let Some(id) = st.get("id").and_then(Value::as_str) {
@@ -118,6 +129,7 @@ impl Catalog {
         Self {
             data,
             rail,
+            road,
             station_by_id,
             line_by_id,
             lines_by_number,
@@ -916,6 +928,26 @@ impl Catalog {
                                 .map(|p| json!([p[0], p[1]]))
                                 .collect();
                             source = "osm-rail";
+                        }
+                    }
+                }
+            }
+            if pts.is_empty() && !matches!(mode, "train" | "metro" | "rail" | "tram") {
+                if let (Some(road), Some(a_lat), Some(a_lon), Some(b_lat), Some(b_lon)) = (
+                    self.road.as_deref(),
+                    num(a.get("lat")),
+                    num(a.get("lon")),
+                    num(b.get("lat")),
+                    num(b.get("lon")),
+                ) {
+                    if let Some(route) = road.route((a_lat, a_lon), (b_lat, b_lon), "car") {
+                        if route.distance_m >= 0.95 * gap_m {
+                            pts = route
+                                .geometry
+                                .into_iter()
+                                .map(|p| json!([p[0], p[1]]))
+                                .collect();
+                            source = "osm-road";
                         }
                     }
                 }

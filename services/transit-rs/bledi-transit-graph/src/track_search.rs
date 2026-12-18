@@ -102,6 +102,9 @@ impl Grid {
                     candidates.extend_from_slice(&self.nodes[self.off[flat]..self.off[flat + 1]]);
                 }
             }
+            // Python `np.unique` visits candidates in ascending node order.
+            candidates.sort_unstable();
+            candidates.dedup();
             for node in candidates {
                 let dist = haversine_m(lat, lon, node_lat[node], node_lon[node]);
                 if dist > max_m {
@@ -220,51 +223,7 @@ impl TrackGraph {
         max_m: f64,
         want: usize,
     ) -> Vec<(usize, f64)> {
-        let grid = &self.grid;
-        let ci = (((lat - grid.lat0) / grid.cell) as i64).clamp(0, grid.n_lat as i64 - 1) as usize;
-        let cj = (((lon - grid.lon0) / grid.cell) as i64).clamp(0, grid.n_lon as i64 - 1) as usize;
-        let max_ring = (max_m / M_PER_DEG / grid.cell) as i32 + 1;
-        let mut seen: Vec<(usize, f64)> = Vec::new();
-
-        for ring in 0..=max_ring {
-            if let Some((_, best)) = seen.iter().min_by(|a, b| a.1.total_cmp(&b.1)) {
-                if ring as f64 * grid.cell * M_PER_DEG > *best {
-                    break;
-                }
-            }
-            let mut candidates: Vec<usize> = Vec::new();
-            for di in -ring..=ring {
-                for dj in -ring..=ring {
-                    if ring > 0 && di.abs().max(dj.abs()) != ring {
-                        continue;
-                    }
-                    let i = ci as i32 + di;
-                    let j = cj as i32 + dj;
-                    if i < 0 || j < 0 || i as usize >= grid.n_lat || j as usize >= grid.n_lon {
-                        continue;
-                    }
-                    let flat = (i as usize) * grid.n_lon + (j as usize);
-                    candidates.extend_from_slice(&grid.nodes[grid.off[flat]..grid.off[flat + 1]]);
-                }
-            }
-            for node in candidates {
-                let dist = haversine_m(lat, lon, self.lat[node], self.lon[node]);
-                if dist > max_m {
-                    continue;
-                }
-                match seen.iter_mut().find(|(n, _)| *n == node) {
-                    Some((_, existing)) => {
-                        if dist < *existing {
-                            *existing = dist;
-                        }
-                    }
-                    None => seen.push((node, dist)),
-                }
-            }
-        }
-        seen.sort_by(|a, b| a.1.total_cmp(&b.1));
-        seen.truncate(want);
-        seen
+        self.grid.snap(lat, lon, max_m, want, &self.lat, &self.lon)
     }
 
     /// A* on travel time. Returns `(edge ids along the path, seconds)`.

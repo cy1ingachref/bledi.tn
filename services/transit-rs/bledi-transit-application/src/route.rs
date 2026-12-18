@@ -26,15 +26,17 @@ use bledi_transit_domain::geo::{haversine_m, polyline_length};
 use bledi_transit_domain::modes::canonical_mode;
 use bledi_transit_domain::tunables::{
     speed_kmh_for_distance, BUS_FAMILY_MODES, DROPOFF_SEARCH_METERS, DROP_OFF_CANDIDATES,
-    MAX_DIRECT_TAXI_M, MAX_DIRECT_WALK_M, MAX_END_WALK_METERS, MAX_START_WALK_METERS,
-    TAXI_MIN_DISTANCE_M, TAXI_SPEED_KMH, TAXI_SPEED_MS, TRANSFER_PENALTY_SEC, WALK_SPEED_KMH,
-    WALK_SPEED_MS,
+    GEOMETRY_REQUIRED_M, MAX_DIRECT_TAXI_M, MAX_DIRECT_WALK_M, MAX_END_WALK_METERS,
+    MAX_START_WALK_METERS, TAXI_MIN_DISTANCE_M, TAXI_SPEED_KMH, TAXI_SPEED_MS,
+    TRANSFER_PENALTY_SEC, WALK_SPEED_KMH, WALK_SPEED_MS,
 };
 use bledi_transit_graph::overlay_foot::OverlayFootGraph;
 use bledi_transit_graph::rail_graph::RailGraph;
+use bledi_transit_graph::road_graph::RoadGraph;
 use bledi_transit_graph::{Edge, Graph};
 
 use crate::router::{Search, SearchResult};
+use crate::taxi_geometry::TaxiGeometry;
 
 /// Python's `BUS_START_CAP`: a bus-only request may walk further to a stop,
 /// but only if that stop actually has a bus edge.
@@ -54,26 +56,66 @@ fn valid_coords(lat: f64, lon: f64) -> bool {
     lat != 0.0 && lon != 0.0
 }
 
-/// Python `resolve_walk_geometry` without foot bridges: live overlay first,
-/// precomputed cache second, straight line last. A path shorter than 95% of
-/// the straight distance is rejected so a graph miss never fabricates a
-/// shorter-than-possible walk.
+/// Live geometry from the full road graph, or the foot overlay in the
+/// degraded profile (road graph absent). Python's `PathGeometry.road` serves
+/// the overlay only for foot when there is no road graph.
+fn live_road_geometry(
+    road: Option<&RoadGraph>,
+    overlay: Option<&OverlayFootGraph>,
+    from: (f64, f64),
+    to: (f64, f64),
+    mode: &str,
+) -> Option<(Vec<[f64; 2]>, f64)> {
+    if let Some(road) = road {
+        return road
+            .route(from, to, mode)
+            .map(|route| (route.geometry, route.distance_m));
+    }
+    if mode == "foot" {
+        return overlay
+            .and_then(|graph| graph.route(from, to))
+            .map(|route| (route.geometry, route.distance_m));
+    }
+    None
+}
+
+/// Python `resolve_walk_geometry`: live graph first, precomputed cache second,
+/// foot bridges through nearby connected nodes third, straight line last. A
+/// path shorter than 95% of the straight distance is rejected so a graph miss
+/// never fabricates a shorter-than-possible walk.
 fn resolve_walk_geometry(
+    road: Option<&RoadGraph>,
     overlay: Option<&OverlayFootGraph>,
     from: (f64, f64),
     to: (f64, f64),
     straight_m: f64,
     fallback: &[[f64; 2]],
 ) -> (Vec<[f64; 2]>, f64) {
-    if let Some(route) = overlay.and_then(|graph| graph.route(from, to)) {
-        if route.distance_m >= 0.95 * straight_m {
-            return (route.geometry, route.distance_m);
+    if let Some((geometry, distance_m)) = live_road_geometry(road, overlay, from, to, "foot") {
+        if distance_m >= 0.95 * straight_m {
+            return (geometry, distance_m);
         }
     }
     if fallback.len() >= 2 {
         let cached_m = polyline_length(fallback);
         if cached_m >= 0.95 * straight_m {
             return (fallback.to_vec(), cached_m);
+        }
+    }
+    if straight_m <= 2000.0 {
+        if let Some(road) = road {
+            let mut best: Option<(Vec<[f64; 2]>, f64)> = None;
+            for geometry in road.foot_bridges(from, to) {
+                let total_m = polyline_length(&geometry);
+                if total_m >= 0.5 * straight_m && best.as_ref().is_none_or(|(_, m)| total_m < *m) {
+                    best = Some((geometry, total_m));
+                }
+            }
+            if let Some((geometry, best_m)) = best {
+                if best_m >= 0.95 * straight_m {
+                    return (geometry, best_m);
+                }
+            }
         }
     }
     (vec![[from.0, from.1], [to.0, to.1]], straight_m)
@@ -162,6 +204,10 @@ pub struct Router<'a> {
     foot_overlay: Option<&'a OverlayFootGraph>,
     /// Rail network for real track geometry on ride legs.
     rail: Option<&'a RailGraph>,
+    /// Full OSM road graph for foot, car and taxi legs.
+    road: Option<&'a RoadGraph>,
+    /// Precomputed direct-taxi polylines used when the road graph is absent.
+    taxi: Option<&'a TaxiGeometry>,
 }
 
 struct Expanded {
@@ -174,15 +220,17 @@ struct Expanded {
 
 impl<'a> Router<'a> {
     pub fn new(graph: &'a Graph) -> Self {
-        Self::with_paths(graph, None, None)
+        Self::with_paths(graph, None, None, None, None)
     }
 
-    /// Router with the degraded-mode pedestrian overlay and the rail track
-    /// graph attached. `None` keeps the parity-fixture behaviour.
+    /// Router with live geometry providers attached. `None` keeps the
+    /// parity-fixture behaviour.
     pub fn with_paths(
         graph: &'a Graph,
         foot_overlay: Option<&'a OverlayFootGraph>,
         rail: Option<&'a RailGraph>,
+        road: Option<&'a RoadGraph>,
+        taxi: Option<&'a TaxiGeometry>,
     ) -> Self {
         let line_index = graph
             .lines
@@ -195,6 +243,8 @@ impl<'a> Router<'a> {
             line_index,
             foot_overlay,
             rail,
+            road,
+            taxi,
         }
     }
 
@@ -287,11 +337,41 @@ impl<'a> Router<'a> {
             && taxi_permitted
             && (TAXI_MIN_DISTANCE_M..=MAX_DIRECT_TAXI_M).contains(&direct_m)
         {
-            let taxi_s = direct_m / TAXI_SPEED_MS;
+            let live_taxi = self
+                .road
+                .and_then(|road| road.route(req.start, req.end, "car"))
+                .filter(|route| route.distance_m >= 0.95 * direct_m);
+            // Python costs and draws the same real road distance: live graph
+            // first, precomputed taxi cache second, straight line last.
+            let (taxi_m, taxi_geometry) = match &live_taxi {
+                Some(route) => (route.distance_m, route.geometry.clone()),
+                None => {
+                    let cached = self
+                        .taxi
+                        .map(|taxi| {
+                            taxi.road_geometry_for(req.start.0, req.start.1, req.end.0, req.end.1)
+                        })
+                        .unwrap_or_default();
+                    if cached.is_empty() {
+                        (direct_m, Vec::new())
+                    } else {
+                        let cached_m = polyline_length(&cached);
+                        if cached_m >= 0.95 * direct_m {
+                            (cached_m, cached)
+                        } else {
+                            (direct_m, Vec::new())
+                        }
+                    }
+                }
+            };
+            let taxi_s = taxi_m / TAXI_SPEED_MS;
             let bound = best.as_ref().map(|h| h.1).unwrap_or(f64::INFINITY);
             if taxi_s < bound {
                 let (base, per_km) = fare_params("taxi");
-                let fare = base + per_km * direct_m / 1000.0;
+                // Python prices the itinerary fare on the straight distance but
+                // the step label on the real road distance it is drawn with.
+                let step_fare = base + per_km * taxi_m / 1000.0;
+                let top_fare = base + per_km * direct_m / 1000.0;
                 let duration_min = round1(taxi_s / 60.0);
                 best = Some((
                     RoutePlan {
@@ -310,20 +390,20 @@ impl<'a> Router<'a> {
                             to_name: None,
                             from: req.start,
                             to: req.end,
-                            distance_m: round_dec(direct_m, 0),
+                            distance_m: round_dec(taxi_m, 0),
                             straight_m: Some(round_dec(direct_m, 0)),
                             duration_min,
                             time_s: round1(taxi_s),
                             wait_min: 0.0,
                             label: format!(
                                 "Taxi — {:.1} km (~{} min, {:.2} DT)",
-                                round_dec(direct_m / 1000.0, 1),
+                                round_dec(taxi_m / 1000.0, 1),
                                 round_dec(taxi_s / 60.0, 0) as i64,
-                                round_dec(fare, 2)
+                                round_dec(step_fare, 2)
                             ),
-                            geometry: Vec::new(),
+                            geometry: taxi_geometry,
                         }],
-                        fare_dinars: Some(round2(fare)),
+                        fare_dinars: Some(round2(top_fare)),
                     },
                     taxi_s,
                 ));
@@ -471,13 +551,20 @@ impl<'a> Router<'a> {
         if valid_coords(first.lat, first.lon) {
             let straight_m = haversine_m(start.0, start.1, first.lat, first.lon);
             if straight_m > 1.0 {
-                let (geometry, walk_m) = resolve_walk_geometry(
+                // Python access walk: live foot graph or straight line, no
+                // cached fallback or bridges.
+                let (geometry, walk_m) = match live_road_geometry(
+                    self.road,
                     self.foot_overlay,
                     start,
                     (first.lat, first.lon),
-                    straight_m,
-                    &[],
-                );
+                    "foot",
+                ) {
+                    Some((geometry, distance_m)) if distance_m >= 0.95 * straight_m => {
+                        (geometry, distance_m)
+                    }
+                    _ => (vec![[start.0, start.1], [first.lat, first.lon]], straight_m),
+                };
                 let walk_min = walk_m / 1000.0 / WALK_SPEED_KMH * 60.0;
                 steps.push(RouteStep {
                     kind: "walk",
@@ -530,6 +617,7 @@ impl<'a> Router<'a> {
                 if seg_m > 1.0 {
                     let fallback = edge.map(|e| e.geometry.as_slice()).unwrap_or(&[]);
                     let (geometry, walk_m) = resolve_walk_geometry(
+                        self.road,
                         self.foot_overlay,
                         (a.lat, a.lon),
                         (b.lat, b.lon),
@@ -586,6 +674,22 @@ impl<'a> Router<'a> {
                         seg_geom = track.geometry;
                         seg_m = track.distance_m;
                         edge = None; // force re-timing from the real track distance
+                    }
+                }
+            }
+            // Road modes prefer the live road graph over an older cache when
+            // the pair is long enough to draw on the map.
+            if matches!(ride_mode.as_str(), "bus" | "louaj" | "taxi" | "rural")
+                && straight_m >= GEOMETRY_REQUIRED_M
+            {
+                if let Some(route) = self
+                    .road
+                    .and_then(|road| road.route((a.lat, a.lon), (b.lat, b.lon), "car"))
+                {
+                    if route.distance_m >= 0.95 * straight_m {
+                        seg_geom = route.geometry;
+                        seg_m = route.distance_m;
+                        edge = None; // re-time from the live road distance
                     }
                 }
             }
@@ -692,13 +796,20 @@ impl<'a> Router<'a> {
         // End walk. Distance decides walk vs taxi hop, and a gap taxi must not
         // cross a governorate boundary either (same gate as the direct taxi).
         let straight_m = haversine_m(prev.0, prev.1, end.0, end.1);
-        // Python asks the overlay for `car` past the end-walk cap; the overlay
-        // serves foot only, so long gaps keep the straight line here.
-        let (geometry, walk_m) = if straight_m <= MAX_END_WALK_METERS {
-            resolve_walk_geometry(self.foot_overlay, prev, end, straight_m, &[])
+        // Python asks the live graph for the same mode the cost branch uses:
+        // foot for a short end walk, car past the end-walk cap (a taxi hop).
+        let leg_mode = if straight_m <= MAX_END_WALK_METERS {
+            "foot"
         } else {
-            (vec![[prev.0, prev.1], [end.0, end.1]], straight_m)
+            "car"
         };
+        let (geometry, walk_m) =
+            match live_road_geometry(self.road, self.foot_overlay, prev, end, leg_mode) {
+                Some((geometry, distance_m)) if distance_m >= 0.95 * straight_m => {
+                    (geometry, distance_m)
+                }
+                _ => (vec![[prev.0, prev.1], [end.0, end.1]], straight_m),
+            };
         let hop_permitted =
             allowed.is_none_or(|a| a.iter().any(|m| TAXI_MODES.contains(&m.as_str())));
         let gap_city_ok = !crosses_governorate(prev, end);
@@ -827,7 +938,7 @@ mod tests {
         let a = (a[0].as_f64().unwrap(), a[1].as_f64().unwrap());
         let b = (b[0].as_f64().unwrap(), b[1].as_f64().unwrap());
         let straight = haversine_m(a.0, a.1, b.0, b.1);
-        let (geometry, distance) = resolve_walk_geometry(Some(&overlay), a, b, straight, &[]);
+        let (geometry, distance) = resolve_walk_geometry(None, Some(&overlay), a, b, straight, &[]);
         let expected: Vec<[f64; 2]> = case["route"]["geometry"]
             .as_array()
             .unwrap()
@@ -849,7 +960,7 @@ mod tests {
         let a = (a[0].as_f64().unwrap(), a[1].as_f64().unwrap());
         let b = (b[0].as_f64().unwrap(), b[1].as_f64().unwrap());
         let straight = haversine_m(a.0, a.1, b.0, b.1);
-        let (geometry, distance) = resolve_walk_geometry(Some(&overlay), a, b, straight, &[]);
+        let (geometry, distance) = resolve_walk_geometry(None, Some(&overlay), a, b, straight, &[]);
         assert_eq!(geometry, vec![[a.0, a.1], [b.0, b.1]]);
         assert_eq!(distance, straight);
     }

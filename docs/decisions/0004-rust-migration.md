@@ -72,8 +72,11 @@ requests are now under the accepted <= 50 ms warm p90 target, so **R8 latency is
 met**. No planner-result caching was added.
 
 Resident memory is still above the separate <= 350 MB target: the process
-measured ~653 MB working set with the loaded graph, catalog and three buffers.
-That memory gate remains open.
+measured ~653 MB working set with the loaded graph, catalog and three buffers
+in the degraded profile. With the full road graph loaded (live profile) it is
+~1.41 GB working set / ~1.55 GB private / ~1.88 GB peak working set. That
+memory gate remains open; the next step is compacting the road graph layout
+and lazy profile loading.
 
 ## R0 status (this PR)
 
@@ -387,8 +390,72 @@ component arrays are kept. Twelve real cases from `road_route()` in
 `fixtures/road_route.json` match Python at 1e-6 for geometry, distance and
 duration.
 
-This is graph-layer only: the server does not load the 153 MB road graph yet, so
-HTTP geometry and resident memory are unchanged by this step.
+This was graph-layer only: the server did not load the 153 MB road graph at
+that step, so HTTP geometry and resident memory were unchanged by it. The
+server wiring is the next section.
+
+### Road integration and live-profile parity
+
+The server now loads `data/road_graph.npz` at startup (skipping a Git LFS
+pointer with a warning) and passes it to the router and catalog. Health reports
+`road_graph: loaded`, `geometry_mode: live`, `foot_overlay: not_needed` exactly
+like Python's live profile. `road_route.json` gained a real `None` route case
+(G01 access-walk pair in disconnected foot components), 13 cases matching
+Python at 1e-6.
+
+Router integration mirrors Python:
+
+- access walk uses live foot (road graph, or overlay when the road graph is
+  absent) and otherwise a straight line, with the 95%-of-straight rule and no
+  cached fallback or bridges;
+- end walk picks `foot` up to `MAX_END_WALK_METERS` and `car` past it, same
+  95% rule, straight line otherwise;
+- intermediate walk legs use the full ladder: live foot → cached segment →
+  `foot_bridges` (3 snap candidates per endpoint, `max_snap_m=1.0`, best
+  candidate >= 0.5× straight and >= 0.95× straight accepted) → straight line;
+- ride legs for `bus|louaj|taxi|rural` with straight distance >=
+  `GEOMETRY_REQUIRED_M` prefer live `car` geometry (>= 95% of straight) and
+  re-time from its distance; rail track precedence is unchanged;
+- direct taxi uses live `car` geometry and road distance when accepted, else
+  the cached `data/taxi_geometry.json` segments (new
+  `bledi-transit-application::taxi_geometry` port of `taxi_key` /
+  `road_geometry_for`, 8 cached pairs, travel-ordered), else the straight line.
+  The top-level fare uses the straight distance and the step/label use the
+  road distance, as in Python;
+- catalog line detail stitches missing station pairs with `car` road geometry
+  (`source: "osm-road"`) for non-rail modes when the cached segment is empty.
+
+**Cache-key bug fix (Python and Rust).** `road_route_cached`,
+`track_between_cached` and the Rust route caches previously quantised
+coordinates to 5 decimal places (~1 m). Two nearby points — e.g. request
+`36.794769,10.180381` and station `36.7947693,10.1803806` — shared one cache
+entry, so whichever request ran first determined the geometry endpoints and
+the other request got geometry belonging to the first point. This produced
+order-dependent endpoint and 0.1 s timing differences (G17) between Python and
+Rust. Both services now key these deterministic geometry caches at full float
+precision (Rust `f64::to_bits`), so cached geometry always belongs to the
+requested endpoints. Python's own suite still passes (360 tests) after the fix.
+
+**Parity, live and degraded.** With both services running against the same
+data (`scripts/compare_live_services.py`, all 93 requests):
+
+| Profile | Identical | Accepted | Regressions |
+|---|---|---|---|
+| live (road + rail loaded) | 91 | 2 | 0 |
+| degraded (rail + overlay, no road graph) | 91 | 2 | 0 |
+
+The two accepted diffs are the fingerprinted map payloads (raw-byte SHA-256
+hint; parsed shape matches).
+
+**Latency and memory, live profile.** Release `scripts/bench_api.py --group
+golden --warm-n 10`: warm p50 median 0.0138 s / max 0.033 s, warm p90 median
+0.0167 s / max 0.0383 s; all 54 golden requests under the 50 ms warm p90
+target. Cold calls are now dominated by live road A*: 6 of 54 exceed 50 ms
+(worst G01 1.34 s, G04 0.62 s, G06 0.31 s, G02 0.20 s, G05 0.14 s, G03
+0.06 s). Resident memory with the road graph loaded is ~1.41 GB working set /
+~1.55 GB private (~1.88 GB peak), far above the separate <= 350 MB gate; that
+gate stays open and is the next performance work item (compact road graph
+layout, lazy profile loading).
 
 ### Decimal rounding parity
 
@@ -399,10 +466,15 @@ label (`48 min`, not `49`) and matches Python for direct/walk/ride distances and
 per-leg duration minutes. `round_dec` remains the single implementation in
 `bledi-transit-domain::fares`.
 
-Remaining cutover gap is unchanged: live road/rail geometry and the geometry
-report (`geometry_complete`/`gaps`) are not ported for route legs or line
-detail. The catalog queries themselves are ported; see the catalog rows above
-for the per-endpoint status and the byte-level comparison.
+Live road/rail geometry is now wired for route legs, direct taxi and line
+detail, and the geometry report (`geometry_complete`/`gaps`) is ported in
+presentation; the parity corpus confirms both profiles. Remaining cutover
+gaps: the <= 350 MB resident-memory target with the road graph loaded, the
+owner gates above, and full-fidelity verification needing a local Git LFS
+checkout because CI receives an LFS pointer for `road_graph.npz` (the road
+fixture test skips on the pointer). The catalog queries themselves are ported;
+see the catalog rows above for the per-endpoint status and the byte-level
+comparison.
 
 ## R2 status
 

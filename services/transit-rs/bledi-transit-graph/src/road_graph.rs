@@ -27,7 +27,7 @@ const SIMPLIFY_TOL_M: f64 = 8.0;
 const ROUTE_CACHE_CAPACITY: usize = 512;
 const NO_EDGE: u32 = u32::MAX;
 
-type RouteKey = (i64, i64, i64, i64, u8);
+type RouteKey = (u64, u64, u64, u64, u8, i64);
 type RouteCache = HashMap<RouteKey, Option<RoadRoute>>;
 
 /// One route over the road graph, matching Python's `RoadRoute` fields that
@@ -71,10 +71,6 @@ pub struct RoadGraph {
 fn speed(tenths: u16) -> f64 {
     // Python casts uint16 / 10 (float64) to float32, then reads it back as float.
     ((tenths as f64 / 10.0) as f32) as f64
-}
-
-fn quantize(value: f64) -> i64 {
-    (value * 100_000.0).round() as i64
 }
 
 impl RoadGraph {
@@ -185,18 +181,32 @@ impl RoadGraph {
     /// A real road path between two points for `car` or `foot`, or `None` when
     /// no node is within the snap radius or the nodes are not connected.
     pub fn route(&self, a: (f64, f64), b: (f64, f64), mode: &str) -> Option<RoadRoute> {
-        let mode_index = MODES.iter().position(|m| *m == mode)?;
+        self.route_within(a, b, mode, MAX_SNAP_M)
+    }
+
+    /// Like [`Self::route`] with an explicit snap radius, matching Python's
+    /// `max_snap_m` argument (used by foot bridges with a 1 m radius).
+    pub fn route_within(
+        &self,
+        a: (f64, f64),
+        b: (f64, f64),
+        mode: &str,
+        max_snap_m: f64,
+    ) -> Option<RoadRoute> {
+        // Python folds an unknown mode to "car".
+        let mode_index = MODES.iter().position(|m| *m == mode).unwrap_or(0);
         let key = (
-            quantize(a.0),
-            quantize(a.1),
-            quantize(b.0),
-            quantize(b.1),
+            a.0.to_bits(),
+            a.1.to_bits(),
+            b.0.to_bits(),
+            b.1.to_bits(),
             mode_index as u8,
+            max_snap_m as i64,
         );
         if let Some(hit) = self.cache.lock().unwrap().get(&key).cloned() {
             return hit;
         }
-        let result = self.route_uncached(a, b, mode_index);
+        let result = self.route_uncached(a, b, mode_index, max_snap_m);
         let mut cache = self.cache.lock().unwrap();
         if cache.len() >= ROUTE_CACHE_CAPACITY {
             cache.clear();
@@ -205,16 +215,64 @@ impl RoadGraph {
         result
     }
 
-    fn route_uncached(&self, a: (f64, f64), b: (f64, f64), mode_index: usize) -> Option<RoadRoute> {
+    /// Python `PathGeometry.foot_bridges`: paths that stitch two points in
+    /// disconnected foot components through nearby connected nodes.
+    pub fn foot_bridges(&self, a: (f64, f64), b: (f64, f64)) -> Vec<Vec<[f64; 2]>> {
+        let profile = &self.profiles[1];
+        let a_candidates = profile
+            .grid
+            .snap(a.0, a.1, MAX_SNAP_M, 3, &self.lat, &self.lon);
+        let b_candidates = profile
+            .grid
+            .snap(b.0, b.1, MAX_SNAP_M, 3, &self.lat, &self.lon);
+        let mut out = Vec::new();
+        for (a_node, _) in a_candidates {
+            for &(b_node, _) in &b_candidates {
+                if a_node == b_node {
+                    continue;
+                }
+                let a_pt = [self.lat[a_node], self.lon[a_node]];
+                let b_pt = [self.lat[b_node], self.lon[b_node]];
+                let Some(route) =
+                    self.route_within((a_pt[0], a_pt[1]), (b_pt[0], b_pt[1]), "foot", 1.0)
+                else {
+                    continue;
+                };
+                if route.geometry.len() < 2 {
+                    continue;
+                }
+                let mut full = vec![[a.0, a.1], a_pt];
+                full.extend(route.geometry.iter().copied());
+                full.push(b_pt);
+                full.push([b.0, b.1]);
+                let mut deduped = vec![full[0]];
+                for pt in full.into_iter().skip(1) {
+                    if pt != *deduped.last().unwrap() {
+                        deduped.push(pt);
+                    }
+                }
+                out.push(deduped);
+            }
+        }
+        out
+    }
+
+    fn route_uncached(
+        &self,
+        a: (f64, f64),
+        b: (f64, f64),
+        mode_index: usize,
+        max_snap_m: f64,
+    ) -> Option<RoadRoute> {
         let profile = &self.profiles[mode_index];
         let (src, snap_from_m) = profile
             .grid
-            .snap(a.0, a.1, MAX_SNAP_M, 1, &self.lat, &self.lon)
+            .snap(a.0, a.1, max_snap_m, 1, &self.lat, &self.lon)
             .into_iter()
             .next()?;
         let (dst, snap_to_m) = profile
             .grid
-            .snap(b.0, b.1, MAX_SNAP_M, 1, &self.lat, &self.lon)
+            .snap(b.0, b.1, max_snap_m, 1, &self.lat, &self.lon)
             .into_iter()
             .next()?;
 
@@ -244,11 +302,11 @@ impl RoadGraph {
                 let mut ca =
                     profile
                         .grid
-                        .snap(a.0, a.1, MAX_SNAP_M, SNAP_CANDIDATES, &self.lat, &self.lon);
+                        .snap(a.0, a.1, max_snap_m, SNAP_CANDIDATES, &self.lat, &self.lon);
                 let mut cb =
                     profile
                         .grid
-                        .snap(b.0, b.1, MAX_SNAP_M, SNAP_CANDIDATES, &self.lat, &self.lon);
+                        .snap(b.0, b.1, max_snap_m, SNAP_CANDIDATES, &self.lat, &self.lon);
                 let target = profile.comp[dst];
                 cb.sort_by_key(|(node, _)| profile.comp[*node] != target);
                 if let Some((first, _)) = cb.first() {

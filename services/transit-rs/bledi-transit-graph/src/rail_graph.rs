@@ -31,7 +31,7 @@ pub struct RailTrack {
     pub snap_to_m: f64,
 }
 
-type TrackKey = (i64, i64, i64, i64);
+type TrackKey = (u64, u64, u64, u64);
 type TrackCache = HashMap<TrackKey, Option<RailTrack>>;
 
 /// The rail network loaded from `rail_graph.npz`, with a bounded memo.
@@ -39,10 +39,6 @@ type TrackCache = HashMap<TrackKey, Option<RailTrack>>;
 pub struct RailGraph {
     track: TrackGraph,
     cache: Mutex<TrackCache>,
-}
-
-fn quantize(value: f64) -> i64 {
-    (value * 100_000.0).round() as i64
 }
 
 impl RailGraph {
@@ -80,7 +76,7 @@ impl RailGraph {
 
     /// The real track polyline between two points, or `None` if none connects.
     pub fn track(&self, a: (f64, f64), b: (f64, f64)) -> Option<RailTrack> {
-        let key = (quantize(a.0), quantize(a.1), quantize(b.0), quantize(b.1));
+        let key = (a.0.to_bits(), a.1.to_bits(), b.0.to_bits(), b.1.to_bits());
         if let Some(hit) = self.cache.lock().unwrap().get(&key).cloned() {
             return hit;
         }
