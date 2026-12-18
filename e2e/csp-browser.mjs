@@ -138,6 +138,10 @@ async function main() {
 
     // 5. Draw a route from a Popular-trip chip, then clear it.
     step("draw a route");
+    const planResponses = [];
+    page.on("response", (r) => {
+      if (r.url().includes("/api/v1/route/plan")) planResponses.push(r.status());
+    });
     const chip = page.getByRole("button", { name: /Tunis Marine.*La Marsa/ }).first();
     await chip.click();
     await page.waitForTimeout(1800); // route/plan + geometry load
@@ -160,7 +164,21 @@ async function main() {
       await sleep(500);
     }
     if (!drewRoute) {
-      throw new Error("no route geometry in the 'route' source after selecting a trip");
+      const diag = await page.evaluate(() => ({
+        hasMap: !!window.__map,
+        styleLoaded: window.__map?.isStyleLoaded?.() ?? null,
+        hasSource: !!window.__map?.getSource?.("route"),
+        planState: document
+          .querySelector('[data-testid="plan-state"]')
+          ?.getAttribute("data-state"),
+        body: document.body.innerText.slice(0, 400),
+      }));
+      throw new Error(
+        `no route geometry in the 'route' source after selecting a trip: ${JSON.stringify({
+          ...diag,
+          planResponses,
+        })}`,
+      );
     }
     // Additionally assert the result panel (inline styles exercised by style-src).
     const routePanel = await page.evaluate(() =>
