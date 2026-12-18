@@ -44,7 +44,7 @@ FALLBACK_ASTAR_TRIES = 4
 _CACHE: dict[str, Graph | None] = {}
 # An itinerary asks for the same access walk and taxi road on every re-render
 # of a trip, and a long A* costs seconds.
-_ROUTE_MEMO: dict[tuple[str, str, str, int, str], "RoadRoute | None"] = {}
+_ROUTE_MEMO: dict[tuple[Any, ...], "RoadRoute | None"] = {}
 _ROUTE_MEMO_MAX = 512
 _MISSING: Any = object()
 
@@ -59,8 +59,10 @@ def road_route_cached(
     *,
     max_snap_m: float = MAX_SNAP_M,
 ) -> RoadRoute | None:
-    """Memoised road_route(). Coordinates quantised to 5dp (~1 m)."""
-    key = (mode, f"{a_lat:.5f},{a_lon:.5f}", f"{b_lat:.5f},{b_lon:.5f}", int(max_snap_m), str(id(g)))
+    """Memoised road_route(). Coordinates are keyed at full precision so two
+    nearby points (for example a request point and a station 3 cm away) never
+    share cached geometry whose endpoints belong to the other point."""
+    key = (mode, a_lat, a_lon, b_lat, b_lon, int(max_snap_m), id(g))
     # One get, not `in` then `[]`: request threads may clear the memo in between.
     hit = _ROUTE_MEMO.get(key, _MISSING)
     if hit is not _MISSING:

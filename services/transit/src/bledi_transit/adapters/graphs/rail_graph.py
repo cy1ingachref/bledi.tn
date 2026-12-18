@@ -137,7 +137,7 @@ def track_between(
     )
 
 
-_RAIL_MEMO: dict[tuple[str, str, str], RailTrack | None] = {}
+_RAIL_MEMO: dict[tuple[Any, ...], RailTrack | None] = {}
 _MISSING: Any = object()
 
 
@@ -145,7 +145,7 @@ def track_between_cached(
     g: Graph, a_lat: float, a_lon: float, b_lat: float, b_lon: float,
     max_snap_m: float = RAIL_SNAP_M,
 ) -> RailTrack | None:
-    key = (f"{a_lat:.5f},{a_lon:.5f}", f"{b_lat:.5f},{b_lon:.5f}", str(id(g)))
+    key = (a_lat, a_lon, b_lat, b_lon, str(id(g)))
     # One get, not `in` then `[]`: request threads may clear the memo in between.
     hit = _RAIL_MEMO.get(key, _MISSING)
     if hit is not _MISSING:

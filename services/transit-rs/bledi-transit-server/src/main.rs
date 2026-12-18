@@ -4,13 +4,15 @@
 //! `--healthcheck` subcommand so the image needs no curl. `tokio-uring` is an
 //! optional feature, off by default (Linux-only; CPU-bound routing).
 
+use std::io::Read;
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use axum::Router;
 use bledi_transit_application::service_info;
 use bledi_transit_graph::overlay_foot::OverlayFootGraph;
+use bledi_transit_graph::road_graph::RoadGraph;
 use bledi_transit_http::{router, AppState};
 use clap::{Parser, Subcommand};
 use serde::Deserialize;
@@ -106,6 +108,18 @@ fn dotenvy_like() {
     }
 }
 
+/// Load the road graph unless the checkout still has a Git LFS pointer.
+fn load_road_graph(path: &Path) -> Option<RoadGraph> {
+    let mut file = std::fs::File::open(path).ok()?;
+    let mut head = [0u8; 64];
+    let read = file.read(&mut head).ok()?;
+    if head[..read].starts_with(b"version https://git-lfs.github.com/spec/v1") {
+        tracing::warn!(path = %path.display(), "road graph is an LFS pointer; live road geometry disabled");
+        return None;
+    }
+    RoadGraph::load(path)
+}
+
 async fn health_ok(url: &str) -> bool {
     // No curl in the image: a tiny std TCP GET, checking the status line.
     use std::io::{Read, Write};
@@ -172,6 +186,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     if rail.is_some() {
         tracing::info!("loaded rail track graph");
     }
+    let road = load_road_graph(&data_dir.join("road_graph.npz")).map(Arc::new);
+    if road.is_some() {
+        tracing::info!("loaded full OSM road graph");
+    }
     let catalog = match bledi_transit_graph::catalog_data::CatalogData::load(&data_dir) {
         Ok(data) => {
             tracing::info!(
@@ -180,7 +198,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "loaded catalog data"
             );
             Some(Arc::new(
-                bledi_transit_application::catalog::Catalog::with_rail(data, rail.clone()),
+                bledi_transit_application::catalog::Catalog::with_geometry(
+                    data,
+                    rail.clone(),
+                    road.clone(),
+                ),
             ))
         }
         Err(err) => {
@@ -195,6 +217,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             None
         }
     };
+    let taxi = bledi_transit_application::taxi_geometry::TaxiGeometry::load(
+        &data_dir.join("taxi_geometry.json"),
+    )
+    .map(Arc::new);
+    if taxi.is_some() {
+        tracing::info!("loaded cached taxi geometry");
+    }
     let foot_overlay = OverlayFootGraph::load(&data_dir.join("map_roads.geojson")).map(Arc::new);
     if foot_overlay.is_some() {
         tracing::info!("loaded main-road pedestrian overlay");
@@ -209,6 +238,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         rail,
         foot_overlay_file: foot_overlay.is_some(),
         foot_overlay,
+        road,
+        taxi,
     };
     let app: Router = router(state, config.concurrency);
     let addr = SocketAddr::from(([0, 0, 0, 0], config.port));

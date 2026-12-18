@@ -33,6 +33,7 @@ use bledi_transit_domain::geo::haversine_m;
 use bledi_transit_domain::modes::{canonical_mode, resolve_allowed_modes, USER_MODES};
 use bledi_transit_domain::tunables::{MAX_DIRECT_WALK_M, TRANSFER_PENALTY_SEC};
 use bledi_transit_graph::overlay_foot::OverlayFootGraph;
+use bledi_transit_graph::road_graph::RoadGraph;
 use bledi_transit_graph::Graph;
 
 pub mod geocode;
@@ -95,6 +96,10 @@ pub struct AppState {
     pub foot_overlay_file: bool,
     /// Pedestrian paths over the main-road overlay; `None` when unavailable.
     pub foot_overlay: Option<Arc<OverlayFootGraph>>,
+    /// Full OSM road graph for live foot/car geometry; `None` when unavailable.
+    pub road: Option<Arc<RoadGraph>>,
+    /// Cached direct-taxi geometry fallback when the road graph is absent.
+    pub taxi: Option<Arc<bledi_transit_application::taxi_geometry::TaxiGeometry>>,
 }
 
 /// Attach a request id to every span; clients may pass `x-request-id`.
@@ -161,11 +166,16 @@ async fn api_health(State(state): State<AppState>) -> Response {
         "seed_file": state.seed_file,
         "stations_count": stations,
         "lines_count": lines,
-        // Live road geometry is not ported; routing falls back to cached geometry.
-        "road_graph": "missing",
+        "road_graph": if state.road.is_some() { "loaded" } else { "missing" },
         "rail_graph": if state.rail.is_some() { "loaded" } else { "missing" },
-        "geometry_mode": "degraded",
-        "foot_overlay": if state.foot_overlay_file { "loaded" } else { "missing" },
+        "geometry_mode": if state.road.is_some() { "live" } else { "degraded" },
+        "foot_overlay": if state.road.is_some() {
+            "not_needed"
+        } else if state.foot_overlay_file {
+            "loaded"
+        } else {
+            "missing"
+        },
     });
     (StatusCode::OK, Json(body)).into_response()
 }
@@ -716,7 +726,13 @@ async fn route_plan(State(state): State<AppState>, RawQuery(raw): RawQuery) -> R
 
     let max_itineraries = q.max_itineraries as usize;
     let itineraries = plan_routes(
-        &RouteRouter::with_paths(graph, state.foot_overlay.as_deref(), state.rail.as_deref()),
+        &RouteRouter::with_paths(
+            graph,
+            state.foot_overlay.as_deref(),
+            state.rail.as_deref(),
+            state.road.as_deref(),
+            state.taxi.as_deref(),
+        ),
         &PlanRequest {
             start,
             end,
@@ -790,14 +806,20 @@ async fn route_transit(State(state): State<AppState>, RawQuery(raw): RawQuery) -
 
     // `route/transit` is the default single search: every mode, standard
     // transfer penalty, default access/egress walk caps.
-    let plan = RouteRouter::with_paths(graph, state.foot_overlay.as_deref(), state.rail.as_deref())
-        .route(&RouteRequest {
-            start,
-            end,
-            allowed_modes: None,
-            transfer_penalty_s: Some(TRANSFER_PENALTY_SEC),
-            max_walk_m: None,
-        });
+    let plan = RouteRouter::with_paths(
+        graph,
+        state.foot_overlay.as_deref(),
+        state.rail.as_deref(),
+        state.road.as_deref(),
+        state.taxi.as_deref(),
+    )
+    .route(&RouteRequest {
+        start,
+        end,
+        allowed_modes: None,
+        transfer_penalty_s: Some(TRANSFER_PENALTY_SEC),
+        max_walk_m: None,
+    });
     Json(transit_itinerary(plan.as_ref(), graph)).into_response()
 }
 
@@ -1410,6 +1432,8 @@ mod tests {
             rail: None,
             foot_overlay_file,
             foot_overlay: None,
+            road: None,
+            taxi: None,
         }
     }
 
@@ -1423,6 +1447,10 @@ mod tests {
         }
         state.foot_overlay = bledi_transit_graph::overlay_foot::OverlayFootGraph::load(
             &data_dir().join("map_roads.geojson"),
+        )
+        .map(Arc::new);
+        state.taxi = bledi_transit_application::taxi_geometry::TaxiGeometry::load(
+            &data_dir().join("taxi_geometry.json"),
         )
         .map(Arc::new);
         state
