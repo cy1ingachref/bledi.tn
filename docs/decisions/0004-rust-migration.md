@@ -102,7 +102,10 @@ removed without changing any response body:
   filtered by per-profile bitsets while preserving the ascending-node
   candidate order. A* uses a sparse, pooled open-addressing table and
   reconstructs the node path instead of allocating 82 MB of dense scratch
-  per call. NPZ members are streamed directly into their final arrays.
+  per call. A second bounded pool (default two tables, `BLEDI_ROAD_BUFFERS`)
+  gives parallel strategy searches independent A* scratch: one shared table
+  had serialised all live road lookups and dominated cold cross-city requests.
+  Idle tables are trimmed back to a small size. NPZ members are streamed directly into their final arrays.
 - **Catalog map layers** (`bledi-transit-graph::map_layer`): the two GeoJSON
   overlays are parsed one feature at a time into flat coordinate arrays, a
   string arena and compact property entries; a borrowed `Serialize` view
@@ -117,11 +120,11 @@ removed without changing any response body:
   `prev` and a one-bit settled map, resetting just the states it touched
   instead of holding two dense generation arrays per buffer.
 
-Warm latency stayed under the accepted gate: golden p50 median 0.003 s
-(max 0.0354 s), p90 median 0.016 s (max 0.0462 s); all 54 golden requests
-remain under 50 ms warm p90. The live cold long-pair call is 3.3 s (G01),
-still above the separate <= 800 ms cold target because edge lengths are now
-computed on demand rather than read from the dropped `elen` column.
+Warm latency stayed under the accepted gate: golden p50 median 0.0005 s
+(max 0.019 s), p90 median 0.014 s (max 0.0327 s); all 54 golden requests
+remain under 50 ms warm p90. The live cold long-pair call is now 0.69 s (G01),
+inside the separate <= 800 ms cold target; pooling A* scratch removed the
+serialisation that had made it 3.3 s.
 
 ## R0 status (this PR)
 
@@ -493,14 +496,15 @@ The two accepted diffs are the fingerprinted map payloads (raw-byte SHA-256
 hint; parsed shape matches).
 
 **Latency and memory, live profile.** Release `scripts/bench_api.py --group
-golden --warm-n 10`: warm p50 median 0.003 s / max 0.0354 s, warm p90 median
-0.016 s / max 0.0462 s; all 54 golden requests are under the 50 ms warm p90
-target. Cold calls are dominated by live road A*: after compaction only 2 of
-54 exceed 50 ms (worst G01 3.30 s, G02 0.051 s). Resident memory with the
-road graph loaded is ~333 MB working set / ~339 MB private (~334 MB peak)
-after the benchmark and ~331 MB working set (~393 MB peak) after the full
-parity replay, **within the <= 350 MB resident gate**; the compact layouts
-and lazy loading are described in "Memory compaction" above.
+golden --warm-n 10`: warm p50 median 0.0005 s / max 0.019 s, warm p90 median
+0.014 s / max 0.0327 s; all 54 golden requests are under the 50 ms warm p90
+target. Cold calls are dominated by live road A*: after pooling A* scratch
+only G01 exceeds 50 ms, at 0.69 s (inside the <= 800 ms cold target).
+Resident memory with the road graph loaded is ~334 MB working set / ~337 MB
+private (~347 MB peak) after the benchmark; the full 93-request replay ended
+at ~259 MB working set (~367 MB peak during large map serialisation). The
+compact layouts, lazy loading and bounded scratch pools are described in
+"Memory compaction" above.
 
 ### Decimal rounding parity
 
