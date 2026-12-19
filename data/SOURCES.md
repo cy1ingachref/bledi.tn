@@ -115,3 +115,13 @@ Both importers are idempotent — re-running them reports
   stations but are not, and are excluded on purpose.
 - **3 of 8 GTFS zips are corrupt** (`BadZipFile`) — the SNTRI, SORETRAK,
   TRANSTU and SRTJ feeds are the usable ones.
+
+## Provenance acceptance (2026-12-19)
+
+The owner accepted the 76 `unknown-third-party` stops and the 320 inferred
+`official-public` citations for the Greater Tunis pilot (ADR 0007). The flags
+stay in the seed; this is not a claim that an unknown source is licensed and
+does not clear the dataset for general redistribution. Attribution strings for
+the cleared portions are listed above; ODbL attribution/share-alike still
+applies to OSM-derived data. Djerba (223 CC BY-SA 4.0 records) stays excluded
+and the historical Tunismapper seed stays unused.

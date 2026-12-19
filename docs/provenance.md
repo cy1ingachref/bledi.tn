@@ -116,11 +116,18 @@ lines are gone from the seed; no `routable: false` marker is needed any more.
   Tunis network; the OSM/ODbL open profile is `data/seed_open_source.json`
   (4,103 stations, 19 lines), kept separate.
 
-## What would need to change before a legal release
+## Pilot acceptance vs. a legal release
 
-1. **The 76 `unknown` bus/louage stations.** Record their upstream source, or
-   explicitly accept them as unverified. They are used by lines; deleting them
-   would break routes.
+The owner accepted the 76 unknown-source stops and the inferred
+`official-public` citations **for the Greater Tunis pilot** on 2026-12-19
+(ADR 0007). The flags stay in the data; the acceptance is not a legal opinion
+and does not clear the dataset for general redistribution. Deleting the 76
+stops would break live routes, so they remain in the runtime seed.
+
+Before a general/public release the remaining work is:
+
+1. **The 76 `unknown` bus/unknown-mode stations.** Record their upstream source
+   or replace them; ADR 0007 lists the accepted ids.
 2. **SNCFT/ONCF and Tebourba PDF citations.** The `official-public` labels are
    inferred from mode/publication type. Gather the specific source per line or
    timetable before claiming official-public in a release.
@@ -136,8 +143,8 @@ lines are gone from the seed; no `routable: false` marker is needed any more.
 
 - `LICENSE.TODO` now records that the tunismapper/Bizerte blockers are removed
   from the runtime seed and that the rebuilt bus network is CC BY 4.0; the
-  76 unknown stations and the inferred official citations are the remaining
-  items.
+  76 unknown stations and the inferred official citations are accepted for the
+  pilot in ADR 0007 but remain flagged for any general release.
 - `README.md` links to this document and does not claim MIT or any other
   license for the dataset.
 - There is no tunismapper itinerary proxy and no BizerteConnect importer in the

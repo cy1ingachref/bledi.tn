@@ -1,12 +1,11 @@
 DATA LICENSE — TRANSITIONAL (see docs/provenance.md, docs/decisions/0002-owner-decisions.md)
 
-The CODE is licensed under MIT (see LICENSE). The DATA is transitional: the
-tunismapper/BizerteConnect blockers were removed from the runtime seed on
-2026-12-12, and the bus network was rebuilt from the official Transtu 2019
-line-stop CSV. This file records what is cleared and what is not; it will be
-removed once the remaining 76 unknown-source stations and the inferred
-official citations are resolved and the dataset license is stated in
-`data/SOURCES.md`.
+The CODE is licensed under MIT (see LICENSE). The DATA is transitional for
+redistribution beyond the pilot, but the remaining provenance gaps were
+**accepted by the owner for the Greater Tunis pilot on 2026-12-19** (ADR 0007).
+The runtime seed keeps the original flags so it never claims a source that was
+not recorded. This file will be removed only when the dataset license is
+stated in `data/SOURCES.md` for general redistribution.
 
 ## What is cleared for the runtime seed
 
@@ -34,18 +33,23 @@ records; it is not redistributed. The raw tunismapper/Bizerte scrapes and the
 (`data/seed_open_source.json`, 4,103 OSM stations / 19 OSM lines) remains
 OSM/ODbL attribution-only.
 
-## What is NOT cleared
+## Owner-accepted for the pilot (2026-12-19, ADR 0007)
+
+These items remain flagged in the data and are **not** cleared for general
+redistribution. The owner accepts them for the Greater Tunis pilot:
 
 1. **76 `unknown` bus/unknown-mode stops** used by live lines. Their upstream
-   source was never recorded. They are flagged, not silently licensed. Record
-   the source or explicitly accept them as unverified. (Louage itself is
-   user-compiled/common knowledge and accepted.)
-2. **Inferred `official-public` citations.** The 39 SNCFT/TGM lines, 4 PDF
-   lines, 266 inferred stations and 54 SNCFT/ONCF stations are classified from
-   mode/publication type, not from a line-by-line source citation. Gather the
-   specific sources before a legal release.
-3. **Louage** — accepted as common knowledge / user-compiled; no action. The
-   76 unknown stops above are bus/unknown-mode, not louage.
+   source was never recorded; `license_status` stays `unknown-third-party`.
+   The accepted ids are listed in ADR 0007.
+2. **Inferred `official-public` citations.** 266 inferred stations plus 54
+   SNCFT/ONCF stations resolved from the SNCFT position dataset are accepted
+   provisionally, with the attribution strings below.
+3. **Louage** — accepted as common knowledge / user-compiled; no action.
+
+Quarantined rows with null coordinates stay excluded from the API, the 223
+Djerba CC BY-SA 4.0 records stay out of the open profile, and the historical
+Tunismapper import remains unused. ODbL attribution/share-alike still applies
+to OSM-derived data.
 
 ## Raw upstream scrapes
 

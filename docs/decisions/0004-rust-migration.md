@@ -37,7 +37,10 @@ Based on `docs/rust_routing_port_plan.md` and the handoff
 - Canary length and cutover approval.
 - Production hosting target (single VM or Kubernetes).
 - Legal drafts: who reviews privacy policy and terms.
-- Data-license stance and cutover thresholds.
+- Data-license stance — **accepted for the Greater Tunis pilot 2026-12-19**
+  (ADR 0007; the 76 unknown-source stops and inferred official citations are
+  accepted as unverified/provisional). General/public redistribution and
+  cutover thresholds still need owner sign-off.
 - Tracking-service privacy parameters.
 
 ### Owner decision 2026-12-19: compose runtime
