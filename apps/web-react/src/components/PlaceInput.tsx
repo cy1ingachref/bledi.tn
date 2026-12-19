@@ -20,6 +20,7 @@ const MODE_BADGE: Record<string, string> = {
 interface Props {
   value: Place | null;
   onChange: (p: Place) => void;
+  onClear?: () => void;
   lang: Lang;
   dot: string;
   label: string;
@@ -56,7 +57,7 @@ async function searchBackend(q: string, signal: AbortSignal): Promise<Place[]> {
   }));
 }
 
-export default function PlaceInput({ value, onChange, lang, dot, label, rounded, placeholder }: Props) {
+export default function PlaceInput({ value, onChange, onClear, lang, dot, label, rounded, placeholder }: Props) {
   const [q, setQ] = useState<string | null>(null);
   const [active, setActive] = useState(0);
   const [results, setResults] = useState<Place[]>([]);
@@ -147,6 +148,17 @@ export default function PlaceInput({ value, onChange, lang, dot, label, rounded,
             className="w-full bg-transparent text-[15px] font-medium text-slate-800 outline-none placeholder:text-slate-400 dark:text-slate-100"
           />
         </div>
+        {value && !open && onClear && (
+          <button
+            type="button"
+            aria-label={`${T[lang].clear || "Clear"} ${label}`}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={onClear}
+            className="shrink-0 rounded-full px-2 text-lg leading-none text-slate-400 hover:text-slate-700 dark:hover:text-slate-100"
+          >
+            ×
+          </button>
+        )}
       </label>
       {open && (
         <div className="fade-up absolute inset-x-0 top-full z-30 mt-2 max-h-72 overflow-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xl scroll-thin dark:border-slate-700 dark:bg-slate-800">
