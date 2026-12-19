@@ -36,6 +36,12 @@ measures about **334 MB resident working set** (337 MB private, 347 MB peak)
 after the golden benchmark, plus 153 MB on disk; the degraded profile is about
 164 MB at ready. CI deliberately runs degraded.
 
+For a deployment that must have live geometry, set
+`BLEDI_REQUIRE_LIVE_GEOMETRY=1` and run
+`python scripts/check_deployment_geometry.py` (optionally with
+`BLEDI_BASE_URL` pointing at the gateway); it fails if the graph is still an
+LFS pointer or the service is not live.
+
 ## Work on one part
 
 Transit, on `:8000`:

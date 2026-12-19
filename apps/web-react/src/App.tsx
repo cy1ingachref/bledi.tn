@@ -263,6 +263,7 @@ export default function App() {
           <button
             onClick={swap}
             title={t.swap}
+            aria-label={t.swap}
             className="absolute top-1/2 z-20 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-md transition hover:scale-105 hover:text-brand active:scale-95 end-4 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-100"
           >
             <span className={`transition-transform duration-300 ${spin ? "rotate-180" : ""}`}>

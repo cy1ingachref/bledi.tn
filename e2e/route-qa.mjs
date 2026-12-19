@@ -687,6 +687,24 @@ try {
     },
   );
 
+  await runCase(
+    "Swap locations while planning",
+    { width: 1280, height: 900 },
+    async ({ page, snap }) => {
+      const calls = await delayFirstPlan(page, 6000);
+      await clickPopular(page, 0);
+      await waitState(page, "loading", 5000);
+      await page.getByRole("button", { name: "Inverser" }).click();
+      await waitState(page, "ok", 60000);
+      check((await page.locator('[data-testid="route-option"]').count()) > 0, "swap left no route");
+      await sleep(6500);
+      check(calls() >= 2, "swap did not start a new plan request");
+      await waitState(page, "ok", 5000);
+      await snap("swap-while-planning");
+      return `${calls()} plan requests; swapped route retained`;
+    },
+  );
+
   // --- Intercepted failures -------------------------------------------------
   await runCase(
     "Failure: HTTP 500, retry recovers",

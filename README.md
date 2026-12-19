@@ -46,6 +46,12 @@ after the golden benchmark, plus the 153 MB file on disk; the degraded profile
 is about 164 MB at ready. The number of concurrent road-A* scratch tables is
 bounded by `BLEDI_ROAD_BUFFERS` (default 2). CI stays in degraded mode.
 
+Deployments that require live geometry should set
+`BLEDI_REQUIRE_LIVE_GEOMETRY=1` and run
+`python scripts/check_deployment_geometry.py` after starting the stack. It
+fails when the LFS object is missing/pointer or when `/api/v1/health` does not
+report `geometry_mode: "live"`. Degraded installations need no flag.
+
 ## Architecture
 
 ```
