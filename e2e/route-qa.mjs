@@ -705,6 +705,24 @@ try {
     },
   );
 
+  await runCase(
+    "Clear a place while planning",
+    { width: 1280, height: 900 },
+    async ({ page, snap }) => {
+      const calls = await delayFirstPlan(page, 6000);
+      await clickPopular(page, 0);
+      await waitState(page, "loading", 5000);
+      await page.getByRole("button", { name: "Effacer Arrivée" }).click();
+      await waitState(page, "idle", 5000);
+      check((await page.locator('[data-testid="route-option"]').count()) === 0, "cleared plan still shows routes");
+      await sleep(6500);
+      await waitState(page, "idle", 5000);
+      check((await page.locator('[data-testid="route-option"]').count()) === 0, "stale response drew a route after clear");
+      await snap("clear-while-planning");
+      return `${calls()} plan requests; idle state retained after the stale response`;
+    },
+  );
+
   // --- Intercepted failures -------------------------------------------------
   await runCase(
     "Failure: HTTP 500, retry recovers",

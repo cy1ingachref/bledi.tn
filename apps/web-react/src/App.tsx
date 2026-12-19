@@ -256,9 +256,9 @@ export default function App() {
         {/* Inputs */}
         <div className="relative">
           <div className="pointer-events-none absolute top-[38px] bottom-[38px] z-20 w-px border-s-2 border-dotted border-slate-300 start-[20px] dark:border-slate-600" />
-          <PlaceInput value={from} onChange={setFrom} lang={lang} dot="#1f6f8b" label={t.from} rounded="rounded-t-2xl" placeholder={t.pickFrom} />
+          <PlaceInput value={from} onChange={setFrom} onClear={() => setFrom(null)} lang={lang} dot="#1f6f8b" label={t.from} rounded="rounded-t-2xl" placeholder={t.pickFrom} />
           <div className="-mt-px">
-            <PlaceInput value={to} onChange={setTo} lang={lang} dot="#e03131" label={t.to} rounded="rounded-b-2xl" placeholder={t.pickTo} />
+            <PlaceInput value={to} onChange={setTo} onClear={() => setTo(null)} lang={lang} dot="#e03131" label={t.to} rounded="rounded-b-2xl" placeholder={t.pickTo} />
           </div>
           <button
             onClick={swap}
