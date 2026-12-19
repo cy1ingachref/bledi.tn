@@ -103,8 +103,10 @@ The React frontend uses TypeScript's `tsc --noEmit` as its lint/typecheck gate
   invalid value stops startup with a message that says how to fix it.
 - No default credentials anywhere. Compose fails without a `.env`.
 - Images run as a non-root user.
-- Each service has its own CI workflow, triggered by its paths. The `e2e` label
-  boots the whole compose stack and checks it through the gateway.
+- Each service has its own CI workflow, triggered by its paths. The `e2e`
+  workflow boots the whole compose stack and checks it through the gateway on
+  every PR to main; add the `skip-e2e` label only for docs-only/emergency
+  changes.
 
 
 ## Gateway CSP allowlist (M1)

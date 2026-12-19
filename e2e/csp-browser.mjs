@@ -138,6 +138,10 @@ async function main() {
 
     // 5. Draw a route from a Popular-trip chip, then clear it.
     step("draw a route");
+    const planResponses = [];
+    page.on("response", (r) => {
+      if (r.url().includes("/api/v1/route/plan")) planResponses.push(r.status());
+    });
     const chip = page.getByRole("button", { name: /Tunis Marine.*La Marsa/ }).first();
     await chip.click();
     await page.waitForTimeout(1800); // route/plan + geometry load
@@ -149,15 +153,32 @@ async function main() {
       const d = ser?.data || ser || src._data?.geojson || src._data;
       return d && d.features ? d.features.length : 0;
     });
-    // Hard assertion: wait up to ~10 s for the route geometry to appear.
+    // Hard assertion: wait up to ~90 s for the route geometry to appear. The
+    // default compose stack uses the Python service in degraded mode, where a
+    // cross-city /route/plan can legitimately take tens of seconds; this is a
+    // drawing/CSP check, not a latency gate.
     let drewRoute = false;
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 180; i++) {
       drewRoute = (await routeFeatures()) > 0;
       if (drewRoute) break;
       await sleep(500);
     }
     if (!drewRoute) {
-      throw new Error("no route geometry in the 'route' source after selecting a trip");
+      const diag = await page.evaluate(() => ({
+        hasMap: !!window.__map,
+        styleLoaded: window.__map?.isStyleLoaded?.() ?? null,
+        hasSource: !!window.__map?.getSource?.("route"),
+        planState: document
+          .querySelector('[data-testid="plan-state"]')
+          ?.getAttribute("data-state"),
+        body: document.body.innerText.slice(0, 400),
+      }));
+      throw new Error(
+        `no route geometry in the 'route' source after selecting a trip: ${JSON.stringify({
+          ...diag,
+          planResponses,
+        })}`,
+      );
     }
     // Additionally assert the result panel (inline styles exercised by style-src).
     const routePanel = await page.evaluate(() =>
