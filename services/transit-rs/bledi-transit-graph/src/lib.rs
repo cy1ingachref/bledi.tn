@@ -351,6 +351,27 @@ pub fn load_legacy(data_dir: &Path) -> Result<Graph, String> {
     build_graph(&seed, &louage, data_dir)
 }
 
+/// Load a seed profile from `data_dir`. `legacy` is the pinned tagged seed;
+/// `open` is the OSM/ODbL rebuild. Any other profile is rejected rather than
+/// silently falling back to legacy data.
+pub fn load_for_profile(data_dir: &Path, profile: &str) -> Result<Graph, String> {
+    match profile {
+        "legacy" => load_legacy(data_dir),
+        "open" => {
+            let loader = JsonLoader {
+                seed: data_dir.join("seed_open_source.json"),
+                louage_seed: None,
+                overlay: None,
+            };
+            let (seed, louage) = loader.load()?;
+            build_graph(&seed, &louage, data_dir)
+        }
+        other => Err(format!(
+            "unsupported DATA_PROFILE {other:?}; expected 'legacy' or 'open'"
+        )),
+    }
+}
+
 pub fn build_graph(
     seed: &SeedFile,
     louage: &[StationSeed],

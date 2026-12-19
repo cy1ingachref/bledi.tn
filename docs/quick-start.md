@@ -201,6 +201,12 @@ The fastest itinerary, in the `best_fastest` / `legs` envelope the mobile app re
   `/api/v1/health` now also returns `road_graph`, `rail_graph`, `foot_overlay`
   (`loaded` once built, `missing` when needed but unbuilt, `not_needed` with the
   full road graph) and `geometry_mode` (`live` or `degraded`).
+- `DATA_PROFILE`: `legacy` (default) or `open`; the Rust service loads
+  `seed_all_tunisia_routes.tagged.json` or `seed_open_source.json` accordingly.
+  Unknown values stop startup.
+- Health semantics: `/health` is liveness (always 200 while the process runs);
+  `/ready` and `/api/v1/health` are readiness and return 503 when the routing
+  graph or catalog failed to load. Compose uses `/ready` for `transit`.
 - `ALLOWED_ORIGINS`: comma separated CORS origins, the local dev and gateway
   origins by default.
 

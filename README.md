@@ -127,14 +127,18 @@ are classified. See [decision 0004](docs/decisions/0004-rust-migration.md#q1c-tw
 default `legacy` profile is built from third-party sources whose reuse terms
 are not yet confirmed. Open data is rebuilt from ODbL-licensed OSM sources;
 official Transtu timetables arrive as an overlay, never by editing pinned
-seeds. Sources and status live in [data/SOURCES.md](data/SOURCES.md); env
-overrides are documented there.
+seeds. The Rust service loads the matching graph and catalog seed for the
+selected profile; an unsupported value fails startup instead of silently
+using legacy data. Sources and status live in [data/SOURCES.md](data/SOURCES.md);
+env overrides are documented there.
 
 ## Data and licensing
 
-The code is MIT ([LICENSE](LICENSE)). The dataset's sources, terms and status
-are documented in [docs/provenance.md](docs/provenance.md) and credited in
-[docs/ATTRIBUTION.md](docs/ATTRIBUTION.md); the dataset license is still being
+The code is MIT ([LICENSE](LICENSE)). The dataset's sources, terms and
+pilot-provenance acceptance are documented in
+[docs/provenance.md](docs/provenance.md) and
+[ADR 0007](docs/decisions/0007-data-licence-acceptance.md), with credits in
+[docs/ATTRIBUTION.md](docs/ATTRIBUTION.md). General redistribution is still
 settled ([LICENSE.TODO](LICENSE.TODO)). OSM-derived data is © OpenStreetMap
 contributors (ODbL); official Transtu timetable data is credited when used.
 

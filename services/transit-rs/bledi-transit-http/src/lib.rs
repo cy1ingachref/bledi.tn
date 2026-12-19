@@ -148,6 +148,9 @@ async fn ready(State(state): State<AppState>) -> Response {
     responses((status = 200, description = "Service health", body = Object)),
 )]
 async fn api_health(State(state): State<AppState>) -> Response {
+    // Liveness (/health) is always 200. This endpoint is the readiness view:
+    // an empty graph/catalog would otherwise advertise a healthy planner.
+    let ready = state.ready && state.graph.is_some() && state.catalog.is_some();
     let stations = state
         .catalog
         .as_ref()
@@ -161,7 +164,7 @@ async fn api_health(State(state): State<AppState>) -> Response {
         .or_else(|| state.graph.as_ref().map(|g| g.lines.len()))
         .unwrap_or(0);
     let body = json!({
-        "status": "ok",
+        "status": if ready { "ok" } else { "unavailable" },
         "version": API_VERSION,
         "service": "bledi.tn",
         "seed_file": state.seed_file,
@@ -178,7 +181,12 @@ async fn api_health(State(state): State<AppState>) -> Response {
             "missing"
         },
     });
-    (StatusCode::OK, Json(body)).into_response()
+    let status = if ready {
+        StatusCode::OK
+    } else {
+        StatusCode::SERVICE_UNAVAILABLE
+    };
+    (status, Json(body)).into_response()
 }
 
 /// Python `catalog.root` body.
@@ -1539,6 +1547,28 @@ mod tests {
         let (status, body) = get(router(state(), 16), "/api/v1/geocode?q=tunis").await;
         assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(body["detail"], "geocoder unavailable");
+    }
+
+    #[tokio::test]
+    async fn readiness_fails_when_essential_data_is_missing() {
+        let app = router(
+            AppState {
+                ready: false,
+                graph: None,
+                catalog: None,
+                ..state()
+            },
+            8,
+        );
+
+        // Liveness stays up so orchestrators can still reach the process.
+        let (status, _) = get(app.clone(), "/health").await;
+        assert_eq!(status, StatusCode::OK);
+        let (status, _) = get(app.clone(), "/ready").await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+        let (status, body) = get(app, "/api/v1/health").await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(body["status"], "unavailable");
     }
 
     #[tokio::test]

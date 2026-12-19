@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value};
 
 pub const SEED_FILE: &str = "seed_all_tunisia_routes.tagged.json";
+pub const OPEN_SEED_FILE: &str = "seed_open_source.json";
 pub const LOUAGE_SEED_FILE: &str = "seed_routes_destination_tunis.json";
 pub const ROUTE_GEOMETRY_FILE: &str = "route_geometry.json";
 pub const MAP_RAIL_FILE: &str = "map_rail.geojson";
@@ -49,7 +50,23 @@ impl CatalogData {
     /// Load every catalog file. Only the pinned seed is required; a missing or
     /// unreadable optional file degrades that endpoint, never the service.
     pub fn load(data_dir: &Path) -> Result<Self, String> {
-        let seed_path = data_dir.join(SEED_FILE);
+        Self::load_for_profile(data_dir, "legacy")
+    }
+
+    /// Load the seed named by `DATA_PROFILE`. The open profile uses
+    /// `seed_open_source.json` and has no louage seed; any other profile is
+    /// rejected so health can never advertise a dataset that was not loaded.
+    pub fn load_for_profile(data_dir: &Path, profile: &str) -> Result<Self, String> {
+        let seed_name = match profile {
+            "legacy" => SEED_FILE,
+            "open" => OPEN_SEED_FILE,
+            other => {
+                return Err(format!(
+                    "unsupported DATA_PROFILE {other:?}; expected 'legacy' or 'open'"
+                ))
+            }
+        };
+        let seed_path = data_dir.join(seed_name);
         let seed_text = std::fs::read_to_string(&seed_path)
             .map_err(|e| format!("{}: {e}", seed_path.display()))?;
         let seed: Value = serde_json::from_str(&seed_text)
@@ -59,7 +76,11 @@ impl CatalogData {
         let mut lines = array_field(&seed, "lines");
         sanitize(&mut stations, &mut lines);
 
-        let louage = read_optional(data_dir, LOUAGE_SEED_FILE).unwrap_or(Value::Null);
+        let louage = if profile == "legacy" {
+            read_optional(data_dir, LOUAGE_SEED_FILE).unwrap_or(Value::Null)
+        } else {
+            Value::Null
+        };
         let louage_stations = array_field(&louage, "stations");
         let louage_routes = array_field(&louage, "routes");
 
@@ -68,7 +89,7 @@ impl CatalogData {
 
         Ok(Self {
             data_dir: data_dir.to_path_buf(),
-            seed_name: SEED_FILE.to_string(),
+            seed_name: seed_name.to_string(),
             stations,
             lines,
             louage_stations,
