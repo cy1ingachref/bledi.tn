@@ -68,6 +68,6 @@ USER bledi
 EXPOSE 8000
 
 HEALTHCHECK --interval=10s --timeout=5s --retries=5 --start-period=20s \
-  CMD ["curl", "-f", "http://localhost:8000/api/v1/health"]
+  CMD ["curl", "-f", "http://localhost:8000/ready"]
 
 CMD ["bledi-transit-server"]

@@ -56,18 +56,24 @@ fn default_concurrency() -> usize {
 
 const SEED_FILE: &str = "seed_all_tunisia_routes.tagged.json";
 
-/// `BLEDI_DATA_DIR`, else the first ancestor `data/` holding the pinned seed.
-/// The binary is usually run from the repo root or `services/transit-rs`.
-fn resolve_data_dir() -> PathBuf {
+/// `BLEDI_DATA_DIR`, else the first ancestor `data/` holding the requested
+/// profile's seed. The binary is usually run from the repo root or
+/// `services/transit-rs`.
+fn resolve_data_dir(profile: &str) -> PathBuf {
     if let Some(dir) = std::env::var_os("BLEDI_DATA_DIR") {
         return PathBuf::from(dir);
     }
+    let seed = if profile == "open" {
+        bledi_transit_graph::catalog_data::OPEN_SEED_FILE
+    } else {
+        SEED_FILE
+    };
     std::env::current_dir()
         .ok()
         .and_then(|cwd| {
             cwd.ancestors()
                 .map(|a| a.join("data"))
-                .find(|d| d.join(SEED_FILE).is_file())
+                .find(|d| d.join(seed).is_file())
         })
         .unwrap_or_else(|| PathBuf::from("data"))
 }
@@ -88,6 +94,15 @@ impl Config {
                 .transpose()?
                 .unwrap_or_else(default_concurrency),
         })
+    }
+
+    fn validate(&self) -> Result<(), String> {
+        match self.data_profile.as_str() {
+            "legacy" | "open" => Ok(()),
+            other => Err(format!(
+                "unsupported DATA_PROFILE {other:?}; expected 'legacy' or 'open'"
+            )),
+        }
     }
 }
 
@@ -163,8 +178,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let config = Config::from_env().map_err(|e| format!("invalid config: {e}"))?;
-    let data_dir = resolve_data_dir();
-    let graph = match bledi_transit_graph::load_legacy(&data_dir) {
+    config
+        .validate()
+        .map_err(|e| format!("invalid config: {e}"))?;
+    let data_dir = resolve_data_dir(&config.data_profile);
+    let graph = match bledi_transit_graph::load_for_profile(&data_dir, &config.data_profile) {
         Ok(graph) => {
             tracing::info!(
                 path = %data_dir.display(),
@@ -190,7 +208,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     if road.is_some() {
         tracing::info!("loaded full OSM road graph");
     }
-    let catalog = match bledi_transit_graph::catalog_data::CatalogData::load(&data_dir) {
+    let catalog = match bledi_transit_graph::catalog_data::CatalogData::load_for_profile(
+        &data_dir,
+        &config.data_profile,
+    ) {
         Ok(data) => {
             tracing::info!(
                 stations = data.stations.len(),
@@ -235,13 +256,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     if foot_overlay.is_some() {
         tracing::info!("loaded main-road pedestrian overlay");
     }
+    // Liveness is always up; readiness requires the essential data used by
+    // route planning and the catalog. /api/v1/health and /ready report it.
+    let ready = graph.is_some() && catalog.is_some();
+    let seed_file = if config.data_profile == "open" {
+        bledi_transit_graph::catalog_data::OPEN_SEED_FILE
+    } else {
+        SEED_FILE
+    }
+    .to_string();
     let state = AppState {
         info: service_info(&config.data_profile),
-        ready: true,
+        ready,
         graph,
         catalog,
         geocoder,
-        seed_file: SEED_FILE.into(),
+        seed_file,
         rail,
         foot_overlay_file: foot_overlay.is_some(),
         foot_overlay,
@@ -296,5 +326,16 @@ mod tests {
         assert_eq!(default_port(), 8000);
         assert_eq!(default_profile(), "legacy");
         assert_eq!(default_concurrency(), 128);
+    }
+
+    #[test]
+    fn config_rejects_unknown_data_profile() {
+        let mut config = Config::from_env().expect("config from environment");
+        config.data_profile = "mystery".into();
+        assert!(config.validate().is_err());
+        config.data_profile = "open".into();
+        assert!(config.validate().is_ok());
+        config.data_profile = "legacy".into();
+        assert!(config.validate().is_ok());
     }
 }
