@@ -41,7 +41,10 @@ services:
       retries: 5
       start_period: 30s
 
-  transit:
+  # Python reference/parity service. Not started by default: the compose stack
+  # now runs the Rust service as `transit` (owner-approved 2026-12-19).
+  transit-python:
+    profiles: [python]
     build:
       context: .
       dockerfile: services/transit/Dockerfile
@@ -80,8 +83,9 @@ services:
       retries: 5
       start_period: 20s
 
-  transit-rs:
-    profiles: [prototype]
+  # Default runtime. The Python service above stays available under the
+  # `python` profile as the parity/reference implementation.
+  transit:
     build:
       context: .
       dockerfile: services/transit-rs/Dockerfile
@@ -89,8 +93,11 @@ services:
     environment:
       BLEDI_DATA_DIR: /app/data
       PORT: "8000"
-      # No reverse proxy in front of this container by default.
-      TRUST_PROXY_HEADERS: "0"
+      BLEDI_ENV: production
+      NOMINATIM_CONTACT: ${NOMINATIM_CONTACT:?set NOMINATIM_CONTACT in .env}
+      DATA_PROFILE: ${DATA_PROFILE:-legacy}
+      # The web gateway is the only way in, and it overwrites X-Forwarded-For.
+      TRUST_PROXY_HEADERS: "1"
       RUST_LOG: info
     expose:
       - "8000"

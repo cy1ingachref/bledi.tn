@@ -40,6 +40,14 @@ Based on `docs/rust_routing_port_plan.md` and the handoff
 - Data-license stance and cutover thresholds.
 - Tracking-service privacy parameters.
 
+### Owner decision 2026-12-19: compose runtime
+
+The owner approved switching the **default `docker compose` transit service**
+from the Python FastAPI implementation to the Rust axum service. The Python
+service is retained under the `python` compose profile as the parity/reference
+implementation; it remains authoritative for fixture generation until the full
+production cutover gates above are signed off.
+
 ## Performance targets (handoff section 2 — ACCEPTED by owner, 2026-11-29)
 
 Confirmed by the owner after R0: the targets below are **accepted as written**.
