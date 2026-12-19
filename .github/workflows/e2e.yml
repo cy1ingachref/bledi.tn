@@ -123,11 +123,10 @@ jobs:
       # Q1: recorded G01/R08, three viewports, Arabic RTL, keyboard-only
       # planning and the intercepted failure states. The script talks only to
       # the local gateway and the map hosts the app already loads.
-      # The deliberately delayed "slow network" case needs a backend that
-      # responds in seconds; the degraded Python planner can take minutes in
-      # CI. Skip only that case here; run it locally with a fast backend.
+      # The default compose stack now uses the fast Rust transit service, so
+      # the deliberately delayed slow-network case is part of routine QA.
       - name: Frontend route QA
-        run: node e2e/route-qa.mjs http://127.0.0.1:8080 --skip-timeout
+        run: node e2e/route-qa.mjs http://127.0.0.1:8080
 
       - name: Upload route QA artefacts
         if: always()
