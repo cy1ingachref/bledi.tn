@@ -148,8 +148,8 @@ function firstItinerary(plan) {
  * R08 needs the road graph; the chip also succeeds with the street overlay.
  * `complete` is decided by the caller from real health fields, never guessed.
  */
-async function assertGeometryMode(page, plan, { complete, label }) {
-  const it = firstItinerary(plan);
+async function assertGeometryMode(page, plan, { complete, label, itinerary } = {}) {
+  const it = itinerary || firstItinerary(plan);
   const notice = await page.locator('[data-testid="geometry-notice"]').count();
   if (complete) {
     check(
@@ -313,10 +313,15 @@ async function selectedRoute(page) {
 }
 
 async function selectMode(page, mode) {
-  const option = page.locator(`[data-testid="route-option"][data-mode="${mode}"]`);
-  check((await option.count()) > 0, `no route option with mode "${mode}"`);
-  await option.first().click();
+  const options = page.locator('[data-testid="route-option"]');
+  const modes = await options.evaluateAll((els) =>
+    els.map((el) => el.getAttribute("data-mode")),
+  );
+  const idx = modes.indexOf(mode);
+  check(idx >= 0, `no route option with mode "${mode}"`);
+  await options.nth(idx).click();
   await sleep(300);
+  return idx;
 }
 
 async function sourceFeatures(page, id, min = 0) {
@@ -428,11 +433,13 @@ try {
         await pickPlace(page, "Arrivée", to.query, { name: to.name, station: true });
       });
       await waitState(page, "ok");
+      let selectedItinerary;
       if (expected === "louaj") {
         // Ranking is data-dependent: select the louage option explicitly so
         // this case always checks louage presentation/geometry, not which
         // mode the planner happened to rank first.
-        await selectMode(page, "louaj");
+        const idx = await selectMode(page, "louaj");
+        selectedItinerary = plan.itineraries[idx] || firstItinerary(plan);
       }
 
       const route = await selectedRoute(page);
@@ -475,7 +482,11 @@ try {
       check(/^Louage\b/.test(route.text), `card label "${route.text}" does not start with Louage`);
       check(/Prenez le louage/.test(steps), "steps do not say 'Prenez le louage'");
       check(/Sfax - Gare Routière/.test(steps), "steps do not name Sfax - Gare Routière");
-      const geometry = await assertGeometryMode(page, plan, { complete: HEALTH.live, label: "R08" });
+      const geometry = await assertGeometryMode(page, plan, {
+        complete: HEALTH.live,
+        label: "R08",
+        itinerary: selectedItinerary,
+      });
       await snap(HEALTH.live ? "louage-live" : "louage-gap");
       return `${route.text}; ${geometry}`;
     });
