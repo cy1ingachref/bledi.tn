@@ -31,9 +31,10 @@ docker compose -f docker-compose.yml -f docker-compose.geometry.yml up -d
 ```
 
 It mounts `data/road_graph.npz` read-only and sets `ROAD_GRAPH_PATH`; health then
-reports `road_graph: "loaded"` / `geometry_mode: "live"`. Budget roughly
-**530 MB extra resident memory** for the transit container (the graph is ~530 MB
-uncompressed in memory) plus 153 MB on disk. CI deliberately runs degraded.
+reports `road_graph: "loaded"` / `geometry_mode: "live"`. The live Rust service
+measures about **334 MB resident working set** (337 MB private, 347 MB peak)
+after the golden benchmark, plus 153 MB on disk; the degraded profile is about
+164 MB at ready. CI deliberately runs degraded.
 
 ## Work on one part
 

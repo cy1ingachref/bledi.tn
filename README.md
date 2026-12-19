@@ -16,7 +16,9 @@ instructions if an LFS file is still a pointer. See
 [docs/quick-start.md](docs/quick-start.md).
 
 Open `http://localhost:8080`. Only the web gateway is published; PostgreSQL
-and the services stay on the compose network. See
+and the services stay on the compose network. The default `transit` service is
+the **Rust** implementation; the Python FastAPI service remains available for
+parity/reference with `docker compose --profile python up`. See
 [docs/quick-start.md](docs/quick-start.md) for running parts individually.
 
 ### Live leg geometry (opt-in)
