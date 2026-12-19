@@ -127,23 +127,25 @@ export default function App() {
   const [planState, setPlanState] = useState<PlanState>("idle");
   const [errorKind, setErrorKind] = useState<"network" | "timeout" | "server" | "invalid" | null>(null);
   const [retryCount, setRetryCount] = useState(0);
-  const [planning, setPlanning] = useState(false);
   const controllerRef = useRef<AbortController | null>(null);
 
   // Planning depends only on from/to/filters/retry -- never on the display
-  // clock. A new request aborts the previous one so stale responses are ignored.
+  // clock. Every dependency change starts a fresh request: the cleanup aborts
+  // the previous one, and `controller.signal` prevents stale responses from
+  // overwriting the latest result. A state-based "planning" guard must not be
+  // used here: a change during an in-flight request would see the old flag and
+  // skip the new request, leaving the UI stuck in its loading state.
   useEffect(() => {
     if (!from || !to) {
       controllerRef.current?.abort();
+      controllerRef.current = null;
       setRoutes([]);
       setPlanState("idle");
-      setPlanning(false);
+      setErrorKind(null);
       return;
     }
-    if (planning) return; // prevents duplicate concurrent requests
     const controller = new AbortController();
     controllerRef.current = controller;
-    setPlanning(true);
     setPlanState("loading");
     setErrorKind(null);
     const progress = setTimeout(() => {
@@ -168,14 +170,13 @@ export default function App() {
         clearTimeout(progress);
         if (controllerRef.current === controller) {
           controllerRef.current = null;
-          setPlanning(false);
         }
       });
     return () => {
       controller.abort();
       clearTimeout(progress);
     };
-    // `planning` is a guard set inside this effect; not a planning trigger.
+    // `now` is the display clock, deliberately not a planning trigger.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [from, to, retryCount, lang]);
 
@@ -310,7 +311,7 @@ export default function App() {
                 <span>{statusMessage(errorKind, lang)}</span>
                 <button
                   type="button"
-                  disabled={planning}
+                  disabled={planState === "loading" || planState === "progress"}
                   onClick={() => setRetryCount((n) => n + 1)}
                   className="rounded-md bg-amber-700 px-2 py-1 font-semibold text-white disabled:opacity-50"
                 >

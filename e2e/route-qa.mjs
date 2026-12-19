@@ -626,6 +626,67 @@ try {
     return `Tab reached both place inputs and a chip; Enter planned (${seen.size} labelled controls)`;
   });
 
+  // --- Race coverage for rapid input changes --------------------------------
+  async function delayFirstPlan(page, ms) {
+    let calls = 0;
+    await page.route(ROUTE_RE, async (route) => {
+      calls += 1;
+      if (calls === 1) await sleep(ms);
+      try {
+        await route.continue();
+      } catch {
+        // The client aborts this request when a newer plan starts.
+      }
+    });
+    return () => calls;
+  }
+
+  await runCase(
+    "Rapid destination change while planning",
+    { width: 1280, height: 900 },
+    async ({ page, snap }) => {
+      const calls = await delayFirstPlan(page, 6000);
+      await clickPopular(page, 0);
+      await waitState(page, "loading", 5000);
+      // Change the destination before the first response arrives. The effect
+      // must abort it and start a second request rather than getting stuck.
+      await pickPlace(page, "Arrivée", "Sfax", { name: "Sfax", station: true });
+      await waitState(page, "ok", 60000);
+      const labels = await page.locator('[data-testid="route-option"]').allInnerTexts();
+      check(labels.length > 0, "no route after changing the destination mid-flight");
+      // The deliberately delayed first response must not overwrite the latest
+      // result when it eventually resolves.
+      await sleep(6500);
+      check(calls() >= 2, "the second plan request was never started");
+      await waitState(page, "ok", 5000);
+      const after = await page.locator('[data-testid="route-option"]').allInnerTexts();
+      check(after.join("|") === labels.join("|"), "stale first response replaced the latest route");
+      await snap("rapid-destination-change");
+      return `${calls()} plan requests; latest route retained after the stale response`;
+    },
+  );
+
+  await runCase(
+    "Language change while planning",
+    { width: 1280, height: 900 },
+    async ({ page, snap }) => {
+      const calls = await delayFirstPlan(page, 6000);
+      await clickPopular(page, 0);
+      await waitState(page, "loading", 5000);
+      for (const label of ["ع", "EN"]) {
+        await page.getByRole("button", { name: label, exact: true }).click();
+        await sleep(250);
+      }
+      await waitState(page, "ok", 60000);
+      check((await page.locator('[data-testid="route-option"]').count()) > 0, "language change left no route");
+      await sleep(6500);
+      check(calls() >= 2, "language change did not start a new plan request");
+      await waitState(page, "ok", 5000);
+      await snap("language-change-while-planning");
+      return `${calls()} plan requests; latest language and route retained`;
+    },
+  );
+
   // --- Intercepted failures -------------------------------------------------
   await runCase(
     "Failure: HTTP 500, retry recovers",
